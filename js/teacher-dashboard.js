@@ -244,7 +244,10 @@ function handleAssignClassroomTaskSubmit(e) {
       familyId: enr ? enr.familyId : '',
       title,
       subjectName,
+      subjectIcon: '🏫',
       category: 'homework',
+      taskType: 'homework',
+      taskTypeName: 'Tuition Homework',
       date,
       points,
       status: 'pending',
@@ -599,7 +602,7 @@ function renderTeacherView(root) {
           ${activeCls ? `<button onclick="openAssignClassroomTaskModal()" class="btn btn-primary" style="font-size:12.5px;">➕ Assign Homework</button>` : ''}
           <button onclick="openCreateClassroomModal()" class="btn btn-secondary" style="font-size:12.5px;">🏫 New Class</button>
           ${currentUser.role === 'parent' ? `<button onclick="exitTeacherMode()" class="btn btn-secondary" style="font-size:12.5px;">🏡 Parent View</button>` : ''}
-          <button onclick="handleLogout()" class="btn btn-secondary" style="font-size:12.5px;">Sign Out</button>
+          <button onclick="handleSignOut()" class="btn btn-secondary" style="font-size:12.5px;">Sign Out</button>
         </div>
       </div>
 
