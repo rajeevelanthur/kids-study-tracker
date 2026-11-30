@@ -1,0 +1,748 @@
+<!DOCTYPE html>
+<html lang="ml">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Kids Study Tracker — Master Full Product Demo Walkthrough (Cinema 16:9)</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Malayalam:wght@500;700;800&family=Poppins:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 100%; height: 100%; background: #070913; overflow: hidden; color: #f8fafc; }
+  body { font-family: 'Poppins', 'Noto Sans Malayalam', 'Nirmala UI', system-ui, sans-serif; display: flex; flex-direction: column; }
+  .ml { font-family: 'Noto Sans Malayalam', 'Nirmala UI', 'Poppins', sans-serif; }
+
+  /* Header Bar */
+  #studio-header {
+    height: 56px; background: rgba(15, 23, 42, 0.95); backdrop-filter: blur(12px); border-bottom: 1px solid #1e293b;
+    display: flex; align-items: center; justify-content: space-between; padding: 0 20px; z-index: 50; flex: none;
+  }
+  .brand { display: flex; align-items: center; gap: 10px; }
+  .brand-logo { font-size: 24px; filter: drop-shadow(0 2px 8px rgba(79, 70, 229, 0.4)); }
+  .brand-title { font-size: 15px; font-weight: 800; color: #fff; letter-spacing: -0.2px; }
+  .brand-badge { font-size: 10px; font-weight: 700; background: #312e81; color: #c7d2fe; border: 1px solid #4338ca; padding: 2px 8px; border-radius: 12px; }
+
+  /* Chapter Navigation Strip */
+  .chapters-strip { display: flex; gap: 6px; overflow-x: auto; padding: 4px 0; max-width: 65%; }
+  .ch-pill {
+    font-size: 11px; font-weight: 700; padding: 6px 12px; border-radius: 8px; background: #1e293b; color: #94a3b8;
+    border: 1px solid #334155; white-space: nowrap; cursor: pointer; transition: all 0.2s; display: flex; align-items: center; gap: 5px;
+  }
+  .ch-pill:hover { background: #334155; color: #fff; }
+  .ch-pill.active { background: #4f46e5; color: #fff; border-color: #6366f1; box-shadow: 0 0 16px rgba(99, 102, 241, 0.4); }
+
+  /* Main Cinema Viewport */
+  #cinema-wrap { flex: 1; position: relative; display: flex; align-items: center; justify-content: center; overflow: hidden; background: radial-gradient(circle at 50% 30%, #1e1b4b 0%, #09090b 70%); }
+  
+  /* Stage 16:9 Aspect Ratio */
+  #stage-canvas {
+    width: 1280px; height: 720px; position: relative; overflow: hidden; flex: none;
+    border-radius: 20px; background: #0b0f19; border: 1px solid #1e293b;
+    box-shadow: 0 25px 60px rgba(0, 0, 0, 0.8), 0 0 0 1px rgba(255, 255, 255, 0.05);
+    transform-origin: center center; display: flex; flex-direction: column;
+  }
+
+  /* Dual Devices Container */
+  .devices-arena {
+    flex: 1; display: flex; align-items: center; justify-content: space-around; padding: 20px 40px; position: relative;
+  }
+
+  /* Live Cloud Sync Beam Indicator */
+  .sync-beam {
+    position: absolute; top: 46%; left: 50%; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; gap: 6px; z-index: 10;
+  }
+  .beam-line { width: 90px; height: 3px; background: linear-gradient(90deg, #4f46e5, #10b981); border-radius: 2px; position: relative; overflow: hidden; }
+  .beam-pulse { position: absolute; inset: 0; background: #fff; opacity: 0.8; animation: beamFlow 1.6s infinite ease-in-out; }
+  @keyframes beamFlow { 0% { transform: translateX(-100%); } 100% { transform: translateX(100%); } }
+  .beam-badge { font-size: 9px; font-weight: 800; background: rgba(15, 23, 42, 0.9); border: 1px solid #334155; color: #38bdf8; padding: 3px 8px; border-radius: 12px; }
+
+  /* Device Frames */
+  .device-mock {
+    width: 320px; height: 530px; background: #0f172a; border-radius: 40px; padding: 10px;
+    box-shadow: 0 20px 45px rgba(0, 0, 0, 0.7), inset 0 0 0 2px #334155; position: relative;
+    transition: transform 0.4s cubic-bezier(0.34, 1.4, 0.64, 1), box-shadow 0.3s;
+  }
+  .device-mock.active-device { transform: scale(1.04); box-shadow: 0 25px 60px rgba(79, 70, 229, 0.35), inset 0 0 0 2.5px #6366f1; }
+  .dev-header-pill { position: absolute; top: -14px; left: 50%; transform: translateX(-50%); background: #1e1b4b; border: 1px solid #4f46e5; color: #c7d2fe; font-size: 10px; font-weight: 800; padding: 3px 12px; border-radius: 12px; white-space: nowrap; z-index: 20; box-shadow: 0 4px 12px rgba(0,0,0,0.4); }
+  .dev-notch { position: absolute; top: 16px; left: 50%; width: 80px; height: 20px; margin-left: -40px; background: #0f172a; border-radius: 14px; z-index: 25; }
+  .dev-screen { width: 100%; height: 100%; border-radius: 32px; background: #f8fafc; overflow: hidden; position: relative; padding: 40px 10px 12px; color: #0f172a; }
+
+  /* Live Screen Views */
+  .view-pane { position: absolute; inset: 0; padding: 40px 10px 12px; display: none; opacity: 0; transform: scale(0.96); transition: opacity 0.35s, transform 0.35s; overflow-y: hidden; }
+  .view-pane.active { display: block; opacity: 1; transform: none; }
+
+  /* Parent Header (44px Equal Alignment) */
+  .parent-bar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; gap: 6px; }
+  .child-switcher-pill {
+    flex: 1; height: 44px; min-height: 44px; background: #fff; border: 1.5px solid #cbd5e1; border-radius: 12px;
+    padding: 0 10px; display: flex; align-items: center; justify-content: space-between; cursor: pointer; transition: all 0.2s;
+  }
+  .child-switcher-pill:hover { border-color: #4f46e5; }
+  .cs-left { display: flex; align-items: center; gap: 6px; }
+  .cs-left .av { font-size: 20px; }
+  .cs-left b { font-size: 11px; color: #0f172a; display: block; line-height: 1.2; }
+  .cs-left small { font-size: 8px; color: #64748b; }
+  .btn-add-child-sync {
+    height: 44px; min-height: 44px; background: #4f46e5; color: #fff; font-size: 10px; font-weight: 700;
+    border-radius: 12px; padding: 0 10px; display: flex; align-items: center; gap: 4px; cursor: pointer; flex: none;
+  }
+
+  /* 4-KPI Strip */
+  .kpi-row { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; margin-bottom: 8px; }
+  .kpi-box { background: #fff; border-radius: 10px; padding: 7px 8px; border: 1px solid #e2e8f0; border-left: 3.5px solid #4f46e5; }
+  .kpi-box .val { font-size: 13px; font-weight: 800; color: #0f172a; }
+  .kpi-box .lbl { font-size: 7.5px; color: #64748b; font-weight: 600; }
+
+  /* Donut Chart Card */
+  .donut-box { background: #fff; border-radius: 12px; padding: 8px; border: 1px solid #e2e8f0; margin-bottom: 8px; display: flex; align-items: center; gap: 10px; }
+  .donut-graphic { width: 48px; height: 48px; border-radius: 50%; background: conic-gradient(#4f46e5 0 90deg, #10b981 90deg 180deg, #f59e0b 180deg 270deg, #ec4899 270deg 360deg); display: flex; align-items: center; justify-content: center; position: relative; flex: none; }
+  .donut-graphic::after { content: '4/4'; width: 30px; height: 30px; background: #fff; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 8px; font-weight: 800; }
+  .donut-desc { font-size: 7.5px; color: #334155; line-height: 1.4; }
+  .donut-desc span { display: inline-block; width: 6px; height: 6px; border-radius: 2px; margin-right: 3px; }
+
+  /* Native Bottom Sheet (Slide-Up) */
+  .bottom-sheet-overlay {
+    position: absolute; inset: 0; background: rgba(15, 23, 42, 0.6); backdrop-filter: blur(2px); z-index: 40;
+    display: none; align-items: flex-end; opacity: 0; transition: opacity 0.3s;
+  }
+  .bottom-sheet-overlay.open { display: flex; opacity: 1; }
+  .bottom-sheet-card {
+    width: 100%; background: #fff; border-radius: 22px 22px 0 0; padding: 14px 12px;
+    box-shadow: 0 -10px 30px rgba(0,0,0,0.25); transform: translateY(100%); transition: transform 0.35s cubic-bezier(0.34,1.4,0.64,1);
+  }
+  .bottom-sheet-overlay.open .bottom-sheet-card { transform: translateY(0); }
+  .sheet-handle { width: 36px; height: 4px; background: #cbd5e1; border-radius: 2px; margin: 0 auto 10px; }
+  .sheet-title { font-size: 11px; font-weight: 800; color: #0f172a; margin-bottom: 8px; display: flex; justify-content: space-between; }
+  .sheet-item { display: flex; align-items: center; justify-content: space-between; padding: 8px; border-radius: 10px; background: #f8fafc; border: 1px solid #e2e8f0; margin-bottom: 6px; }
+  .sheet-item.active { border-color: #4f46e5; background: #eef2ff; }
+
+  /* Task Assign Form Modal */
+  .task-modal { background: #fff; border: 1.5px solid #4f46e5; border-radius: 12px; padding: 9px; margin-top: 6px; box-shadow: 0 4px 16px rgba(79,70,229,0.15); }
+  .chip-row { display: flex; gap: 4px; margin-bottom: 6px; }
+  .chip-pill { font-size: 8px; font-weight: 700; padding: 3px 6px; border-radius: 5px; background: #f1f5f9; color: #475569; border: 1px solid #e2e8f0; }
+  .chip-pill.active { background: #eef2ff; color: #4f46e5; border-color: #a5b4fc; }
+
+  /* Student View (Right Phone) */
+  .student-hero { background: linear-gradient(135deg, #059669 0%, #10b981 100%); border-radius: 14px; padding: 10px 12px; color: #fff; margin-bottom: 8px; }
+  .sh-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+  .badge-streak { font-size: 9px; font-weight: 800; background: #fef3c7; color: #92400e; padding: 2px 7px; border-radius: 10px; }
+  .badge-pts { font-size: 9px; font-weight: 800; background: rgba(255,255,255,0.25); color: #fff; padding: 2px 7px; border-radius: 10px; }
+  
+  /* Student Mission Cards */
+  .mission-card { background: #fff; border-radius: 12px; padding: 9px 10px; border: 1.5px solid #e2e8f0; box-shadow: 0 2px 5px rgba(0,0,0,0.03); margin-bottom: 6px; }
+  .mc-top { display: flex; justify-content: space-between; font-size: 8px; font-weight: 800; text-transform: uppercase; margin-bottom: 3px; color: #0284c7; }
+  .mc-title { font-size: 11px; font-weight: 800; color: #0f172a; margin-bottom: 6px; }
+  .btn-submit-mission { width: 100%; height: 32px; border-radius: 8px; background: #059669; color: #fff; font-size: 10px; font-weight: 700; display: flex; align-items: center; justify-content: center; gap: 4px; cursor: pointer; }
+  .btn-submit-mission.done { background: #0284c7; }
+
+  /* Needs Revision Alert */
+  .revision-alert-box { background: #fffbeb; border: 1.5px solid #f59e0b; border-radius: 10px; padding: 8px; margin-bottom: 8px; animation: pulseGlow 1.5s infinite alternate; }
+  @keyframes pulseGlow { from { box-shadow: 0 0 0 rgba(245, 158, 11, 0); } to { box-shadow: 0 0 12px rgba(245, 158, 11, 0.4); } }
+  .rev-h { font-size: 9px; font-weight: 800; color: #b45309; display: flex; align-items: center; gap: 4px; margin-bottom: 3px; }
+  .rev-txt { font-size: 9px; font-weight: 700; color: #78350f; line-height: 1.35; margin-bottom: 4px; }
+
+  /* Trophy Cabinet View */
+  .trophy-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
+  .trophy-cell { background: #fff; border-radius: 10px; padding: 8px 4px; border: 1px solid #fde68a; text-align: center; }
+  .trophy-cell .ico { font-size: 24px; }
+  .trophy-cell .ttl { font-size: 9px; font-weight: 800; color: #92400e; margin-top: 2px; }
+
+  /* Simulated Tap Cursor */
+  #demo-cursor {
+    position: absolute; width: 30px; height: 30px; margin: -15px 0 0 -15px; border-radius: 50%;
+    background: rgba(255,255,255,0.7); border: 2.5px solid #4f46e5; box-shadow: 0 4px 14px rgba(0,0,0,0.3);
+    z-index: 100; pointer-events: none; opacity: 0; transition: left 0.4s ease-out, top 0.4s ease-out, opacity 0.25s;
+  }
+  #demo-cursor.tap { transform: scale(0.75); }
+
+  /* Lower Storyteller & Subtitles Console */
+  #story-console {
+    height: 110px; background: rgba(15, 23, 42, 0.95); border-top: 1px solid #1e293b;
+    padding: 12px 24px; display: flex; align-items: center; justify-content: space-between; z-index: 45; flex: none;
+  }
+  .narrative-box { max-width: 75%; }
+  .narrative-tag { display: inline-block; font-size: 10px; font-weight: 800; text-transform: uppercase; color: #38bdf8; background: #0c4a6e; padding: 2px 8px; border-radius: 6px; margin-bottom: 5px; }
+  .narrative-text { font-size: 17px; font-weight: 700; color: #fff; line-height: 1.45; }
+  .narrative-sub { font-size: 12px; color: #94a3b8; margin-top: 2px; }
+
+  /* Controls Console */
+  .controls-box { display: flex; align-items: center; gap: 8px; }
+  .ctrl-btn { background: #1e293b; color: #fff; border: 1px solid #334155; border-radius: 8px; padding: 8px 14px; font-size: 12px; font-weight: 700; cursor: pointer; transition: all 0.2s; display: flex; align-items: center; gap: 6px; }
+  .ctrl-btn:hover { background: #334155; }
+  .ctrl-btn.primary { background: #4f46e5; border-color: #6366f1; }
+  .ctrl-btn.primary:hover { background: #4338ca; }
+
+  /* Confetti Canvas */
+  #confetti-canvas { position: absolute; inset: 0; pointer-events: none; z-index: 60; }
+  
+  /* Hide controls for clean recording */
+  body.clean-rec #studio-header, body.clean-rec #story-console { display: none; }
+  body.clean-rec #cinema-wrap { background: #000; }
+  body.clean-rec #stage-canvas { width: 100vw; height: 100vh; border-radius: 0; border: 0; box-shadow: none; }
+</style>
+</head>
+<body>
+
+  <!-- Top Studio Header -->
+  <header id="studio-header">
+    <div class="brand">
+      <span class="brand-logo">📚</span>
+      <div>
+        <div class="brand-title">Kids Study Tracker <span class="brand-badge">PRO DEMO</span></div>
+      </div>
+    </div>
+
+    <!-- Chapter Selector Navigation Strip -->
+    <nav class="chapters-strip" id="chStrip">
+      <div class="ch-pill active" onclick="jumpChapter(0)"><span>1</span> ലോഗിൻ &amp; സെറ്റപ്പ്</div>
+      <div class="ch-pill" onclick="jumpChapter(1)"><span>2</span> പാരന്റ് കമാൻഡ് സെന്റർ</div>
+      <div class="ch-pill" onclick="jumpChapter(2)"><span>3</span> 44px ബോട്ടം ഷീറ്റ്</div>
+      <div class="ch-pill" onclick="jumpChapter(3)"><span>4</span> ടാസ്ക് നൽകൽ</div>
+      <div class="ch-pill" onclick="jumpChapter(4)"><span>5</span> കുട്ടി സബ്മിറ്റ് ചെയ്യുന്നു</div>
+      <div class="ch-pill" onclick="jumpChapter(5)"><span>6</span> റിവിഷൻ ലൂപ്പ് (സ്നേഹത്തോടെ)</div>
+      <div class="ch-pill" onclick="jumpChapter(6)"><span>7</span> വീക്കെൻഡ് സമ്മാനവും ട്രോഫിയും</div>
+      <div class="ch-pill" onclick="jumpChapter(7)"><span>8</span> കൺക്ലൂഷനും ലൈവ് ലിങ്കും</div>
+    </nav>
+
+    <div style="font-size:11px;color:#94a3b8;font-weight:600;">
+      <span>⌨️ Space: Play/Pause · H: Hide UI · F: Fullscreen</span>
+    </div>
+  </header>
+
+  <!-- Cinema Viewport -->
+  <main id="cinema-wrap">
+    <div id="stage-canvas">
+      
+      <div class="devices-arena">
+        
+        <!-- Live Realtime Sync Beam -->
+        <div class="sync-beam">
+          <div class="beam-line"><div class="beam-pulse"></div></div>
+          <span class="beam-badge">⚡ Realtime Firebase Sync</span>
+        </div>
+
+        <!-- 1. LEFT DEVICE: Parent Command Phone -->
+        <div class="device-mock active-device" id="mockParent">
+          <div class="dev-header-pill">👨‍👩‍👧 PARENT COMMAND PHONE</div>
+          <div class="dev-notch"></div>
+          <div class="dev-screen" id="parentScreen">
+            
+            <!-- Parent View 1: Zero-Scroll Login -->
+            <div class="view-pane active" id="pvLogin">
+              <div style="background:#eef2ff;border:1px solid #c7d2fe;border-radius:10px;padding:6px 10px;display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+                <span style="font-size:9px;color:#4338ca;font-weight:800;">WORKSPACE</span>
+                <b style="font-size:11px;color:#1e1b4b;">🏡 Rajeev's Family (KIDS-101)</b>
+              </div>
+              <div style="font-size:10px;font-weight:700;color:#0f172a;margin-bottom:6px;">Select Parent Profile:</div>
+              <div style="background:#fff;border:2px solid #4f46e5;border-radius:12px;padding:10px;text-align:center;box-shadow:0 0 0 3px rgba(79,70,229,0.15);margin-bottom:10px;">
+                <div style="font-size:26px;">👨‍👩‍👧</div>
+                <div style="font-size:11.5px;font-weight:800;color:#0f172a;">Rajeev</div>
+                <div style="font-size:8px;color:#64748b;">Parent Admin</div>
+              </div>
+              <div style="font-size:9px;font-weight:700;color:#64748b;margin-bottom:3px;">Parent PIN (9999):</div>
+              <div style="display:flex;gap:8px;justify-content:center;padding:8px 0;background:#fff;border-radius:10px;border:1px solid #e2e8f0;margin-bottom:10px;">
+                <span style="width:10px;height:10px;border-radius:50%;background:#4f46e5;"></span>
+                <span style="width:10px;height:10px;border-radius:50%;background:#4f46e5;"></span>
+                <span style="width:10px;height:10px;border-radius:50%;background:#4f46e5;"></span>
+                <span style="width:10px;height:10px;border-radius:50%;background:#4f46e5;"></span>
+              </div>
+              <div style="background:#4f46e5;color:#fff;border-radius:10px;height:35px;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:800;" id="btnSignParentLive">
+                🚀 Sign In as Parent (Admin)
+              </div>
+            </div>
+
+            <!-- Parent View 2: Executive Dashboard (Equal 44px Header) -->
+            <div class="view-pane" id="pvDashboard">
+              <div class="parent-bar">
+                <div class="child-switcher-pill" id="btnChildSwitcher">
+                  <div class="cs-left">
+                    <span class="av" id="currChildAv">👦</span>
+                    <div>
+                      <b id="currChildName">Arjun (Class 7)</b>
+                      <small>Kerala State · 4/4 Done</small>
+                    </div>
+                  </div>
+                  <span style="font-size:10px;color:#64748b;">▾</span>
+                </div>
+                <div class="btn-add-child-sync" id="btnAddChild">
+                  <span>➕ Add</span>
+                </div>
+              </div>
+
+              <!-- 4-KPIs -->
+              <div class="kpi-row">
+                <div class="kpi-box" style="border-left-color:#10b981;">
+                  <div class="val">100%</div>
+                  <div class="lbl">Weekly Done (4/4)</div>
+                </div>
+                <div class="kpi-box" style="border-left-color:#f59e0b;" id="kpiPendingBox">
+                  <div class="val" id="kpiPendingVal">0</div>
+                  <div class="lbl">Needs Review</div>
+                </div>
+                <div class="kpi-box" style="border-left-color:#3b82f6;">
+                  <div class="val">0 Today</div>
+                  <div class="lbl">Today's Focus</div>
+                </div>
+                <div class="kpi-box" style="border-left-color:#d97706;">
+                  <div class="val">79%</div>
+                  <div class="lbl">Weekend Target</div>
+                </div>
+              </div>
+
+              <!-- Syllabus Donut Section -->
+              <div class="donut-box">
+                <div class="donut-graphic"></div>
+                <div class="donut-desc">
+                  <div><span style="background:#4f46e5;"></span> Maths (25%)</div>
+                  <div><span style="background:#10b981;"></span> English (25%)</div>
+                  <div><span style="background:#f59e0b;"></span> Malayalam (25%)</div>
+                  <div><span style="background:#ec4899;"></span> Science (25%)</div>
+                </div>
+              </div>
+
+              <div style="background:#047857;color:#fff;border-radius:10px;height:34px;display:flex;align-items:center;justify-content:center;font-size:10.5px;font-weight:800;gap:4px;" id="btnCallAssign">
+                <span>➕ Assign New Study Task</span>
+              </div>
+            </div>
+
+            <!-- Parent View 3: Assign Task Form Modal -->
+            <div class="view-pane" id="pvAssign">
+              <div style="font-size:11px;font-weight:800;color:#0f172a;margin-bottom:6px;display:flex;justify-content:space-between;">
+                <span>📝 Assign Task for Arjun</span>
+                <span style="font-size:9px;color:#4f46e5;">Class 7 Kerala</span>
+              </div>
+              <div class="chip-row">
+                <div class="chip-pill active" id="chipMaths">📐 Maths</div>
+                <div class="chip-pill">📖 English</div>
+                <div class="chip-pill">🌴 Malayalam</div>
+                <div class="chip-pill">🔬 Science</div>
+              </div>
+              <div style="background:#fff;border:1px solid #cbd5e1;border-radius:8px;padding:6px 8px;font-size:9.5px;font-weight:700;color:#0f172a;margin-bottom:6px;">
+                Chapter 4: Decimals (Ex 4.2 Q1-5)
+              </div>
+              <div style="display:flex;justify-content:space-between;align-items:center;background:#fffbeb;border:1px solid #fde68a;border-radius:8px;padding:5px 8px;margin-bottom:8px;">
+                <span style="font-size:9px;color:#92400e;font-weight:700;">Reward Points:</span>
+                <b style="font-size:10px;color:#d97706;">⭐ +20 Pts</b>
+              </div>
+              <div style="background:#059669;color:#fff;border-radius:9px;height:34px;display:flex;align-items:center;justify-content:center;font-size:10.5px;font-weight:800;" id="btnSubmitTaskAction">
+                ✅ Confirm &amp; Schedule Task
+              </div>
+            </div>
+
+            <!-- Parent View 4: Review Homework with Needs Revision -->
+            <div class="view-pane" id="pvReview">
+              <div style="background:#fef3c7;border:1px solid #fde68a;border-radius:8px;padding:5px 8px;display:flex;justify-content:space-between;margin-bottom:6px;">
+                <b style="font-size:10px;color:#92400e;">Arjun's Homework Submission</b>
+                <span style="font-size:8px;color:#0284c7;font-weight:700;">⏳ Just Now</span>
+              </div>
+              <div style="background:#fff;border-radius:10px;padding:8px;border:1px solid #e2e8f0;margin-bottom:6px;">
+                <div style="font-size:8px;color:#4f46e5;font-weight:800;">MATHEMATICS</div>
+                <div style="font-size:11px;font-weight:800;color:#0f172a;">Chapter 4: Decimals (Ex 4.2)</div>
+                <div style="font-size:8.5px;color:#64748b;margin-top:2px;">Parent verified notebook: Q3 incomplete.</div>
+              </div>
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:6px;">
+                <div style="background:#fffbeb;color:#b45309;border:1.5px solid #f59e0b;border-radius:8px;height:32px;display:flex;align-items:center;justify-content:center;font-size:9.5px;font-weight:800;cursor:pointer;" id="btnTriggerRevision">
+                  🔄 Needs Revision
+                </div>
+                <div style="background:#ecfdf5;color:#047857;border:1.5px solid #10b981;border-radius:8px;height:32px;display:flex;align-items:center;justify-content:center;font-size:9.5px;font-weight:800;cursor:pointer;" id="btnApproveParent">
+                  ✅ Approve (+20)
+                </div>
+              </div>
+              <!-- Revision Note Box -->
+              <div style="display:none;background:#fef3c7;border:1.5px solid #d97706;border-radius:10px;padding:8px;" id="boxRevisionMsg">
+                <div style="font-size:9px;font-weight:800;color:#92400e;margin-bottom:3px;">💬 Friendly Note to Arjun:</div>
+                <div style="background:#fff;border-radius:6px;padding:6px;font-size:9.5px;font-weight:800;color:#78350f;border:1px solid #f59e0b;margin-bottom:6px;">
+                  "പേജ് 42 ലെ 3-ാമത്തെ ചോദ്യം കൂടി പൂർത്തിയാക്കൂ മോനേ ❤️"
+                </div>
+                <div style="background:#b45309;color:#fff;border-radius:6px;height:28px;display:flex;align-items:center;justify-content:center;font-size:9.5px;font-weight:800;cursor:pointer;" id="btnSendRevisionNote">
+                  📩 Send Note Without Penalizing
+                </div>
+              </div>
+            </div>
+
+            <!-- Slide-Up Bottom Sheet Layer -->
+            <div class="bottom-sheet-overlay" id="bottomSheet">
+              <div class="bottom-sheet-card">
+                <div class="sheet-handle"></div>
+                <div class="sheet-title">
+                  <span>Select Student Profile</span>
+                  <span style="font-size:9px;color:#4f46e5;">2 Children</span>
+                </div>
+                <div class="sheet-item active" id="itemArjun">
+                  <div style="display:flex;align-items:center;gap:6px;">
+                    <span style="font-size:20px;">👦</span>
+                    <div>
+                      <b style="font-size:10.5px;color:#0f172a;">Arjun (Class 7)</b>
+                      <small style="font-size:8px;color:#64748b;display:block;">Kerala State Syllabus</small>
+                    </div>
+                  </div>
+                  <span style="font-size:8.5px;background:#10b981;color:#fff;padding:2px 6px;border-radius:10px;font-weight:700;">Active</span>
+                </div>
+                <div class="sheet-item" id="itemMeera">
+                  <div style="display:flex;align-items:center;gap:6px;">
+                    <span style="font-size:20px;">👧</span>
+                    <div>
+                      <b style="font-size:10.5px;color:#0f172a;">Meera (Class 4)</b>
+                      <small style="font-size:8px;color:#64748b;display:block;">Kerala State Syllabus</small>
+                    </div>
+                  </div>
+                  <span style="font-size:8.5px;background:#e2e8f0;color:#475569;padding:2px 6px;border-radius:10px;font-weight:700;">Select</span>
+                </div>
+              </div>
+            </div>
+
+          </div>
+        </div>
+
+        <!-- 2. RIGHT DEVICE: Student Gamified Tablet/Phone -->
+        <div class="device-mock" id="mockChild">
+          <div class="dev-header-pill" style="background:#064e3b;border-color:#10b981;color:#a7f3d0;">🧒 STUDENT TABLET (ARJUN)</div>
+          <div class="dev-notch"></div>
+          <div class="dev-screen" id="childScreen">
+
+            <!-- Child View 1: Gamified Student Missions -->
+            <div class="view-pane active" id="cvDashboard">
+              <div class="student-hero">
+                <div class="sh-top">
+                  <div>
+                    <b style="font-size:13px;">Arjun (Class 7)</b>
+                    <div style="font-size:8.5px;opacity:.9;">🌴 Kerala State Syllabus</div>
+                  </div>
+                  <div style="display:flex;gap:4px;">
+                    <span class="badge-streak" id="childStreak">🔥 4 Days</span>
+                    <span class="badge-pts" id="childPts">95 Pts</span>
+                  </div>
+                </div>
+                <div style="background:rgba(0,0,0,0.18);border-radius:8px;padding:5px 8px;font-size:8px;">
+                  <div style="display:flex;justify-content:space-between;font-weight:700;margin-bottom:2px;">
+                    <span>Weekend Goal: Ice Cream Outing!</span>
+                    <span id="childGoalPct">79%</span>
+                  </div>
+                  <div style="height:5px;background:rgba(255,255,255,0.3);border-radius:3px;overflow:hidden;">
+                    <div style="width:79%;height:100%;background:#facc15;" id="childGoalFill"></div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Friendly Revision Alert (appears conditionally) -->
+              <div class="revision-alert-box" id="childRevisionAlert" style="display:none;">
+                <div class="rev-h">
+                  <span>🔄 Needs a Friendly Revision!</span>
+                </div>
+                <div class="rev-txt">
+                  💬 "പേജ് 42 ലെ 3-ാമത്തെ ചോദ്യം കൂടി പൂർത്തിയാക്കൂ മോനേ ❤️"
+                </div>
+                <div style="font-size:8px;color:#78350f;">പോയിന്റുകൾ നഷ്ടപ്പെട്ടില്ല! ചോദ്യം തിരുത്തി വീണ്ടും അയക്കൂ 😊</div>
+              </div>
+
+              <!-- Today's Active Tasks -->
+              <div style="font-size:10px;font-weight:800;color:#064e3b;margin-bottom:5px;display:flex;justify-content:space-between;">
+                <span>🎯 Today's Missions:</span>
+                <span style="font-size:8px;color:#059669;">1 Pending</span>
+              </div>
+
+              <div class="mission-card" id="cardMission">
+                <div class="mc-top">
+                  <span>Mathematics</span>
+                  <span style="color:#d97706;">⭐ +20 Pts</span>
+                </div>
+                <div class="mc-title" id="lblMissionTitle">Chapter 4: Decimals (Ex 4.2)</div>
+                <div class="btn-submit-mission" id="btnSubmitMission">
+                  <span>📬 Complete &amp; Submit to Parent</span>
+                </div>
+              </div>
+
+              <!-- Open Trophy Shelf Button -->
+              <div style="background:#fffbeb;border:1.5px solid #fde68a;border-radius:10px;padding:7px;display:flex;align-items:center;justify-content:space-between;cursor:pointer;margin-top:8px;" id="btnOpenTrophy">
+                <div style="display:flex;align-items:center;gap:6px;">
+                  <span style="font-size:18px;">🏆</span>
+                  <b style="font-size:10px;color:#92400e;">Digital Trophy Cabinet</b>
+                </div>
+                <span style="font-size:9px;color:#b45309;font-weight:700;">View ➔</span>
+              </div>
+            </div>
+
+            <!-- Child View 2: Digital Trophy Cabinet View -->
+            <div class="view-pane" id="cvTrophy">
+              <div style="font-size:11px;font-weight:800;color:#92400e;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center;">
+                <span>🏆 Arjun's Permanent Trophy Cabinet</span>
+                <span style="font-size:8.5px;background:#fef3c7;color:#92400e;padding:2px 6px;border-radius:6px;" id="btnCloseTrophy">✕ Back</span>
+              </div>
+              <div class="trophy-grid">
+                <div class="trophy-cell">
+                  <div class="ico">🍦</div>
+                  <div class="ttl">Ice Cream Outing</div>
+                  <small style="font-size:7px;color:#64748b;">Week 1 Goal Won</small>
+                </div>
+                <div class="trophy-cell">
+                  <div class="ico">🎨</div>
+                  <div class="ttl">Art Drawing Kit</div>
+                  <small style="font-size:7px;color:#64748b;">Week 2 Goal Won</small>
+                </div>
+                <div class="trophy-cell">
+                  <div class="ico">🌟</div>
+                  <div class="ttl">Super Effort</div>
+                  <small style="font-size:7px;color:#64748b;">Parent Star Sticker</small>
+                </div>
+                <div class="trophy-cell">
+                  <div class="ico">🔥</div>
+                  <div class="ttl">5-Day Streak</div>
+                  <small style="font-size:7px;color:#64748b;">Habit Champion</small>
+                </div>
+              </div>
+            </div>
+
+          </div>
+        </div>
+
+        <div id="demo-cursor"></div>
+      </div>
+
+      <!-- Lower Narrative & Subtitle Bar -->
+      <div id="story-console">
+        <div class="narrative-box ml">
+          <div class="narrative-tag" id="storyTag">CHAPTER 1: ONBOARDING &amp; ZERO-SCROLL LOGIN</div>
+          <div class="narrative-text" id="storyText">മൊബൈൽ ഫോണുകളിൽ ഒരൊറ്റ പിക്സൽ പോലും താഴേക്ക് സ്ക്രോൾ ചെയ്യാതെ 'Zero-Scroll Viewport Fit'-ലാണ് ലോഗിൻ.</div>
+          <div class="narrative-sub" id="storySub">Pure Vanilla ES6 · Semantic CSS3 Design Tokens · Firebase Realtime DB</div>
+        </div>
+
+        <!-- Walkthrough Playback Controls -->
+        <div class="controls-box">
+          <button class="ctrl-btn" onclick="prevChapter()">⏮ Prev</button>
+          <button class="ctrl-btn primary" id="btnPlayPause" onclick="togglePlay()">⏸ Pause</button>
+          <button class="ctrl-btn" onclick="nextChapter()">Next ⏭</button>
+          <button class="ctrl-btn" onclick="toggleFullscreen()">⛶ Fullscreen</button>
+        </div>
+      </div>
+
+      <canvas id="confetti-canvas" width="1280" height="720"></canvas>
+    </div>
+  </main>
+
+<script>
+  let currChapter = 0;
+  let isPlaying = true;
+  let chTimer = null;
+  const totalChapters = 8;
+  const $ = id => document.getElementById(id);
+
+  const chapters = [
+    {
+      tag: "CHAPTER 1: ZERO-SCROLL LOGIN (375PX & LAPTOP FIT)",
+      text: "കോംപ്ലക്സ് പാസ്‌വേഡുകളില്ലാതെ ഫാമിലി കോഡും (KIDS-101) 4-അക്ക പിൻ നമ്പറും നൽകി ലളിതമായി ലോഗിൻ ചെയ്യുന്നു.",
+      sub: "100dvh CSS Flexbox Architecture · Instant Workspace Unlock",
+      action: () => {
+        showPane('pvLogin', 'cvDashboard');
+        setDevices(true, false);
+        pointTo('btnSignParentLive', () => {
+          $('pvLogin').style.opacity = '0.7';
+        });
+      }
+    },
+    {
+      tag: "CHAPTER 2: PARENT COMMAND CENTER & SYLLABUS DONUT",
+      text: "4 പ്രധാന KPI കാർഡുകളിലൂടെയും കളർഫുൾ ഡോനട്ട് ചാർട്ടിലൂടെയും മക്കളുടെ പഠന പുരോഗതിയും സിലബസ് ബാലൻസും ഒറ്റ സ്ക്രീനിൽ!",
+      sub: "Weekly 100% · Needs Review Pill · Balanced Syllabus Distribution",
+      action: () => {
+        showPane('pvDashboard', 'cvDashboard');
+        setDevices(true, false);
+        $('bottomSheet').classList.remove('open');
+        pointTo('btnChildSwitcher');
+      }
+    },
+    {
+      tag: "CHAPTER 3: 44PX EQUAL-HEIGHT NATIVE BOTTOM SHEET",
+      text: "ഹൊറിസോണ്ടൽ സ്ക്രോൾ ഒഴിവാക്കി നേറ്റീവ് ബോട്ടം ഷീറ്റ്! ഹെഡറിലെ പില്ലും Add ബട്ടണും കൃത്യം 44px പെർഫെക്റ്റ് സിമ്മട്രി.",
+      sub: "Eliminated Horizontal Overflow · Rich Student Context Bottom Sheet",
+      action: () => {
+        showPane('pvDashboard', 'cvDashboard');
+        setDevices(true, false);
+        $('bottomSheet').classList.add('open');
+        pointTo('itemMeera');
+      }
+    },
+    {
+      tag: "CHAPTER 4: ASSIGNING STUDY TASKS WITH PRELOADED SYLLABUS",
+      text: "കേരള സ്റ്റേറ്റ് / CBSE സിലബസ് പ്രകാരമുള്ള വിഷയങ്ങളും ഹോംവർക്കും റിവാർഡ് പോയിന്റും നൽകി ഒറ്റ ക്ലിക്കിൽ ഷെഡ്യൂൾ ചെയ്യുന്നു.",
+      sub: "Preloaded Grade-Wise Subjects · 5-Second Task Duplication Available",
+      action: () => {
+        $('bottomSheet').classList.remove('open');
+        showPane('pvAssign', 'cvDashboard');
+        setDevices(true, false);
+        pointTo('btnSubmitTaskAction');
+      }
+    },
+    {
+      tag: "CHAPTER 5: STUDENT GAMIFIED EXPERIENCE & 1-CLICK SUBMIT",
+      text: "മുതിർന്നവരുടെ സെറ്റിംഗ്സുകളില്ലാതെ കുട്ടിക്ക് കളർഫുൾ ഡാഷ്‌ബോർഡ്! ഹോംവർക്ക് പൂർത്തിയാക്കി ഒറ്റ ക്ലിക്കിൽ സബ്മിറ്റ് ചെയ്യുന്നു.",
+      sub: "Daily Habit Streak 🔥 · 7-Day Journey Calendar · Realtime Cloud Sync",
+      action: () => {
+        showPane('pvDashboard', 'cvDashboard');
+        setDevices(false, true);
+        pointTo('btnSubmitMission', () => {
+          $('btnSubmitMission').classList.add('done');
+          $('btnSubmitMission').innerHTML = '<span>✓ Submitted to Parent 📬</span>';
+          $('kpiPendingVal').textContent = '1';
+          $('kpiPendingBox').style.background = '#fef3c7';
+        });
+      }
+    },
+    {
+      tag: "CHAPTER 6: THE 'NEEDS REVISION' POSITIVE PARENTING LOOP",
+      text: "ചോദ്യം വിട്ടുപോയാൽ വഴക്ക് പറയാതെ സ്നേഹത്തോടെ കുറിപ്പ് നൽകുന്നു. കുട്ടിക്ക് പോയിന്റുകൾ നഷ്ടപ്പെടാതെ തെറ്റ് തിരുത്താം!",
+      sub: "Constructive Parent Feedback · Zero Punishment · Resubmit with Confidence",
+      action: () => {
+        showPane('pvReview', 'cvDashboard');
+        setDevices(true, true);
+        $('boxRevisionMsg').style.display = 'block';
+        $('childRevisionAlert').style.display = 'block';
+        pointTo('btnSendRevisionNote');
+      }
+    },
+    {
+      tag: "CHAPTER 7: WEEKEND GOAL UNLOCKED & TROPHY CABINET",
+      text: "പാരന്റ് അപ്രൂവ് ചെയ്യുമ്പോൾ സൂപ്പർ സ്റ്റാർ സ്റ്റിക്കറും! വാരാന്ത്യ സമ്മാനം അൺലോക്ക് ആയി ഡിജിറ്റൽ ട്രോഫി ഷെൽഫിലേക്ക് ക്രഡിറ്റ് ആവുന്നു.",
+      sub: "100 Pts Target Reached 🍦 · Permanent Digital Memory Archive",
+      action: () => {
+        showPane('pvDashboard', 'cvTrophy');
+        setDevices(false, true);
+        $('childPts').textContent = '115 Pts';
+        $('childStreak').textContent = '🔥 5 Days';
+        $('childGoalFill').style.width = '100%';
+        $('childGoalPct').textContent = '100%';
+        confettiBurst();
+        pointTo('btnCloseTrophy');
+      }
+    },
+    {
+      tag: "CHAPTER 8: PRODUCTION SUMMARY & LIVE ACCESS",
+      text: "കിഡ്സ് സ്റ്റഡി ട്രാക്കർ — പഠനം ഇനി രസകരവും വ്യവസ്ഥാപിതവുമാക്കാം! ഡെമോ വെബ്‌സൈറ്റ് ഇന്നുതന്നെ പരീക്ഷിച്ചു നോക്കൂ.",
+      sub: "Live App: kids-study-tracker.web.app · Demo: kids-study-tracker-demo.web.app",
+      action: () => {
+        showPane('pvDashboard', 'cvDashboard');
+        setDevices(true, true);
+        hideCursor();
+      }
+    }
+  ];
+
+  function showPane(pId, cId) {
+    document.querySelectorAll('#parentScreen .view-pane').forEach(el => el.classList.remove('active'));
+    document.querySelectorAll('#childScreen .view-pane').forEach(el => el.classList.remove('active'));
+    if ($(pId)) $(pId).classList.add('active');
+    if ($(cId)) $(cId).classList.add('active');
+  }
+
+  function setDevices(parentFocus, childFocus) {
+    $('mockParent').classList.toggle('active-device', parentFocus);
+    $('mockChild').classList.toggle('active-device', childFocus);
+  }
+
+  function pointTo(elemId, callback) {
+    const el = $(elemId);
+    if (!el) return;
+    const cur = $('demo-cursor');
+    const arena = document.querySelector('.devices-arena');
+    const r = el.getBoundingClientRect();
+    const a = arena.getBoundingClientRect();
+    cur.style.left = (r.left - a.left + r.width / 2) + 'px';
+    cur.style.top = (r.top - a.top + r.height / 2) + 'px';
+    cur.style.opacity = '1';
+    setTimeout(() => {
+      cur.classList.add('tap');
+      setTimeout(() => {
+        cur.classList.remove('tap');
+        if (callback) callback();
+      }, 200);
+    }, 400);
+  }
+
+  function hideCursor() {
+    $('demo-cursor').style.opacity = '0';
+  }
+
+  function updateChapter(idx) {
+    currChapter = (idx + totalChapters) % totalChapters;
+    document.querySelectorAll('.ch-pill').forEach((pill, i) => {
+      pill.classList.toggle('active', i === currChapter);
+    });
+    const ch = chapters[currChapter];
+    $('storyTag').textContent = ch.tag;
+    $('storyText').textContent = ch.text;
+    $('storySub').textContent = ch.sub;
+    ch.action();
+  }
+
+  function nextChapter() { updateChapter(currChapter + 1); resetTimer(); }
+  function prevChapter() { updateChapter(currChapter - 1); resetTimer(); }
+  function jumpChapter(idx) { updateChapter(idx); resetTimer(); }
+
+  function resetTimer() {
+    clearTimeout(chTimer);
+    if (isPlaying) {
+      chTimer = setTimeout(() => {
+        nextChapter();
+      }, 7000); // 7s per chapter for automated walkthrough
+    }
+  }
+
+  function togglePlay() {
+    isPlaying = !isPlaying;
+    $('btnPlayPause').textContent = isPlaying ? '⏸ Pause' : '▶ Play';
+    if (isPlaying) resetTimer(); else clearTimeout(chTimer);
+  }
+
+  function toggleFullscreen() {
+    if (!document.fullscreenElement) {
+      document.documentElement.requestFullscreen().catch(() => {});
+    } else {
+      document.exitFullscreen().catch(() => {});
+    }
+  }
+
+  function confettiBurst() {
+    const cv = $('confetti-canvas'), ctx = cv.getContext('2d');
+    const W = cv.width, H = cv.height;
+    const colors = ['#4f46e5', '#10b981', '#f59e0b', '#ec4899', '#ffffff'];
+    const ps = Array.from({ length: 140 }, () => ({
+      x: W * 0.72 + (Math.random() - 0.5) * 80, y: 320,
+      vx: (Math.random() - 0.5) * 14, vy: -Math.random() * 14 - 4,
+      s: Math.random() * 8 + 4, r: Math.random() * 6, vr: (Math.random() - 0.5) * 0.3,
+      c: colors[(Math.random() * colors.length) | 0]
+    }));
+    const start = performance.now();
+    (function frame(now) {
+      ctx.clearRect(0, 0, W, H);
+      ps.forEach(p => {
+        p.vy += 0.35; p.vx *= 0.99; p.x += p.vx; p.y += p.vy; p.r += p.vr;
+        ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.r); ctx.fillStyle = p.c;
+        ctx.fillRect(-p.s / 2, -p.s / 4, p.s, p.s / 2); ctx.restore();
+      });
+      if (now - start < 2800) requestAnimationFrame(frame); else ctx.clearRect(0, 0, W, H);
+    })(start);
+  }
+
+  // Keyboard Navigation
+  window.addEventListener('keydown', e => {
+    const k = e.key.toLowerCase();
+    if (k === ' ' || k === 'k') { e.preventDefault(); togglePlay(); }
+    if (k === 'arrowright' || k === 'n') { e.preventDefault(); nextChapter(); }
+    if (k === 'arrowleft' || k === 'p') { e.preventDefault(); prevChapter(); }
+    if (k === 'f') { e.preventDefault(); toggleFullscreen(); }
+    if (k === 'h') { document.body.classList.toggle('clean-rec'); }
+  });
+
+  // Responsive Fit 16:9 Canvas
+  function fitStage() {
+    const c = $('stage-canvas');
+    const scale = Math.min((window.innerWidth - 40) / 1280, (window.innerHeight - 80) / 720);
+    c.style.transform = `scale(${Math.max(scale, 0.45)})`;
+  }
+  window.addEventListener('resize', fitStage);
+  fitStage();
+
+  // Auto-start chapter 0
+  updateChapter(0);
+  resetTimer();
+</script>
+</body>
+</html>
