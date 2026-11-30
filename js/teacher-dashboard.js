@@ -1,0 +1,740 @@
+/**
+ * Kids Study Tracker - Modular Teacher & Classroom Hub
+ * Plug-and-play module controlled by data/classroom-config.json
+ */
+
+var activeTeacherClassroomId = null;
+var activeTeacherTab = 'overview'; // 'overview' | 'students' | 'tasks' | 'notices' | 'reports'
+var teacherStudentSearch = '';
+
+function isClassroomFeatureEnabled() {
+  const cfg = (typeof MasterDataLoader !== 'undefined') ? MasterDataLoader.getClassroomConfig() : null;
+  return !cfg || !cfg.featureFlags || cfg.featureFlags.enableClassrooms !== false;
+}
+
+function exitTeacherMode() {
+  if (typeof isTeacherMode !== 'undefined') {
+    isTeacherMode = false;
+  }
+  if (typeof renderApp === 'function') renderApp();
+}
+
+function selectTeacherClassroom(classroomId) {
+  activeTeacherClassroomId = classroomId;
+  renderApp();
+}
+
+function switchTeacherHubTab(tab) {
+  activeTeacherTab = tab;
+  renderApp();
+}
+
+function copyClassroomJoinLink(code) {
+  const baseUrl = window.location.origin + window.location.pathname;
+  const joinUrl = `${baseUrl}?join=${encodeURIComponent(code)}`;
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(joinUrl).then(() => {
+      alert(`Join link copied!\n\n${joinUrl}\n\nShare this link or Class Code (${code}) with your students.`);
+    }).catch(() => {
+      prompt('Copy this Classroom Join Link:', joinUrl);
+    });
+  } else {
+    prompt('Copy this Classroom Join Link:', joinUrl);
+  }
+}
+
+function isAllowedAttachmentDomain(url) {
+  if (!url) return true;
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return false;
+    const cfg = (typeof MasterDataLoader !== 'undefined') ? MasterDataLoader.getClassroomConfig() : null;
+    const allowed = (cfg && cfg.attachments && Array.isArray(cfg.attachments.allowedDomains))
+      ? cfg.attachments.allowedDomains
+      : [];
+    if (allowed.length === 0) return true;
+    const host = parsed.hostname.toLowerCase();
+    return allowed.some(d => host === d || host.endsWith('.' + d));
+  } catch (e) {
+    return false;
+  }
+}
+
+function openCreateClassroomModal() {
+  const cfg = (typeof MasterDataLoader !== 'undefined') ? MasterDataLoader.getClassroomConfig() : {};
+  const syllabusOpts = (cfg.syllabusOptions && cfg.syllabusOptions.length)
+    ? cfg.syllabusOptions
+    : ['Kerala State Syllabus', 'CBSE', 'ICSE', 'Custom / Tuition'];
+
+  const modal = document.createElement('div');
+  modal.id = 'classroom-create-modal';
+  modal.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,0.55);z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px;';
+  modal.innerHTML = `
+    <div class="card" style="width:100%;max-width:460px;padding:20px;border-radius:16px;background:var(--bg-surface);max-height:90vh;overflow-y:auto;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
+        <h3 style="margin:0;font-size:16px;font-weight:800;">🏫 Create New Classroom</h3>
+        <button onclick="document.getElementById('classroom-create-modal').remove()" class="btn btn-secondary" style="padding:4px 10px;">✕</button>
+      </div>
+      <form onsubmit="handleCreateClassroomSubmit(event)" style="display:flex;flex-direction:column;gap:12px;">
+        <div>
+          <label style="font-size:12px;font-weight:700;display:block;margin-bottom:4px;">Classroom Name *</label>
+          <input id="cls-name" required placeholder="e.g. Class 8 Maths - Batch A" style="width:100%;padding:9px 12px;border:1px solid var(--border-color);border-radius:10px;font-size:13px;">
+        </div>
+        <div>
+          <label style="font-size:12px;font-weight:700;display:block;margin-bottom:4px;">Description</label>
+          <textarea id="cls-desc" rows="2" placeholder="Daily homework, problem sets, and test series" style="width:100%;padding:9px 12px;border:1px solid var(--border-color);border-radius:10px;font-size:13px;"></textarea>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+          <div>
+            <label style="font-size:12px;font-weight:700;display:block;margin-bottom:4px;">Institution / Centre</label>
+            <input id="cls-inst" placeholder="e.g. Alpha Tuition Centre" style="width:100%;padding:9px 12px;border:1px solid var(--border-color);border-radius:10px;font-size:13px;">
+          </div>
+          <div>
+            <label style="font-size:12px;font-weight:700;display:block;margin-bottom:4px;">Syllabus</label>
+            <select id="cls-syllabus" style="width:100%;padding:9px 12px;border:1px solid var(--border-color);border-radius:10px;font-size:13px;">
+              ${syllabusOpts.map(s => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join('')}
+            </select>
+          </div>
+        </div>
+        <div>
+          <label style="font-size:12px;font-weight:700;display:block;margin-bottom:4px;">Classroom Resource Link (Optional - Google Drive / Docs)</label>
+          <input id="cls-attach" type="url" placeholder="https://drive.google.com/..." style="width:100%;padding:9px 12px;border:1px solid var(--border-color);border-radius:10px;font-size:13px;">
+          <div style="font-size:11px;color:var(--text-muted);margin-top:3px;">0 KB Firebase storage: link external Google Drive/YouTube materials.</div>
+        </div>
+        <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:6px;">
+          <button type="button" onclick="document.getElementById('classroom-create-modal').remove()" class="btn btn-secondary">Cancel</button>
+          <button type="submit" class="btn btn-primary">Create Classroom</button>
+        </div>
+      </form>
+    </div>
+  `;
+  document.body.appendChild(modal);
+}
+
+function handleCreateClassroomSubmit(e) {
+  e.preventDefault();
+  const currentUser = store.getCurrentUser();
+  if (!currentUser) return;
+
+  const name = document.getElementById('cls-name').value.trim();
+  const description = document.getElementById('cls-desc').value.trim();
+  const institution = document.getElementById('cls-inst').value.trim();
+  const syllabus = document.getElementById('cls-syllabus').value;
+  const attachmentUrl = document.getElementById('cls-attach').value.trim();
+
+  if (!name) return;
+  if (attachmentUrl && !isAllowedAttachmentDomain(attachmentUrl)) {
+    alert('Please use a valid Google Drive, Docs, YouTube, Dropbox, or OneDrive URL.');
+    return;
+  }
+
+  const created = store.createClassroom({
+    teacherId: currentUser.id,
+    teacherName: currentUser.name,
+    name,
+    description,
+    institution,
+    syllabus,
+    attachmentUrl
+  });
+  activeTeacherClassroomId = created.id;
+  const modal = document.getElementById('classroom-create-modal');
+  if (modal) modal.remove();
+  renderApp();
+}
+
+function openAssignClassroomTaskModal(preselectedStudentId = null) {
+  const cls = store.getClassroomById(activeTeacherClassroomId);
+  if (!cls) return;
+  const activeStudents = store.getClassroomEnrollments(cls.id, 'active');
+  if (activeStudents.length === 0) {
+    alert('No enrolled students in this classroom yet. Approve student join requests first!');
+    return;
+  }
+
+  const cfg = (typeof MasterDataLoader !== 'undefined') ? MasterDataLoader.getClassroomConfig() : {};
+  const defaultPts = (cfg.rules && cfg.rules.defaultTaskPoints) ? cfg.rules.defaultTaskPoints : 10;
+
+  const modal = document.createElement('div');
+  modal.id = 'classroom-task-modal';
+  modal.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,0.55);z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px;';
+  modal.innerHTML = `
+    <div class="card" style="width:100%;max-width:480px;padding:20px;border-radius:16px;background:var(--bg-surface);max-height:90vh;overflow-y:auto;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
+        <h3 style="margin:0;font-size:16px;font-weight:800;">📝 Assign Classroom Homework</h3>
+        <button onclick="document.getElementById('classroom-task-modal').remove()" class="btn btn-secondary" style="padding:4px 10px;">✕</button>
+      </div>
+      <form onsubmit="handleAssignClassroomTaskSubmit(event)" style="display:flex;flex-direction:column;gap:12px;">
+        <div>
+          <label style="font-size:12px;font-weight:700;display:block;margin-bottom:4px;">Homework Title *</label>
+          <input id="ctask-title" required placeholder="e.g. Ex 4.2 Linear Equations - Q1 to Q5" style="width:100%;padding:9px 12px;border:1px solid var(--border-color);border-radius:10px;font-size:13px;">
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr 90px;gap:8px;">
+          <div>
+            <label style="font-size:12px;font-weight:700;display:block;margin-bottom:4px;">Subject</label>
+            <input id="ctask-subject" value="Tuition Homework" style="width:100%;padding:9px 10px;border:1px solid var(--border-color);border-radius:10px;font-size:13px;">
+          </div>
+          <div>
+            <label style="font-size:12px;font-weight:700;display:block;margin-bottom:4px;">Due Date</label>
+            <input id="ctask-date" type="date" value="${TODAY_STR}" style="width:100%;padding:8px 10px;border:1px solid var(--border-color);border-radius:10px;font-size:13px;">
+          </div>
+          <div>
+            <label style="font-size:12px;font-weight:700;display:block;margin-bottom:4px;">Points</label>
+            <input id="ctask-points" type="number" min="1" max="100" value="${defaultPts}" style="width:100%;padding:9px 10px;border:1px solid var(--border-color);border-radius:10px;font-size:13px;">
+          </div>
+        </div>
+        <div>
+          <label style="font-size:12px;font-weight:700;display:block;margin-bottom:4px;">Worksheet / Video Link (Optional)</label>
+          <input id="ctask-attach" type="url" placeholder="https://drive.google.com/..." style="width:100%;padding:9px 12px;border:1px solid var(--border-color);border-radius:10px;font-size:13px;">
+        </div>
+        <div>
+          <label style="font-size:12px;font-weight:700;display:block;margin-bottom:6px;">Assign To:</label>
+          <div style="max-height:140px;overflow-y:auto;border:1px solid var(--border-color);border-radius:10px;padding:8px;display:flex;flex-direction:column;gap:6px;">
+            ${activeStudents.map(s => {
+              const checked = !preselectedStudentId || preselectedStudentId === s.studentId ? 'checked' : '';
+              return `
+                <label style="display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer;">
+                  <input type="checkbox" class="ctask-student-cb" value="${escapeHtml(s.studentId)}" ${checked}>
+                  <span>${escapeHtml(s.studentName)} <span style="font-size:11px;color:var(--text-muted);">(${escapeHtml(s.parentName)})</span></span>
+                </label>
+              `;
+            }).join('')}
+          </div>
+        </div>
+        <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:4px;">
+          <button type="button" onclick="document.getElementById('classroom-task-modal').remove()" class="btn btn-secondary">Cancel</button>
+          <button type="submit" class="btn btn-primary">Assign Homework</button>
+        </div>
+      </form>
+    </div>
+  `;
+  document.body.appendChild(modal);
+}
+
+function handleAssignClassroomTaskSubmit(e) {
+  e.preventDefault();
+  const currentUser = store.getCurrentUser();
+  const cls = store.getClassroomById(activeTeacherClassroomId);
+  if (!currentUser || !cls) return;
+
+  const title = document.getElementById('ctask-title').value.trim();
+  const subjectName = document.getElementById('ctask-subject').value.trim() || 'Tuition';
+  const date = document.getElementById('ctask-date').value || TODAY_STR;
+  const points = parseInt(document.getElementById('ctask-points').value, 10) || 10;
+  const attachmentUrl = document.getElementById('ctask-attach').value.trim();
+
+  if (!title) return;
+  if (attachmentUrl && !isAllowedAttachmentDomain(attachmentUrl)) {
+    alert('Please use a valid Google Drive, Docs, YouTube, Dropbox, or OneDrive URL.');
+    return;
+  }
+
+  const selectedIds = Array.from(document.querySelectorAll('.ctask-student-cb:checked')).map(cb => cb.value);
+  if (selectedIds.length === 0) {
+    alert('Select at least one student.');
+    return;
+  }
+
+  const enrollments = store.getClassroomEnrollments(cls.id, 'active');
+  selectedIds.forEach((studentId, idx) => {
+    const enr = enrollments.find(item => item.studentId === studentId);
+    store.addTask({
+      id: `task_cls_${Date.now()}_${idx}_${Math.floor(Math.random() * 1000)}`,
+      childId: studentId,
+      familyId: enr ? enr.familyId : '',
+      title,
+      subjectName,
+      category: 'homework',
+      date,
+      points,
+      status: 'pending',
+      source: 'classroom',
+      classroomId: cls.id,
+      classroomName: cls.name,
+      teacherId: currentUser.id,
+      teacherName: currentUser.name,
+      attachmentUrl,
+      createdAt: new Date().toISOString()
+    });
+  });
+
+  const modal = document.getElementById('classroom-task-modal');
+  if (modal) modal.remove();
+  renderApp();
+}
+
+function handleTeacherApproveEnrollment(enrollmentId) {
+  store.approveEnrollment(enrollmentId);
+  renderApp();
+}
+
+function handleTeacherRemoveEnrollment(enrollmentId, studentName) {
+  if (confirm(`Remove ${studentName} from this classroom?`)) {
+    store.rejectOrRemoveEnrollment(enrollmentId);
+    renderApp();
+  }
+}
+
+function handleTeacherApproveTask(taskId) {
+  const remarks = prompt('Optional teacher remarks for student/parent (leave blank for default):') || 'Well done!';
+  store.updateTask(taskId, {
+    status: 'completed',
+    teacherRemarks: remarks,
+    approvedAt: new Date().toISOString()
+  });
+  const task = store.getTaskById(taskId);
+  if (task && task.childId) {
+    const child = store.getUserById(task.childId);
+    if (child) {
+      const pts = Number(task.points || 10);
+      store.updateUser(child.id, {
+        weeklyPoints: Number(child.weeklyPoints || 0) + pts,
+        totalPoints: Number(child.totalPoints || 0) + pts
+      });
+    }
+  }
+  renderApp();
+}
+
+function handleTeacherRevisionTask(taskId) {
+  const remarks = prompt('Enter revision note for the student:');
+  if (!remarks) return;
+  store.updateTask(taskId, {
+    status: 'pending',
+    revisionRequested: true,
+    teacherRemarks: remarks
+  });
+  renderApp();
+}
+
+function handlePostTeacherNotice(e) {
+  e.preventDefault();
+  const currentUser = store.getCurrentUser();
+  const cls = store.getClassroomById(activeTeacherClassroomId);
+  if (!currentUser || !cls) return;
+
+  const msgInput = document.getElementById('teacher-quick-notice-msg');
+  const linkInput = document.getElementById('teacher-quick-notice-link');
+  const message = msgInput ? msgInput.value.trim() : '';
+  const attachmentUrl = linkInput ? linkInput.value.trim() : '';
+
+  if (!message) return;
+  if (attachmentUrl && !isAllowedAttachmentDomain(attachmentUrl)) {
+    alert('Please use a valid Google Drive, Docs, YouTube, Dropbox, or OneDrive URL.');
+    return;
+  }
+
+  store.addClassroomNotice({
+    classroomId: cls.id,
+    teacherId: currentUser.id,
+    teacherName: currentUser.name,
+    message,
+    attachmentUrl
+  });
+  renderApp();
+}
+
+function openSendProgressReportModal(studentId = null) {
+  const cls = store.getClassroomById(activeTeacherClassroomId);
+  if (!cls) return;
+  const students = store.getClassroomEnrollments(cls.id, 'active');
+  if (students.length === 0) {
+    alert('No enrolled students to generate a report for.');
+    return;
+  }
+
+  const modal = document.createElement('div');
+  modal.id = 'classroom-report-modal';
+  modal.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,0.55);z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px;';
+  modal.innerHTML = `
+    <div class="card" style="width:100%;max-width:460px;padding:20px;border-radius:16px;background:var(--bg-surface);">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
+        <h3 style="margin:0;font-size:16px;font-weight:800;">📄 Publish Progress Report to Parent</h3>
+        <button onclick="document.getElementById('classroom-report-modal').remove()" class="btn btn-secondary" style="padding:4px 10px;">✕</button>
+      </div>
+      <form onsubmit="handlePublishReportSubmit(event)" style="display:flex;flex-direction:column;gap:12px;">
+        <div>
+          <label style="font-size:12px;font-weight:700;display:block;margin-bottom:4px;">Select Student</label>
+          <select id="rep-student" style="width:100%;padding:9px 12px;border:1px solid var(--border-color);border-radius:10px;font-size:13px;">
+            ${students.map(s => `<option value="${escapeHtml(s.studentId)}" ${studentId === s.studentId ? 'selected' : ''}>${escapeHtml(s.studentName)} (Parent: ${escapeHtml(s.parentName)})</option>`).join('')}
+          </select>
+        </div>
+        <div>
+          <label style="font-size:12px;font-weight:700;display:block;margin-bottom:4px;">Report Period</label>
+          <input id="rep-period" value="${new Date().toLocaleString('en-US', { month: 'long', year: 'numeric' })}" style="width:100%;padding:9px 12px;border:1px solid var(--border-color);border-radius:10px;font-size:13px;">
+        </div>
+        <div>
+          <label style="font-size:12px;font-weight:700;display:block;margin-bottom:4px;">Teacher's Remarks *</label>
+          <textarea id="rep-remarks" required rows="3" placeholder="Write student performance evaluation and next steps for parent..." style="width:100%;padding:9px 12px;border:1px solid var(--border-color);border-radius:10px;font-size:13px;"></textarea>
+        </div>
+        <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:4px;">
+          <button type="button" onclick="document.getElementById('classroom-report-modal').remove()" class="btn btn-secondary">Cancel</button>
+          <button type="submit" class="btn btn-primary">Send to Parent Dashboard</button>
+        </div>
+      </form>
+    </div>
+  `;
+  document.body.appendChild(modal);
+}
+
+function handlePublishReportSubmit(e) {
+  e.preventDefault();
+  const currentUser = store.getCurrentUser();
+  const cls = store.getClassroomById(activeTeacherClassroomId);
+  if (!currentUser || !cls) return;
+
+  const studentId = document.getElementById('rep-student').value;
+  const periodLabel = document.getElementById('rep-period').value.trim() || 'Monthly Report';
+  const remarks = document.getElementById('rep-remarks').value.trim();
+
+  const enr = store.getClassroomEnrollments(cls.id, 'active').find(s => s.studentId === studentId);
+  if (!enr) return;
+
+  const studentTasks = store.getTasksForClassroom(cls.id).filter(t => t.childId === studentId);
+  const completedTasks = studentTasks.filter(t => t.status === 'completed');
+  const earnedPoints = completedTasks.reduce((sum, t) => sum + Number(t.points || 0), 0);
+
+  store.saveProgressReport({
+    classroomId: cls.id,
+    classroomName: cls.name,
+    teacherId: currentUser.id,
+    teacherName: currentUser.name,
+    studentId,
+    studentName: enr.studentName,
+    familyId: enr.familyId,
+    periodLabel,
+    stats: {
+      totalTasks: studentTasks.length,
+      completedTasks: completedTasks.length,
+      completionPct: studentTasks.length > 0 ? Math.round((completedTasks.length / studentTasks.length) * 100) : 0,
+      earnedPoints
+    },
+    remarks
+  });
+
+  const modal = document.getElementById('classroom-report-modal');
+  if (modal) modal.remove();
+  alert(`Progress Report published to ${enr.parentName}'s Parent Dashboard!`);
+  renderApp();
+}
+
+function exportClassroomCsv() {
+  const cls = store.getClassroomById(activeTeacherClassroomId);
+  if (!cls) return;
+  const students = store.getClassroomEnrollments(cls.id, 'active');
+  const tasks = store.getTasksForClassroom(cls.id);
+  const rows = [['Student Name', 'Parent Name', 'Tasks Assigned', 'Tasks Completed', 'Completion %', 'Tuition Points']];
+
+  students.forEach(s => {
+    const stTasks = tasks.filter(t => t.childId === s.studentId);
+    const done = stTasks.filter(t => t.status === 'completed');
+    const pts = done.reduce((sum, t) => sum + Number(t.points || 0), 0);
+    const pct = stTasks.length > 0 ? Math.round((done.length / stTasks.length) * 100) : 0;
+    rows.push([s.studentName, s.parentName, stTasks.length, done.length, `${pct}%`, pts]);
+  });
+
+  const csv = rows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(blob);
+  link.download = `${cls.code || 'classroom'}_report.csv`;
+  link.click();
+}
+
+function renderTeacherView(root) {
+  const currentUser = store.getCurrentUser();
+  if (!currentUser) return;
+
+  const classrooms = store.getTeacherClassrooms(currentUser.id);
+  if (classrooms.length > 0 && (!activeTeacherClassroomId || !classrooms.some(c => c.id === activeTeacherClassroomId))) {
+    activeTeacherClassroomId = classrooms[0].id;
+  } else if (classrooms.length === 0) {
+    activeTeacherClassroomId = null;
+  }
+
+  const activeCls = activeTeacherClassroomId ? store.getClassroomById(activeTeacherClassroomId) : null;
+  const activeStudents = activeCls ? store.getClassroomEnrollments(activeCls.id, 'active') : [];
+  const pendingJoins = activeCls ? store.getClassroomEnrollments(activeCls.id, 'pending') : [];
+  const clsTasks = activeCls ? store.getTasksForClassroom(activeCls.id) : [];
+  const reviewQueue = clsTasks.filter(t => t.status === 'submitted');
+  const completedTasks = clsTasks.filter(t => t.status === 'completed');
+  const completionPct = clsTasks.length > 0 ? Math.round((completedTasks.length / clsTasks.length) * 100) : 0;
+  const notices = activeCls ? store.getClassroomNotices(activeCls.id) : [];
+  const reports = activeCls ? store.getClassroomReports(activeCls.id) : [];
+
+  const filteredStudents = activeStudents.filter(s => {
+    const q = teacherStudentSearch.trim().toLowerCase();
+    if (!q) return true;
+    return (s.studentName || '').toLowerCase().includes(q) || (s.parentName || '').toLowerCase().includes(q);
+  });
+
+  // Leaderboard & Needs Attention stats
+  const studentStats = activeStudents.map(s => {
+    const stTasks = clsTasks.filter(t => t.childId === s.studentId);
+    const done = stTasks.filter(t => t.status === 'completed');
+    const pending = stTasks.filter(t => t.status === 'pending' || t.status === 'overdue');
+    const pts = done.reduce((sum, t) => sum + Number(t.points || 0), 0);
+    return { ...s, total: stTasks.length, doneCount: done.length, pendingCount: pending.length, pts };
+  });
+  const topPerformers = [...studentStats].sort((a, b) => b.pts - a.pts).slice(0, 3);
+  const needsAttention = [...studentStats].filter(s => s.pendingCount > 0).sort((a, b) => b.pendingCount - a.pendingCount).slice(0, 3);
+
+  root.innerHTML = `
+    <div style="max-width:1100px;margin:0 auto;padding:16px;display:flex;flex-direction:column;gap:16px;">
+      <!-- Top Bar -->
+      <div class="card" style="padding:14px 18px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;">
+        <div style="display:flex;align-items:center;gap:12px;">
+          <div style="width:42px;height:42px;border-radius:12px;background:#eef2ff;display:flex;align-items:center;justify-content:center;font-size:22px;">🧑‍🏫</div>
+          <div>
+            <div style="font-size:16px;font-weight:800;color:var(--text-main);">${escapeHtml(currentUser.name)} — Teacher Hub</div>
+            <div style="font-size:12px;color:var(--text-muted);">${classrooms.length} Active Classroom${classrooms.length === 1 ? '' : 's'}</div>
+          </div>
+        </div>
+        <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;">
+          ${activeCls ? `<button onclick="openAssignClassroomTaskModal()" class="btn btn-primary" style="font-size:12.5px;">➕ Assign Homework</button>` : ''}
+          <button onclick="openCreateClassroomModal()" class="btn btn-secondary" style="font-size:12.5px;">🏫 New Class</button>
+          ${currentUser.role === 'parent' ? `<button onclick="exitTeacherMode()" class="btn btn-secondary" style="font-size:12.5px;">🏡 Parent View</button>` : ''}
+          <button onclick="handleLogout()" class="btn btn-secondary" style="font-size:12.5px;">Sign Out</button>
+        </div>
+      </div>
+
+      ${!activeCls ? `
+        <div class="card" style="padding:40px 20px;text-align:center;">
+          <div style="font-size:42px;margin-bottom:10px;">🏫</div>
+          <h2 style="margin:0 0 8px;font-size:18px;font-weight:800;">Create Your First Classroom</h2>
+          <p style="color:var(--text-muted);font-size:13.5px;max-width:440px;margin:0 auto 18px;">
+            Set up a classroom with your syllabus, get a shareable Class Code (CLS-XXX), approve students, and assign homework with Google Drive links.
+          </p>
+          <button onclick="openCreateClassroomModal()" class="btn btn-primary">➕ Create Classroom</button>
+        </div>
+      ` : `
+        <!-- Classroom Switcher -->
+        <div style="display:flex;gap:8px;overflow-x:auto;padding-bottom:4px;">
+          ${classrooms.map(c => `
+            <button onclick="selectTeacherClassroom('${escapeHtml(c.id)}')" class="btn ${c.id === activeCls.id ? 'btn-primary' : 'btn-secondary'}" style="white-space:nowrap;font-size:12.5px;">
+              🏫 ${escapeHtml(c.name)} (${escapeHtml(c.code)})
+            </button>
+          `).join('')}
+        </div>
+
+        <!-- Hero Card -->
+        <div style="background:linear-gradient(135deg,#059669,#0f766e);color:#fff;border-radius:16px;padding:18px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:14px;">
+          <div>
+            <div style="font-size:11px;text-transform:uppercase;letter-spacing:0.6px;opacity:0.85;font-weight:700;">
+              ${escapeHtml(activeCls.institution || 'Classroom')} • ${escapeHtml(activeCls.syllabus || 'General')}
+            </div>
+            <h2 style="margin:4px 0;font-size:20px;font-weight:900;">${escapeHtml(activeCls.name)}</h2>
+            ${activeCls.description ? `<div style="font-size:12.5px;opacity:0.9;">${escapeHtml(activeCls.description)}</div>` : ''}
+          </div>
+          <div style="display:flex;align-items:center;gap:10px;background:rgba(255,255,255,0.14);padding:10px 14px;border-radius:12px;">
+            <div>
+              <div style="font-size:10px;text-transform:uppercase;opacity:0.85;">Class Code</div>
+              <div style="font-size:17px;font-weight:900;letter-spacing:1.5px;">${escapeHtml(activeCls.code)}</div>
+            </div>
+            <button onclick="copyClassroomJoinLink('${escapeHtml(activeCls.code)}')" class="btn" style="background:#fff;color:#065f46;font-size:12px;font-weight:800;padding:7px 12px;">
+              📋 Copy Link
+            </button>
+          </div>
+        </div>
+
+        <!-- KPI Summary -->
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:10px;">
+          <div class="card" onclick="switchTeacherHubTab('students')" style="padding:12px;cursor:pointer;">
+            <div style="font-size:11px;color:var(--text-muted);font-weight:700;">JOINED STUDENTS</div>
+            <div style="font-size:20px;font-weight:900;margin-top:2px;">${activeStudents.length} Active</div>
+          </div>
+          <div class="card" style="padding:12px;border-left:3px solid #d97706;">
+            <div style="font-size:11px;color:#b45309;font-weight:700;">JOIN REQUESTS</div>
+            <div style="font-size:20px;font-weight:900;color:#b45309;margin-top:2px;">${pendingJoins.length} Waiting</div>
+          </div>
+          <div class="card" onclick="switchTeacherHubTab('tasks')" style="padding:12px;cursor:pointer;">
+            <div style="font-size:11px;color:var(--text-muted);font-weight:700;">HOMEWORK TASKS</div>
+            <div style="font-size:20px;font-weight:900;margin-top:2px;">${clsTasks.length} Tasks</div>
+          </div>
+          <div class="card" style="padding:12px;">
+            <div style="font-size:11px;color:#059669;font-weight:700;">COMPLETION RATE</div>
+            <div style="font-size:20px;font-weight:900;color:#059669;margin-top:2px;">${completionPct}%</div>
+          </div>
+          <div class="card" style="padding:12px;border-left:3px solid #7c3aed;">
+            <div style="font-size:11px;color:#6d28d9;font-weight:700;">REVIEW QUEUE</div>
+            <div style="font-size:20px;font-weight:900;color:#6d28d9;margin-top:2px;">${reviewQueue.length} Awaiting</div>
+          </div>
+        </div>
+
+        <!-- Sub-Tabs -->
+        <div class="card" style="padding:16px;">
+          <div style="display:flex;gap:8px;overflow-x:auto;border-bottom:1px solid var(--border-color);padding-bottom:10px;margin-bottom:16px;">
+            <button onclick="switchTeacherHubTab('overview')" class="btn ${activeTeacherTab === 'overview' ? 'btn-primary' : 'btn-secondary'}" style="font-size:12px;">📊 Widgets</button>
+            <button onclick="switchTeacherHubTab('students')" class="btn ${activeTeacherTab === 'students' ? 'btn-primary' : 'btn-secondary'}" style="font-size:12px;">🎓 Students (${activeStudents.length})</button>
+            <button onclick="switchTeacherHubTab('tasks')" class="btn ${activeTeacherTab === 'tasks' ? 'btn-primary' : 'btn-secondary'}" style="font-size:12px;">📝 Tasks (${clsTasks.length})</button>
+            <button onclick="switchTeacherHubTab('notices')" class="btn ${activeTeacherTab === 'notices' ? 'btn-primary' : 'btn-secondary'}" style="font-size:12px;">📢 Notices (${notices.length})</button>
+            <button onclick="switchTeacherHubTab('reports')" class="btn ${activeTeacherTab === 'reports' ? 'btn-primary' : 'btn-secondary'}" style="font-size:12px;">📄 Reports (${reports.length})</button>
+          </div>
+
+          ${activeTeacherTab === 'overview' ? `
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:14px;">
+              <!-- Pending Join Requests -->
+              <div style="border:1px solid #fde68a;background:#fffbeb;border-radius:12px;padding:14px;">
+                <div style="font-size:13px;font-weight:800;margin-bottom:8px;">🚪 Pending Join Requests (${pendingJoins.length})</div>
+                ${pendingJoins.length === 0 ? `<div style="font-size:12px;color:var(--text-muted);">No pending join requests.</div>` : pendingJoins.map(req => `
+                  <div style="background:#fff;padding:10px;border-radius:10px;border:1px solid #fde68a;display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;">
+                    <div>
+                      <div style="font-size:13px;font-weight:700;">${escapeHtml(req.studentName)}</div>
+                      <div style="font-size:11px;color:var(--text-muted);">Parent: ${escapeHtml(req.parentName)}</div>
+                    </div>
+                    <div style="display:flex;gap:6px;">
+                      <button onclick="handleTeacherApproveEnrollment('${escapeHtml(req.id)}')" class="btn btn-primary" style="padding:4px 10px;font-size:11px;">✓ Approve</button>
+                      <button onclick="handleTeacherRemoveEnrollment('${escapeHtml(req.id)}','${escapeHtml(req.studentName)}')" class="btn btn-secondary" style="padding:4px 8px;font-size:11px;">✕</button>
+                    </div>
+                  </div>
+                `).join('')}
+              </div>
+
+              <!-- Homework Review Queue -->
+              <div style="border:1px solid #ddd6fe;background:#f5f3ff;border-radius:12px;padding:14px;">
+                <div style="font-size:13px;font-weight:800;margin-bottom:8px;">📥 Homework Review Queue (${reviewQueue.length})</div>
+                ${reviewQueue.length === 0 ? `<div style="font-size:12px;color:var(--text-muted);">All submitted homework reviewed!</div>` : reviewQueue.map(t => {
+                  const st = store.getUserById(t.childId);
+                  return `
+                    <div style="background:#fff;padding:10px;border-radius:10px;border:1px solid #ddd6fe;display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;">
+                      <div>
+                        <div style="font-size:12.5px;font-weight:700;">${escapeHtml(st ? st.name : 'Student')} • ${escapeHtml(t.title)}</div>
+                        <div style="font-size:11px;color:var(--text-muted);">⭐ +${t.points || 10} pts</div>
+                      </div>
+                      <div style="display:flex;gap:6px;">
+                        <button onclick="handleTeacherApproveTask('${escapeHtml(t.id)}')" class="btn btn-primary" style="padding:4px 10px;font-size:11px;">✓ Approve</button>
+                        <button onclick="handleTeacherRevisionTask('${escapeHtml(t.id)}')" class="btn btn-secondary" style="padding:4px 8px;font-size:11px;">↩️</button>
+                      </div>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+
+              <!-- Leaderboard & Needs Attention -->
+              <div style="border:1px solid var(--border-color);background:var(--bg-surface-alt);border-radius:12px;padding:14px;">
+                <div style="font-size:13px;font-weight:800;margin-bottom:8px;">🏆 Top Performers & Follow-Up</div>
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+                  <div style="background:var(--bg-surface);padding:10px;border-radius:10px;border:1px solid var(--border-color);">
+                    <div style="font-size:10.5px;font-weight:800;color:#059669;margin-bottom:6px;">🌟 TOP PERFORMERS</div>
+                    ${topPerformers.length === 0 ? `<div style="font-size:11px;color:var(--text-muted);">No data yet</div>` : topPerformers.map((s, i) => `
+                      <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:4px;">
+                        <span>${i + 1}. ${escapeHtml(s.studentName)}</span>
+                        <strong>${s.pts} pts</strong>
+                      </div>
+                    `).join('')}
+                  </div>
+                  <div style="background:var(--bg-surface);padding:10px;border-radius:10px;border:1px solid var(--border-color);">
+                    <div style="font-size:10.5px;font-weight:800;color:#e11d48;margin-bottom:6px;">⚠️ PENDING WORK</div>
+                    ${needsAttention.length === 0 ? `<div style="font-size:11px;color:var(--text-muted);">All caught up!</div>` : needsAttention.map(s => `
+                      <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:4px;">
+                        <span>${escapeHtml(s.studentName)}</span>
+                        <span style="color:#e11d48;font-weight:700;">${s.pendingCount} due</span>
+                      </div>
+                    `).join('')}
+                  </div>
+                </div>
+              </div>
+
+              <!-- Quick Notice & Report Sign-Off Tracker -->
+              <div style="border:1px solid var(--border-color);background:var(--bg-surface-alt);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:10px;">
+                <div style="font-size:13px;font-weight:800;">📢 Quick Notice / Material Link</div>
+                <form onsubmit="handlePostTeacherNotice(event)" style="display:flex;flex-direction:column;gap:6px;">
+                  <input id="teacher-quick-notice-msg" required placeholder="Type class announcement..." style="padding:8px 10px;border:1px solid var(--border-color);border-radius:8px;font-size:12.5px;">
+                  <div style="display:flex;gap:6px;">
+                    <input id="teacher-quick-notice-link" type="url" placeholder="Optional Google Drive link..." style="flex:1;padding:8px 10px;border:1px solid var(--border-color);border-radius:8px;font-size:12px;">
+                    <button type="submit" class="btn btn-primary" style="font-size:12px;">Post</button>
+                  </div>
+                </form>
+                <div style="border-top:1px solid var(--border-color);padding-top:8px;">
+                  <div style="font-size:12px;font-weight:800;margin-bottom:4px;">👨‍👩‍👧 Parent Report Sign-Offs (${reports.length})</div>
+                  ${reports.slice(0, 3).map(r => `
+                    <span style="display:inline-block;margin:2px 4px 2px 0;font-size:11px;padding:3px 8px;border-radius:6px;background:${r.acknowledgedByParent ? '#ecfdf5' : '#fffbeb'};color:${r.acknowledgedByParent ? '#065f46' : '#92400e'};border:1px solid ${r.acknowledgedByParent ? '#a7f3d0' : '#fde68a'};">
+                      ${r.acknowledgedByParent ? '✍️' : '⏳'} ${escapeHtml(r.studentName)}
+                    </span>
+                  `).join('') || `<span style="font-size:11px;color:var(--text-muted);">No reports sent yet.</span>`}
+                </div>
+              </div>
+            </div>
+          ` : activeTeacherTab === 'students' ? `
+            <div style="display:flex;flex-direction:column;gap:12px;">
+              <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;">
+                <div style="font-size:14px;font-weight:800;">Enrolled Students (${activeStudents.length})</div>
+                <input type="text" value="${escapeHtml(teacherStudentSearch)}" oninput="teacherStudentSearch=this.value;renderApp();" placeholder="🔍 Search student or parent..." style="padding:8px 12px;border:1px solid var(--border-color);border-radius:10px;font-size:12.5px;min-width:220px;">
+              </div>
+              <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px;">
+                ${filteredStudents.length === 0 ? `<div style="font-size:13px;color:var(--text-muted);padding:16px;">No enrolled students found.</div>` : filteredStudents.map(s => {
+                  const stStat = studentStats.find(x => x.studentId === s.studentId) || { total: 0, doneCount: 0, pts: 0 };
+                  return `
+                    <div style="border:1px solid var(--border-color);background:var(--bg-surface-alt);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:10px;">
+                      <div style="display:flex;justify-content:space-between;align-items:flex-start;">
+                        <div>
+                          <div style="font-size:14px;font-weight:800;">🎓 ${escapeHtml(s.studentName)}</div>
+                          <div style="font-size:11.5px;color:var(--text-muted);">Parent: ${escapeHtml(s.parentName)}</div>
+                        </div>
+                        <div style="text-align:right;">
+                          <div style="font-size:12px;font-weight:800;color:#059669;">${stStat.doneCount}/${stStat.total} Done</div>
+                          <div style="font-size:11px;font-weight:700;color:#d97706;">⭐ ${stStat.pts} pts</div>
+                        </div>
+                      </div>
+                      <div style="display:flex;gap:6px;border-top:1px solid var(--border-color);padding-top:8px;">
+                        <button onclick="openAssignClassroomTaskModal('${escapeHtml(s.studentId)}')" class="btn btn-secondary" style="flex:1;font-size:11.5px;padding:5px;">➕ Task</button>
+                        <button onclick="openSendProgressReportModal('${escapeHtml(s.studentId)}')" class="btn btn-secondary" style="flex:1;font-size:11.5px;padding:5px;">📄 Report</button>
+                        <button onclick="handleTeacherRemoveEnrollment('${escapeHtml(s.id)}','${escapeHtml(s.studentName)}')" class="btn btn-secondary" style="font-size:11.5px;padding:5px 8px;color:#e11d48;" title="Remove Student">🚪</button>
+                      </div>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            </div>
+          ` : activeTeacherTab === 'tasks' ? `
+            <div style="display:flex;flex-direction:column;gap:10px;">
+              ${clsTasks.length === 0 ? `<div style="font-size:13px;color:var(--text-muted);padding:16px;">No homework assigned yet. Click "Assign Homework" above.</div>` : clsTasks.map(t => {
+                const st = store.getUserById(t.childId);
+                return `
+                  <div style="border:1px solid var(--border-color);border-radius:12px;padding:12px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;">
+                    <div>
+                      <div style="font-size:13.5px;font-weight:800;">${escapeHtml(t.title)} <span style="font-size:11px;color:#d97706;">(⭐ +${t.points || 10} pts)</span></div>
+                      <div style="font-size:11.5px;color:var(--text-muted);margin-top:2px;">
+                        Student: ${escapeHtml(st ? st.name : 'Student')} • Due: ${escapeHtml(t.date || '')} • Status: <strong>${escapeHtml(t.status)}</strong>
+                      </div>
+                      ${t.attachmentUrl ? `<a href="${escapeHtml(t.attachmentUrl)}" target="_blank" rel="noopener noreferrer" style="font-size:11.5px;color:#4f46e5;font-weight:700;display:inline-block;margin-top:4px;">📎 Open Worksheet Link</a>` : ''}
+                    </div>
+                    ${t.status === 'submitted' ? `<button onclick="handleTeacherApproveTask('${escapeHtml(t.id)}')" class="btn btn-primary" style="font-size:11.5px;">✓ Approve</button>` : ''}
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          ` : activeTeacherTab === 'notices' ? `
+            <div style="display:flex;flex-direction:column;gap:10px;">
+              ${notices.length === 0 ? `<div style="font-size:13px;color:var(--text-muted);">No notices posted yet.</div>` : notices.map(n => `
+                <div style="border:1px solid #fde68a;background:#fffbeb;border-radius:12px;padding:12px;">
+                  <div style="font-size:13px;font-weight:700;color:#78350f;">📢 ${escapeHtml(n.message)}</div>
+                  ${n.attachmentUrl ? `<a href="${escapeHtml(n.attachmentUrl)}" target="_blank" rel="noopener noreferrer" style="font-size:11.5px;color:#4f46e5;font-weight:700;display:inline-block;margin-top:4px;">📎 Open Study Material</a>` : ''}
+                  <div style="font-size:11px;color:#92400e;margin-top:4px;">Posted ${new Date(n.createdAt).toLocaleString()}</div>
+                </div>
+              `).join('')}
+            </div>
+          ` : `
+            <div style="display:flex;flex-direction:column;gap:12px;">
+              <div style="display:flex;flex-wrap:wrap;gap:8px;">
+                <button onclick="openSendProgressReportModal()" class="btn btn-primary" style="font-size:12px;">📄 Publish Progress Report to Parent</button>
+                <button onclick="exportClassroomCsv()" class="btn btn-secondary" style="font-size:12px;">⬇️ Export CSV Report</button>
+              </div>
+              ${reports.length === 0 ? `<div style="font-size:13px;color:var(--text-muted);">No progress reports published yet.</div>` : reports.map(r => `
+                <div style="border:1px solid var(--border-color);border-radius:12px;padding:12px;">
+                  <div style="display:flex;justify-content:space-between;align-items:center;">
+                    <div style="font-size:13.5px;font-weight:800;">${escapeHtml(r.studentName)} — ${escapeHtml(r.periodLabel)}</div>
+                    <span style="font-size:11px;font-weight:700;color:${r.acknowledgedByParent ? '#059669' : '#d97706'};">
+                      ${r.acknowledgedByParent ? '✍️ Signed by Parent' : '⏳ Awaiting Parent Sign-off'}
+                    </span>
+                  </div>
+                  <div style="font-size:12px;color:var(--text-muted);margin-top:4px;">"${escapeHtml(r.remarks)}"</div>
+                </div>
+              `).join('')}
+            </div>
+          `}
+        </div>
+      `}
+    </div>
+  `;
+}

@@ -121,6 +121,13 @@ function renderParentView(container) {
             <span>Curriculum &amp; Categories</span>
           </button>
 
+          ${typeof isClassroomFeatureEnabled === 'function' && isClassroomFeatureEnabled() ? `
+          <button class="nav-item" onclick="isTeacherMode=true; toggleMobileSidebar(false); renderApp();">
+            <span class="nav-item-icon">🏫</span>
+            <span>Teacher Hub</span>
+          </button>
+          ` : ''}
+
           <div class="sidebar-section-title" style="margin-top: 14px;">Documentation &amp; Support</div>
           
           <button class="nav-item ${activeTab === 'help' ? 'active' : ''}" onclick="switchTab('help')">

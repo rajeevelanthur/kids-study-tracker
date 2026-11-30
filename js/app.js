@@ -8,6 +8,7 @@
 // Global State
 var activeTab = 'dashboard'; // 'dashboard' | 'tasks' | 'add' | 'report' | 'reward' | 'settings'
 var activeChildId = null;
+var isTeacherMode = false;
 var taskViewMode = 'active'; // 'active' (pending + submitted + overdue) | 'completed' | 'all'
 var selectedSettingsGrade = 7;
 var selectedSettingsSyllabus = 'kerala'; // 'kerala' | 'cbse'
@@ -80,7 +81,9 @@ function renderApp() {
   }
 
   // Route to Appropriate Portal
-  if (currentUser.role === 'parent') {
+  if ((currentUser.role === 'teacher' || (currentUser.role === 'parent' && isTeacherMode)) && typeof renderTeacherView === 'function' && typeof isClassroomFeatureEnabled === 'function' && isClassroomFeatureEnabled()) {
+    renderTeacherView(root);
+  } else if (currentUser.role === 'parent') {
     renderParentView(root);
   } else {
     renderChildView(root);
