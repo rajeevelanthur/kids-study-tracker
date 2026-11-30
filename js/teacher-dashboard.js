@@ -441,6 +441,111 @@ function exportClassroomCsv() {
   link.click();
 }
 
+// ==========================================
+// PHASE 3: STUDENT JOIN CLASSROOM GATEWAY
+// ==========================================
+function capturePendingJoinCodeFromUrl() {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const joinCode = params.get('join');
+    if (joinCode) {
+      sessionStorage.setItem('kst_pending_join_code', joinCode.trim().toUpperCase());
+    }
+  } catch (e) {}
+}
+capturePendingJoinCodeFromUrl();
+
+function checkAndOpenPendingJoinModal() {
+  try {
+    const code = sessionStorage.getItem('kst_pending_join_code');
+    const user = store.getCurrentUser();
+    if (code && user && (user.role === 'child' || user.role === 'parent') && isClassroomFeatureEnabled()) {
+      sessionStorage.removeItem('kst_pending_join_code');
+      setTimeout(() => openJoinClassroomModal(code), 150);
+    }
+  } catch (e) {}
+}
+
+function openJoinClassroomModal(prefillCode = '') {
+  const currentUser = store.getCurrentUser();
+  if (!currentUser) return;
+  const children = currentUser.role === 'parent' ? store.getChildren() : [currentUser];
+  if (children.length === 0) {
+    alert('Please add a child profile first before joining a classroom.');
+    return;
+  }
+
+  const existing = document.getElementById('join-classroom-modal');
+  if (existing) existing.remove();
+
+  const modal = document.createElement('div');
+  modal.id = 'join-classroom-modal';
+  modal.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,0.55);z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px;';
+  modal.innerHTML = `
+    <div class="card" style="width:100%;max-width:420px;padding:20px;border-radius:16px;background:var(--bg-surface);">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+        <h3 style="margin:0;font-size:16px;font-weight:800;">🏫 Join a Classroom</h3>
+        <button onclick="document.getElementById('join-classroom-modal').remove()" class="btn btn-secondary" style="padding:4px 10px;">✕</button>
+      </div>
+      <form onsubmit="handleJoinClassroomSubmit(event)" style="display:flex;flex-direction:column;gap:12px;">
+        ${currentUser.role === 'parent' ? `
+          <div>
+            <label style="font-size:12px;font-weight:700;display:block;margin-bottom:4px;">Select Student</label>
+            <select id="join-student-id" style="width:100%;padding:9px 12px;border:1px solid var(--border-color);border-radius:10px;font-size:13px;">
+              ${children.map(c => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)}</option>`).join('')}
+            </select>
+          </div>
+        ` : `<input type="hidden" id="join-student-id" value="${escapeHtml(currentUser.id)}">`}
+        <div>
+          <label style="font-size:12px;font-weight:700;display:block;margin-bottom:4px;">Classroom Code *</label>
+          <input id="join-cls-code" required value="${escapeHtml(prefillCode)}" placeholder="e.g. CLS-701" style="width:100%;padding:10px 12px;border:1px solid var(--border-color);border-radius:10px;font-size:14px;font-weight:700;text-transform:uppercase;letter-spacing:1px;">
+        </div>
+        <div style="font-size:11.5px;color:var(--text-muted);line-height:1.4;">
+          🔒 Your join request will be sent to the teacher. Classroom tasks will appear once the teacher approves your request.
+        </div>
+        <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:4px;">
+          <button type="button" onclick="document.getElementById('join-classroom-modal').remove()" class="btn btn-secondary">Cancel</button>
+          <button type="submit" class="btn btn-primary">Send Join Request</button>
+        </div>
+      </form>
+    </div>
+  `;
+  document.body.appendChild(modal);
+}
+
+function handleJoinClassroomSubmit(e) {
+  e.preventDefault();
+  const code = (document.getElementById('join-cls-code').value || '').trim();
+  const studentId = document.getElementById('join-student-id').value;
+  const cls = store.getClassroomByCode(code);
+  if (!cls) {
+    alert(`No classroom found with code "${code}". Please check with your teacher.`);
+    return;
+  }
+
+  const student = store.getUserById(studentId);
+  const family = student && student.familyId ? store.getFamilyById(student.familyId) : store.getCurrentFamily();
+  const parentUser = family ? store.getUsersForFamily(family.id).find(u => u.role === 'parent') : null;
+
+  const enr = store.requestToJoinClassroom({
+    classroomId: cls.id,
+    studentId,
+    studentName: student ? student.name : 'Student',
+    familyId: family ? family.id : '',
+    parentName: parentUser ? parentUser.name : (family ? family.name : 'Parent')
+  });
+
+  const modal = document.getElementById('join-classroom-modal');
+  if (modal) modal.remove();
+
+  if (enr.status === 'active') {
+    alert(`Welcome! You are now enrolled in ${cls.name}.`);
+  } else {
+    alert(`Request sent to ${cls.teacherName} for "${cls.name}"! You will be admitted once the teacher approves.`);
+  }
+  renderApp();
+}
+
 function renderTeacherView(root) {
   const currentUser = store.getCurrentUser();
   if (!currentUser) return;

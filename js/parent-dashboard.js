@@ -263,6 +263,22 @@ function renderParentView(container) {
 // =========================================================
 // EXECUTIVE PARENT DASHBOARD TAB (Analytics & Health Center)
 // =========================================================
+var parentTaskSourceFilter = 'all'; // 'all' | 'home' | 'tuition'
+
+function setParentTaskSourceFilter(src) {
+  parentTaskSourceFilter = src;
+  renderApp();
+}
+
+function handleAcknowledgeTeacherReport(reportId) {
+  const user = store.getCurrentUser();
+  if (typeof store.acknowledgeProgressReport === 'function') {
+    store.acknowledgeProgressReport(reportId, user ? user.name : 'Parent');
+    showToast('Progress Report acknowledged! Teacher has been notified.', 'success');
+    renderApp();
+  }
+}
+
 function renderParentDashboardTab(child) {
   const currentUser = store.getCurrentUser();
   if (!child) {
@@ -563,6 +579,47 @@ function renderParentDashboardTab(child) {
 
     </div>
 
+    <!-- Teacher Progress Reports Card (Shown when teacher shares reports) -->
+    ${(() => {
+      const cfgOk = typeof isClassroomFeatureEnabled === 'function' && isClassroomFeatureEnabled();
+      const reports = (cfgOk && typeof store.getStudentReportsForParent === 'function')
+        ? store.getStudentReportsForParent(child.familyId, child.id)
+        : [];
+      if (reports.length === 0) return '';
+      return `
+        <div class="card" style="padding:18px;margin-bottom:16px;border-left:4px solid #4f46e5;">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+            <div style="font-size:15px;font-weight:800;color:var(--text-main);">📄 Teacher Progress Reports (${reports.length})</div>
+            <span style="font-size:11px;font-weight:700;color:#4f46e5;background:#eef2ff;padding:3px 8px;border-radius:99px;">Classroom Updates</span>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:10px;">
+            ${reports.map(r => `
+              <div style="background:var(--bg-surface-alt);border:1px solid var(--border-color);border-radius:12px;padding:12px;">
+                <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;">
+                  <div>
+                    <div style="font-size:13.5px;font-weight:800;">🏫 ${escapeHtml(r.classroomName || 'Classroom')} • ${escapeHtml(r.periodLabel)}</div>
+                    <div style="font-size:11.5px;color:var(--text-muted);">Teacher: ${escapeHtml(r.teacherName)} • Completed: ${r.stats && r.stats.completedTasks !== undefined ? `${r.stats.completedTasks}/${r.stats.totalTasks} (${r.stats.completionPct}%)` : 'N/A'} • ⭐ ${r.stats && r.stats.earnedPoints ? r.stats.earnedPoints : 0} pts</div>
+                  </div>
+                  ${r.acknowledgedByParent ? `
+                    <span style="font-size:11.5px;font-weight:800;color:#059669;background:#ecfdf5;border:1px solid #a7f3d0;padding:5px 10px;border-radius:8px;">
+                      ✅ Acknowledged
+                    </span>
+                  ` : `
+                    <button onclick="handleAcknowledgeTeacherReport('${escapeHtml(r.id)}')" class="btn btn-primary" style="font-size:12px;padding:6px 12px;">
+                      ✍️ Acknowledge Report
+                    </button>
+                  `}
+                </div>
+                <div style="font-size:12.5px;color:var(--text-main);font-style:italic;background:var(--bg-surface);padding:8px 10px;border-radius:8px;border:1px solid var(--border-color);">
+                  "${escapeHtml(r.remarks)}"
+                </div>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      `;
+    })()}
+
     <!-- Section 4: Quick Operational Navigation Bar -->
     <div style="display: flex; gap: 10px; flex-wrap: wrap;">
       <button class="btn btn-primary" onclick="switchTab('tasks')" style="flex: 1; min-width: 180px; padding: 12px; font-weight: 700; display: flex; align-items: center; justify-content: center; gap: 6px;">
@@ -599,6 +656,19 @@ function renderParentTasksTab(child) {
     displayedTasks = completedThisWeekTasks;
   } else if (taskViewMode === 'all') {
     displayedTasks = dashboardAllTasks;
+  }
+
+  const hasClassroomTasks = dashboardAllTasks.some(t => t.source === 'classroom') ||
+    (typeof store.isStudentEnrolledInAnyClassroom === 'function' && store.isStudentEnrolledInAnyClassroom(child.id));
+
+  if (hasClassroomTasks) {
+    if (parentTaskSourceFilter === 'home') {
+      displayedTasks = displayedTasks.filter(t => !t.source || t.source === 'home');
+    } else if (parentTaskSourceFilter === 'tuition') {
+      displayedTasks = displayedTasks.filter(t => t.source === 'classroom');
+    }
+  } else {
+    parentTaskSourceFilter = 'all';
   }
 
   return `
@@ -659,6 +729,14 @@ function renderParentTasksTab(child) {
       </button>
     </div>
 
+    ${hasClassroomTasks ? `
+      <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;background:var(--bg-surface-alt);padding:4px;border-radius:12px;border:1px solid var(--border-color);margin-bottom:12px;">
+        <button type="button" onclick="setParentTaskSourceFilter('all')" class="btn ${parentTaskSourceFilter === 'all' ? 'btn-primary' : 'btn-secondary'}" style="font-size:12px;padding:6px 8px;">📋 All</button>
+        <button type="button" onclick="setParentTaskSourceFilter('home')" class="btn ${parentTaskSourceFilter === 'home' ? 'btn-primary' : 'btn-secondary'}" style="font-size:12px;padding:6px 8px;">🏡 Home</button>
+        <button type="button" onclick="setParentTaskSourceFilter('tuition')" class="btn ${parentTaskSourceFilter === 'tuition' ? 'btn-primary' : 'btn-secondary'}" style="font-size:12px;padding:6px 8px;">🏫 Tuition</button>
+      </div>
+    ` : ''}
+
     ${taskViewMode === 'completed' ? `
       <div style="font-size: 12px; color: var(--text-muted); margin-bottom: 12px; display: flex; align-items: center; gap: 4px;">
         <span>ℹ️ Showing tasks completed during this study week. Older weeks' records are archived in</span>
@@ -678,7 +756,21 @@ function renderParentTasksTab(child) {
           ${taskViewMode === 'active' ? 'Great job! Click "Assign Task" to schedule new study tasks for this week.' : 'Tasks completed and approved during this week will appear here.'}
         </p>
       </div>
-    ` : displayedTasks.map(t => renderTaskCard(t, true)).join('')}
+    ` : displayedTasks.map(t => {
+      const cardHtml = renderTaskCard(t, true);
+      if (t.source === 'classroom') {
+        return `
+          <div style="position:relative;">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;background:#eef2ff;border:1px solid #c7d2fe;border-bottom:none;border-radius:10px 10px 0 0;padding:5px 12px;font-size:11px;font-weight:700;color:#3730a3;">
+              <span>🏫 ${escapeHtml(t.classroomName || 'Tuition')} • Assigned by ${escapeHtml(t.teacherName || 'Teacher')}</span>
+              ${t.attachmentUrl ? `<a href="${escapeHtml(t.attachmentUrl)}" target="_blank" rel="noopener noreferrer" style="color:#4f46e5;text-decoration:underline;">📎 Worksheet</a>` : ''}
+            </div>
+            ${cardHtml}
+          </div>
+        `;
+      }
+      return cardHtml;
+    }).join('')}
   `;
 }
 

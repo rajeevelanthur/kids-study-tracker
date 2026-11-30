@@ -9,6 +9,12 @@
 
 var childActiveTab = 'hub'; // 'hub' | 'tasks'
 var childTaskViewMode = 'active'; // 'active' | 'completed' | 'all'
+var childTaskSourceFilter = 'all'; // 'all' | 'home' | 'tuition'
+
+function setChildTaskSourceFilter(src) {
+  childTaskSourceFilter = src;
+  renderApp();
+}
 
 function setChildActiveTab(tab, taskMode = null) {
   childActiveTab = tab;
@@ -145,6 +151,27 @@ function renderChildView(container) {
     displayedTasks = dashboardAllTasks;
   }
 
+  // Classroom Ecosystem (Zero-Clutter: Only active if child is enrolled in >= 1 classroom)
+  const classroomEnabled = typeof isClassroomFeatureEnabled === 'function' && isClassroomFeatureEnabled();
+  const enrolledClassrooms = (classroomEnabled && typeof store.getStudentClassrooms === 'function')
+    ? store.getStudentClassrooms(currentUser.id, 'active')
+    : [];
+  const hasJoinedClassroom = enrolledClassrooms.length > 0;
+  const classroomNotices = hasJoinedClassroom && typeof store.getClassroomNotices === 'function'
+    ? enrolledClassrooms.flatMap(c => store.getClassroomNotices(c.id).map(n => ({ ...n, classroomName: c.name })))
+      .sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0))
+    : [];
+
+  if (hasJoinedClassroom) {
+    if (childTaskSourceFilter === 'home') {
+      displayedTasks = displayedTasks.filter(t => !t.source || t.source === 'home');
+    } else if (childTaskSourceFilter === 'tuition') {
+      displayedTasks = displayedTasks.filter(t => t.source === 'classroom');
+    }
+  } else {
+    childTaskSourceFilter = 'all';
+  }
+
   let html = `
     <div style="max-width: 780px; margin: 0 auto; padding: 20px 16px;">
       <!-- Student Top Header with Profile & Theme Switcher -->
@@ -170,6 +197,11 @@ function renderChildView(container) {
           <button class="btn-theme-pill" onclick="openChildHelpModal()" title="How Kids Study Tracker Works">
             ❓ <span class="theme-btn-text">Help</span>
           </button>
+          ${classroomEnabled && typeof openJoinClassroomModal === 'function' ? `
+            <button class="btn-theme-pill" onclick="openJoinClassroomModal()" title="Join a Classroom with Code">
+              🏫 <span class="theme-btn-text">Join Class</span>
+            </button>
+          ` : ''}
           <div style="display: flex; align-items: center; gap: 6px; background: var(--bg-surface-alt); border: 1px solid var(--border-color); padding: 5px 12px; border-radius: 99px;">
             <span style="font-size: 18px;">${currentUser.avatar || '🧒'}</span>
             <span style="font-size: 13px; font-weight: 700; color: var(--text-main);">${escapeHtml(currentUser.name)}</span>
@@ -251,6 +283,14 @@ function renderChildView(container) {
             </div>
           </div>
         </div>
+
+        ${hasJoinedClassroom && classroomNotices.length > 0 ? `
+          <div style="background:#fffbeb;border:1px solid #fde68a;border-radius:var(--radius-md);padding:12px 14px;margin-bottom:16px;display:flex;flex-direction:column;gap:4px;">
+            <div style="font-size:12px;font-weight:800;color:#92400e;">📢 ${escapeHtml(classroomNotices[0].classroomName)} Announcement:</div>
+            <div style="font-size:13px;font-weight:600;color:#78350f;">${escapeHtml(classroomNotices[0].message)}</div>
+            ${classroomNotices[0].attachmentUrl ? `<a href="${escapeHtml(classroomNotices[0].attachmentUrl)}" target="_blank" rel="noopener noreferrer" style="font-size:12px;font-weight:700;color:#4f46e5;">📎 Open Study Material</a>` : ''}
+          </div>
+        ` : ''}
 
         <!-- 7-Day Weekly Study Journey Widget (Monday to Sunday) -->
         <div style="background: var(--bg-surface); border: 1px solid var(--border-color); border-radius: var(--radius-lg); padding: 16px; margin-bottom: 16px; box-shadow: var(--shadow-sm);">
@@ -517,6 +557,20 @@ function renderChildView(container) {
           </button>
         </div>
 
+        ${hasJoinedClassroom ? `
+          <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;background:var(--bg-surface-alt);padding:4px;border-radius:12px;border:1px solid var(--border-color);margin-bottom:12px;">
+            <button type="button" onclick="setChildTaskSourceFilter('all')" class="btn ${childTaskSourceFilter === 'all' ? 'btn-primary' : 'btn-secondary'}" style="font-size:12px;padding:6px 8px;">
+              📋 All
+            </button>
+            <button type="button" onclick="setChildTaskSourceFilter('home')" class="btn ${childTaskSourceFilter === 'home' ? 'btn-primary' : 'btn-secondary'}" style="font-size:12px;padding:6px 8px;">
+              🏡 Home
+            </button>
+            <button type="button" onclick="setChildTaskSourceFilter('tuition')" class="btn ${childTaskSourceFilter === 'tuition' ? 'btn-primary' : 'btn-secondary'}" style="font-size:12px;padding:6px 8px;">
+              🏫 Tuition
+            </button>
+          </div>
+        ` : ''}
+
         ${childTaskViewMode === 'active' && submittedTasks.length > 0 ? `
           <div style="background: #faf5ff; border: 1px dashed #d8b4fe; border-radius: var(--radius-sm); padding: 10px 14px; margin-bottom: 12px; font-size: 13px; color: #6b21a8; display: flex; align-items: center; gap: 8px;">
             <span style="font-size: 18px;">🔔</span>
@@ -547,7 +601,21 @@ function renderChildView(container) {
               ${childTaskViewMode === 'completed' ? 'Complete your study tasks and ask your parent to approve them!' : 'Check back when your parent assigns new tasks.'}
             </p>
           </div>
-        ` : displayedTasks.map(t => renderTaskCard(t, false)).join('')}
+        ` : displayedTasks.map(t => {
+          const cardHtml = renderTaskCard(t, false);
+          if (t.source === 'classroom') {
+            return `
+              <div style="position:relative;">
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;background:#eef2ff;border:1px solid #c7d2fe;border-bottom:none;border-radius:10px 10px 0 0;padding:5px 12px;font-size:11px;font-weight:700;color:#3730a3;">
+                  <span>🏫 ${escapeHtml(t.classroomName || 'Tuition')} (${escapeHtml(t.teacherName || 'Teacher')})</span>
+                  ${t.attachmentUrl ? `<a href="${escapeHtml(t.attachmentUrl)}" target="_blank" rel="noopener noreferrer" style="color:#4f46e5;text-decoration:underline;">📎 Open Worksheet</a>` : ''}
+                </div>
+                ${cardHtml}
+              </div>
+            `;
+          }
+          return cardHtml;
+        }).join('')}
       `}
     </div>
   `;

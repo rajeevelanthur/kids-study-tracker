@@ -85,8 +85,10 @@ function renderApp() {
     renderTeacherView(root);
   } else if (currentUser.role === 'parent') {
     renderParentView(root);
+    if (typeof checkAndOpenPendingJoinModal === 'function') checkAndOpenPendingJoinModal();
   } else {
     renderChildView(root);
+    if (typeof checkAndOpenPendingJoinModal === 'function') checkAndOpenPendingJoinModal();
   }
 }
 
