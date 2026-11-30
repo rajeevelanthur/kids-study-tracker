@@ -9,6 +9,7 @@ var MasterDataLoader = {
   syllabus: null,
   categories: null,
   seedData: null,
+  classroomConfig: null,
   loadPromise: null,
 
   async init() {
@@ -18,10 +19,11 @@ var MasterDataLoader = {
       try {
         const basePath = window.location.origin + window.location.pathname.replace(/\/[^/]*$/, '/');
 
-        const [syllabusRes, categoriesRes, seedRes] = await Promise.all([
+        const [syllabusRes, categoriesRes, seedRes, classroomConfigRes] = await Promise.all([
           fetch(basePath + 'data/master_syllabus.json').catch(() => null),
           fetch(basePath + 'data/master_categories.json').catch(() => null),
-          fetch(basePath + 'data/demo_seed_data.json').catch(() => null)
+          fetch(basePath + 'data/demo_seed_data.json').catch(() => null),
+          fetch(basePath + 'data/classroom-config.json').catch(() => null)
         ]);
 
         if (syllabusRes && syllabusRes.ok) {
@@ -38,6 +40,10 @@ var MasterDataLoader = {
 
         if (seedRes && seedRes.ok) {
           this.seedData = await seedRes.json();
+        }
+
+        if (classroomConfigRes && classroomConfigRes.ok) {
+          this.classroomConfig = await classroomConfigRes.json();
         }
 
         this.isLoaded = true;
@@ -72,6 +78,36 @@ var MasterDataLoader = {
 
   getSeedData() {
     return this.seedData;
+  },
+
+  /**
+   * Returns externalized classroom configuration with safe offline fallback defaults.
+   */
+  getClassroomConfig() {
+    return this.classroomConfig || {
+      version: '1.0.0',
+      featureFlags: {
+        enableClassrooms: true,
+        enableTeacherReports: true,
+        enableClassroomNotices: true,
+        enableLeaderboard: true,
+        enableParentAcknowledgment: true
+      },
+      rules: {
+        classCodePrefix: 'CLS-',
+        classCodeLength: 3,
+        maxClassroomsPerTeacher: 10,
+        maxStudentsPerClassroom: 50,
+        defaultTaskPoints: 10,
+        requireTeacherApprovalToJoin: true,
+        allowStudentSelfExit: false
+      },
+      attachments: {
+        maxLinksPerTask: 3,
+        zeroFirebaseStorageMode: true,
+        allowedDomains: ['drive.google.com', 'docs.google.com', 'youtube.com', 'youtu.be', 'dropbox.com']
+      }
+    };
   }
 };
 

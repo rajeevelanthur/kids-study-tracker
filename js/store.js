@@ -13,7 +13,11 @@ const STORAGE_KEYS = {
   CURRENT_USER_ID: ENV_PREFIX + 'current_user_id',
   SYLLABUS: ENV_PREFIX + 'syllabus',
   CATEGORIES: ENV_PREFIX + 'categories',
-  SUPPORT_TICKETS: ENV_PREFIX + 'support_tickets'
+  SUPPORT_TICKETS: ENV_PREFIX + 'support_tickets',
+  CLASSROOMS: ENV_PREFIX + 'classrooms',
+  CLASSROOM_ENROLLMENTS: ENV_PREFIX + 'classroom_enrollments',
+  CLASSROOM_NOTICES: ENV_PREFIX + 'classroom_notices',
+  PROGRESS_REPORTS: ENV_PREFIX + 'progress_reports'
 };
 
 const SESSION_KEYS = {
@@ -106,6 +110,18 @@ class DataStore {
     }
     if (!localStorage.getItem(STORAGE_KEYS.REWARDS)) {
       this.save(STORAGE_KEYS.REWARDS, []);
+    }
+    if (!localStorage.getItem(STORAGE_KEYS.CLASSROOMS)) {
+      this.save(STORAGE_KEYS.CLASSROOMS, []);
+    }
+    if (!localStorage.getItem(STORAGE_KEYS.CLASSROOM_ENROLLMENTS)) {
+      this.save(STORAGE_KEYS.CLASSROOM_ENROLLMENTS, []);
+    }
+    if (!localStorage.getItem(STORAGE_KEYS.CLASSROOM_NOTICES)) {
+      this.save(STORAGE_KEYS.CLASSROOM_NOTICES, []);
+    }
+    if (!localStorage.getItem(STORAGE_KEYS.PROGRESS_REPORTS)) {
+      this.save(STORAGE_KEYS.PROGRESS_REPORTS, []);
     }
 
     // Initialize or migrate Syllabus (Kerala & CBSE support)
@@ -236,6 +252,25 @@ class DataStore {
         this.debouncedRender();
       }, err => console.warn('Support tickets listener note:', err));
     } catch (e) {}
+
+    // 6. Classroom Ecosystem Cloud Listeners (Classrooms, Enrollments, Notices, Reports)
+    const classroomCollections = [
+      { col: 'classrooms', key: STORAGE_KEYS.CLASSROOMS },
+      { col: 'classroom_enrollments', key: STORAGE_KEYS.CLASSROOM_ENROLLMENTS },
+      { col: 'classroom_notices', key: STORAGE_KEYS.CLASSROOM_NOTICES },
+      { col: 'progress_reports', key: STORAGE_KEYS.PROGRESS_REPORTS }
+    ];
+    classroomCollections.forEach(({ col, key }) => {
+      try {
+        firestoreDb.collection(col).onSnapshot(snapshot => {
+          const items = [];
+          snapshot.forEach(doc => items.push({ ...doc.data(), id: doc.id }));
+          items.sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
+          this.save(key, items);
+          this.debouncedRender();
+        }, err => console.warn(`${col} listener note:`, err));
+      } catch (e) {}
+    });
   }
 
   debouncedRender() {
@@ -808,6 +843,18 @@ class DataStore {
     return this.getTasks().filter(t => t.childId === childId);
   }
 
+  getTasksForChildBySource(childId, source = 'all') {
+    const tasks = this.getTasksForChild(childId);
+    if (source === 'home') return tasks.filter(t => !t.source || t.source === 'home');
+    if (source === 'classroom') return tasks.filter(t => t.source === 'classroom');
+    return tasks;
+  }
+
+  getTasksForClassroom(classroomId) {
+    if (!classroomId) return [];
+    return this.getTasks().filter(t => t.classroomId === classroomId);
+  }
+
   addTask(task) {
     const tasks = this.getTasks();
     if (!task.familyId && task.childId) {
@@ -1150,6 +1197,247 @@ class DataStore {
     const tickets = this.getSupportTickets().filter(t => t.id !== ticketId);
     this.save(STORAGE_KEYS.SUPPORT_TICKETS, tickets);
     CloudSync.deleteDoc('support_tickets', ticketId);
+  }
+
+  // ==========================================
+  // CLASSROOM ECOSYSTEM (Plug & Play Data Layer)
+  // ==========================================
+  getClassrooms() {
+    return this.get(STORAGE_KEYS.CLASSROOMS) || [];
+  }
+
+  getClassroomById(classroomId) {
+    if (!classroomId) return null;
+    return this.getClassrooms().find(c => c.id === classroomId) || null;
+  }
+
+  getClassroomByCode(code) {
+    if (!code) return null;
+    const normalize = str => (str || '').toString().replace(/[-\s_]/g, '').trim().toUpperCase();
+    const clean = normalize(code);
+    return this.getClassrooms().find(c => normalize(c.code) === clean && c.status !== 'deleted') || null;
+  }
+
+  getTeacherClassrooms(teacherId) {
+    if (!teacherId) return [];
+    return this.getClassrooms().filter(c => c.teacherId === teacherId && c.status !== 'deleted');
+  }
+
+  createClassroom({ teacherId, teacherName, name, description = '', institution = '', syllabus = '', attachmentUrl = '' }) {
+    const cfg = (typeof MasterDataLoader !== 'undefined') ? MasterDataLoader.getClassroomConfig() : {};
+    const prefix = (cfg.rules && cfg.rules.classCodePrefix) ? cfg.rules.classCodePrefix : 'CLS-';
+    const classrooms = this.getClassrooms();
+    const id = 'cls_' + Date.now() + '_' + Math.floor(Math.random() * 1000);
+    let code = '';
+    do {
+      code = prefix + Math.floor(100 + Math.random() * 900);
+    } while (classrooms.some(c => c.code === code));
+
+    const newClassroom = {
+      id,
+      code,
+      teacherId,
+      teacherName: teacherName || 'Teacher',
+      name,
+      description,
+      institution,
+      syllabus,
+      attachmentUrl,
+      status: 'active',
+      verified: false,
+      createdAt: new Date().toISOString()
+    };
+    classrooms.unshift(newClassroom);
+    this.save(STORAGE_KEYS.CLASSROOMS, classrooms);
+    CloudSync.setDoc('classrooms', id, newClassroom);
+    return newClassroom;
+  }
+
+  updateClassroom(classroomId, updates) {
+    const classrooms = this.getClassrooms();
+    let updated = null;
+    const next = classrooms.map(c => {
+      if (c.id === classroomId) {
+        updated = { ...c, ...updates, updatedAt: new Date().toISOString() };
+        return updated;
+      }
+      return c;
+    });
+    if (updated) {
+      this.save(STORAGE_KEYS.CLASSROOMS, next);
+      CloudSync.setDoc('classrooms', classroomId, updated);
+    }
+    return updated;
+  }
+
+  deleteClassroom(classroomId) {
+    const classrooms = this.getClassrooms().filter(c => c.id !== classroomId);
+    this.save(STORAGE_KEYS.CLASSROOMS, classrooms);
+    CloudSync.deleteDoc('classrooms', classroomId);
+  }
+
+  // Enrollments (Gatekeeper Flow)
+  getAllEnrollments() {
+    return this.get(STORAGE_KEYS.CLASSROOM_ENROLLMENTS) || [];
+  }
+
+  getClassroomEnrollments(classroomId, status = null) {
+    if (!classroomId) return [];
+    return this.getAllEnrollments().filter(e =>
+      e.classroomId === classroomId && (!status || e.status === status)
+    );
+  }
+
+  getStudentClassrooms(studentId, status = 'active') {
+    if (!studentId) return [];
+    const enrollments = this.getAllEnrollments().filter(e =>
+      e.studentId === studentId && (!status || e.status === status)
+    );
+    return enrollments.map(e => {
+      const cls = this.getClassroomById(e.classroomId);
+      return cls ? { ...cls, enrollmentId: e.id, enrollmentStatus: e.status } : null;
+    }).filter(Boolean);
+  }
+
+  isStudentEnrolledInAnyClassroom(studentId) {
+    return this.getStudentClassrooms(studentId, 'active').length > 0;
+  }
+
+  requestToJoinClassroom({ classroomId, studentId, studentName, familyId, parentName }) {
+    const enrollments = this.getAllEnrollments();
+    const existing = enrollments.find(e => e.classroomId === classroomId && e.studentId === studentId);
+    if (existing) return existing;
+
+    const cfg = (typeof MasterDataLoader !== 'undefined') ? MasterDataLoader.getClassroomConfig() : {};
+    const requireApproval = (cfg.rules && cfg.rules.requireTeacherApprovalToJoin !== undefined)
+      ? cfg.rules.requireTeacherApprovalToJoin
+      : true;
+
+    const enrollment = {
+      id: 'enr_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
+      classroomId,
+      studentId,
+      studentName: studentName || 'Student',
+      familyId: familyId || '',
+      parentName: parentName || 'Parent',
+      status: requireApproval ? 'pending' : 'active',
+      createdAt: new Date().toISOString()
+    };
+    enrollments.unshift(enrollment);
+    this.save(STORAGE_KEYS.CLASSROOM_ENROLLMENTS, enrollments);
+    CloudSync.setDoc('classroom_enrollments', enrollment.id, enrollment);
+    return enrollment;
+  }
+
+  approveEnrollment(enrollmentId) {
+    const enrollments = this.getAllEnrollments();
+    let updated = null;
+    const next = enrollments.map(e => {
+      if (e.id === enrollmentId) {
+        updated = { ...e, status: 'active', approvedAt: new Date().toISOString() };
+        return updated;
+      }
+      return e;
+    });
+    if (updated) {
+      this.save(STORAGE_KEYS.CLASSROOM_ENROLLMENTS, next);
+      CloudSync.setDoc('classroom_enrollments', enrollmentId, updated);
+    }
+    return updated;
+  }
+
+  rejectOrRemoveEnrollment(enrollmentId) {
+    const enrollments = this.getAllEnrollments().filter(e => e.id !== enrollmentId);
+    this.save(STORAGE_KEYS.CLASSROOM_ENROLLMENTS, enrollments);
+    CloudSync.deleteDoc('classroom_enrollments', enrollmentId);
+  }
+
+  // Classroom Notices & Study Materials
+  getClassroomNotices(classroomId) {
+    const notices = this.get(STORAGE_KEYS.CLASSROOM_NOTICES) || [];
+    if (!classroomId) return notices;
+    return notices.filter(n => n.classroomId === classroomId);
+  }
+
+  addClassroomNotice({ classroomId, teacherId, teacherName, message, attachmentUrl = '' }) {
+    const notices = this.get(STORAGE_KEYS.CLASSROOM_NOTICES) || [];
+    const notice = {
+      id: 'not_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
+      classroomId,
+      teacherId,
+      teacherName: teacherName || 'Teacher',
+      message,
+      attachmentUrl,
+      createdAt: new Date().toISOString()
+    };
+    notices.unshift(notice);
+    this.save(STORAGE_KEYS.CLASSROOM_NOTICES, notices);
+    CloudSync.setDoc('classroom_notices', notice.id, notice);
+    return notice;
+  }
+
+  // Progress Reports & Parent Acknowledgment
+  getAllProgressReports() {
+    return this.get(STORAGE_KEYS.PROGRESS_REPORTS) || [];
+  }
+
+  getClassroomReports(classroomId) {
+    if (!classroomId) return [];
+    return this.getAllProgressReports().filter(r => r.classroomId === classroomId);
+  }
+
+  getStudentReportsForParent(familyId, studentId = null) {
+    return this.getAllProgressReports().filter(r => {
+      if (studentId && r.studentId !== studentId) return false;
+      if (familyId && r.familyId !== familyId) return false;
+      return true;
+    });
+  }
+
+  saveProgressReport({ classroomId, classroomName, teacherId, teacherName, studentId, studentName, familyId, periodLabel, stats, remarks }) {
+    const reports = this.getAllProgressReports();
+    const report = {
+      id: 'rep_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
+      classroomId,
+      classroomName: classroomName || '',
+      teacherId,
+      teacherName: teacherName || 'Teacher',
+      studentId,
+      studentName: studentName || 'Student',
+      familyId,
+      periodLabel: periodLabel || 'Monthly Report',
+      stats: stats || {},
+      remarks: remarks || '',
+      acknowledgedByParent: false,
+      acknowledgedAt: null,
+      createdAt: new Date().toISOString()
+    };
+    reports.unshift(report);
+    this.save(STORAGE_KEYS.PROGRESS_REPORTS, reports);
+    CloudSync.setDoc('progress_reports', report.id, report);
+    return report;
+  }
+
+  acknowledgeProgressReport(reportId, parentName = 'Parent') {
+    const reports = this.getAllProgressReports();
+    let updated = null;
+    const next = reports.map(r => {
+      if (r.id === reportId) {
+        updated = {
+          ...r,
+          acknowledgedByParent: true,
+          acknowledgedByName: parentName,
+          acknowledgedAt: new Date().toISOString()
+        };
+        return updated;
+      }
+      return r;
+    });
+    if (updated) {
+      this.save(STORAGE_KEYS.PROGRESS_REPORTS, next);
+      CloudSync.setDoc('progress_reports', reportId, updated);
+    }
+    return updated;
   }
 
   resetToDemo() {

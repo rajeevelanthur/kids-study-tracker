@@ -1,0 +1,58 @@
+{
+  "version": "1.0.0",
+  "featureFlags": {
+    "enableClassrooms": true,
+    "enableTeacherReports": true,
+    "enableClassroomNotices": true,
+    "enableLeaderboard": true,
+    "enableParentAcknowledgment": true
+  },
+  "rules": {
+    "classCodePrefix": "CLS-",
+    "classCodeLength": 3,
+    "maxClassroomsPerTeacher": 10,
+    "maxStudentsPerClassroom": 50,
+    "defaultTaskPoints": 10,
+    "requireTeacherApprovalToJoin": true,
+    "allowStudentSelfExit": false
+  },
+  "attachments": {
+    "maxLinksPerTask": 3,
+    "zeroFirebaseStorageMode": true,
+    "allowedDomains": [
+      "drive.google.com",
+      "docs.google.com",
+      "classroom.google.com",
+      "youtube.com",
+      "youtu.be",
+      "dropbox.com",
+      "onedrive.live.com"
+    ]
+  },
+  "syllabusOptions": [
+    "Kerala State Syllabus",
+    "CBSE",
+    "ICSE",
+    "Custom / Tuition"
+  ],
+  "teacherWidgets": [
+    { "id": "kpi_summary", "title": "Quick KPI Summary", "enabled": true },
+    { "id": "pending_joins", "title": "Pending Join Requests", "enabled": true },
+    { "id": "review_queue", "title": "Homework Review Queue", "enabled": true },
+    { "id": "leaderboard", "title": "Top Performers & Needs Attention", "enabled": true },
+    { "id": "quick_notice", "title": "Quick Class Notice & Study Link", "enabled": true },
+    { "id": "parent_ack_tracker", "title": "Parent Report Sign-Off Tracker", "enabled": true }
+  ],
+  "uiLabels": {
+    "studentTabs": {
+      "home": "Home",
+      "tuition": "Tuition",
+      "all": "All"
+    },
+    "enrollmentStatus": {
+      "pending": "Pending Teacher Approval",
+      "active": "Enrolled",
+      "rejected": "Declined"
+    }
+  }
+}
