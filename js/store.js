@@ -1320,7 +1320,7 @@ class DataStore {
     return this.getClassrooms().filter(c => c.teacherId === teacherId && c.status !== 'deleted');
   }
 
-  createClassroom({ teacherId, teacherName, name, description = '', institution = '', syllabus = '', attachmentUrl = '' }) {
+  createClassroom({ teacherId, teacherName, name, description = '', institution = '', syllabus = '', grade = 'general', subject = 'General', attachmentUrl = '' }) {
     const cfg = (typeof MasterDataLoader !== 'undefined') ? MasterDataLoader.getClassroomConfig() : {};
     const prefix = (cfg.rules && cfg.rules.classCodePrefix) ? cfg.rules.classCodePrefix : 'CLS-';
     const classrooms = this.getClassrooms();
@@ -1339,6 +1339,8 @@ class DataStore {
       description,
       institution,
       syllabus,
+      grade,
+      subject,
       attachmentUrl,
       status: 'active',
       verified: false,

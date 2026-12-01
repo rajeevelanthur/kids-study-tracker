@@ -60,6 +60,35 @@ function isAllowedAttachmentDomain(url) {
   }
 }
 
+function getClassroomSubjectsForSelection(syllabus, grade) {
+  const baseSubjects = ['All Subjects / General'];
+  if (!grade || grade === 'general') {
+    return [...baseSubjects, 'Mathematics', 'Science', 'English', 'Malayalam', 'Hindi', 'Social Science', 'Physics', 'Chemistry', 'Biology', 'Computer Science / IT'];
+  }
+  const master = (typeof MasterDataLoader !== 'undefined' && MasterDataLoader.getSyllabus)
+    ? MasterDataLoader.getSyllabus()
+    : null;
+  const sylKey = (syllabus || '').toLowerCase().includes('cbse') ? 'cbse' : 'kerala';
+  const gradeSubjects = master && master[sylKey] && Array.isArray(master[sylKey][String(grade)])
+    ? master[sylKey][String(grade)].map(s => s.name).filter(Boolean)
+    : [];
+  if (gradeSubjects.length > 0) {
+    return [...baseSubjects, ...gradeSubjects];
+  }
+  return [...baseSubjects, 'Mathematics', 'Science', 'English', 'Malayalam', 'Hindi', 'Social Science'];
+}
+
+function updateCreateClassroomSubjects() {
+  const sylEl = document.getElementById('cls-syllabus');
+  const gradeEl = document.getElementById('cls-grade');
+  const subjEl = document.getElementById('cls-subject');
+  if (!sylEl || !gradeEl || !subjEl) return;
+  const subjects = getClassroomSubjectsForSelection(sylEl.value, gradeEl.value);
+  const prev = subjEl.value;
+  subjEl.innerHTML = subjects.map(s => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join('');
+  if (subjects.includes(prev)) subjEl.value = prev;
+}
+
 function openCreateClassroomModal() {
   const cfg = (typeof MasterDataLoader !== 'undefined') ? MasterDataLoader.getClassroomConfig() : {};
   const syllabusOpts = (cfg.syllabusOptions && cfg.syllabusOptions.length)
@@ -67,13 +96,15 @@ function openCreateClassroomModal() {
     : ['Kerala State Syllabus', 'CBSE', 'ICSE', 'Custom / Tuition'];
   const currentUser = store.getCurrentUser();
   const currentFamily = store.getCurrentFamily();
-  const defaultInstitution = (currentUser && currentUser.institution) || (currentFamily && currentFamily.institution) || '';
+  const defaultInstitution = (currentUser && currentUser.institution) ||
+    (currentFamily && (currentFamily.institution || (currentFamily.type === 'teacher' ? currentFamily.name : ''))) || '';
+  const initialSubjects = getClassroomSubjectsForSelection(syllabusOpts[0], 'general');
 
   const modal = document.createElement('div');
   modal.id = 'classroom-create-modal';
   modal.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,0.55);z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px;';
   modal.innerHTML = `
-    <div class="card" style="width:100%;max-width:460px;padding:20px;border-radius:16px;background:var(--bg-surface);max-height:90vh;overflow-y:auto;">
+    <div class="card" style="width:100%;max-width:480px;padding:20px;border-radius:16px;background:var(--bg-surface);max-height:90vh;overflow-y:auto;">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
         <h3 style="margin:0;font-size:16px;font-weight:800;">🏫 Create New Classroom</h3>
         <button onclick="document.getElementById('classroom-create-modal').remove()" class="btn btn-secondary" style="padding:4px 10px;">✕</button>
@@ -84,20 +115,33 @@ function openCreateClassroomModal() {
           <input id="cls-name" required placeholder="e.g. Class 8 Maths - Batch A" style="width:100%;padding:9px 12px;border:1px solid var(--border-color);border-radius:10px;font-size:13px;">
         </div>
         <div>
-          <label style="font-size:12px;font-weight:700;display:block;margin-bottom:4px;">Description</label>
-          <textarea id="cls-desc" rows="2" placeholder="Daily homework, problem sets, and test series" style="width:100%;padding:9px 12px;border:1px solid var(--border-color);border-radius:10px;font-size:13px;"></textarea>
+          <label style="font-size:12px;font-weight:700;display:block;margin-bottom:4px;">Institution / Centre ${defaultInstitution ? '<span style="font-weight:600;color:#059669;">(Auto-filled)</span>' : ''}</label>
+          <input id="cls-inst" value="${escapeHtml(defaultInstitution)}" placeholder="e.g. Alpha Tuition Centre" style="width:100%;padding:9px 12px;border:1px solid var(--border-color);border-radius:10px;font-size:13px;">
         </div>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
           <div>
-            <label style="font-size:12px;font-weight:700;display:block;margin-bottom:4px;">Institution / Centre ${defaultInstitution ? '<span style="font-weight:500;color:#059669;">(Auto-filled)</span>' : ''}</label>
-            <input id="cls-inst" value="${escapeHtml(defaultInstitution)}" placeholder="e.g. Alpha Tuition Centre" style="width:100%;padding:9px 12px;border:1px solid var(--border-color);border-radius:10px;font-size:13px;">
-          </div>
-          <div>
-            <label style="font-size:12px;font-weight:700;display:block;margin-bottom:4px;">Syllabus</label>
-            <select id="cls-syllabus" style="width:100%;padding:9px 12px;border:1px solid var(--border-color);border-radius:10px;font-size:13px;">
+            <label style="font-size:12px;font-weight:700;display:block;margin-bottom:4px;">Syllabus *</label>
+            <select id="cls-syllabus" onchange="updateCreateClassroomSubjects()" style="width:100%;padding:9px 12px;border:1px solid var(--border-color);border-radius:10px;font-size:13px;">
               ${syllabusOpts.map(s => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join('')}
             </select>
           </div>
+          <div>
+            <label style="font-size:12px;font-weight:700;display:block;margin-bottom:4px;">Class / Standard *</label>
+            <select id="cls-grade" onchange="updateCreateClassroomSubjects()" style="width:100%;padding:9px 12px;border:1px solid var(--border-color);border-radius:10px;font-size:13px;">
+              <option value="general">General / All Classes</option>
+              ${[1,2,3,4,5,6,7,8,9,10,11,12].map(g => `<option value="${g}">Class ${g}${g === 11 ? ' (Plus One)' : (g === 12 ? ' (Plus Two)' : '')}</option>`).join('')}
+            </select>
+          </div>
+        </div>
+        <div>
+          <label style="font-size:12px;font-weight:700;display:block;margin-bottom:4px;">Subject *</label>
+          <select id="cls-subject" style="width:100%;padding:9px 12px;border:1px solid var(--border-color);border-radius:10px;font-size:13px;">
+            ${initialSubjects.map(s => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join('')}
+          </select>
+        </div>
+        <div>
+          <label style="font-size:12px;font-weight:700;display:block;margin-bottom:4px;">Description</label>
+          <textarea id="cls-desc" rows="2" placeholder="Daily homework, problem sets, and test series" style="width:100%;padding:9px 12px;border:1px solid var(--border-color);border-radius:10px;font-size:13px;"></textarea>
         </div>
         <div>
           <label style="font-size:12px;font-weight:700;display:block;margin-bottom:4px;">Classroom Resource Link (Optional - Google Drive / Docs)</label>
@@ -123,6 +167,8 @@ function handleCreateClassroomSubmit(e) {
   const description = document.getElementById('cls-desc').value.trim();
   const institution = document.getElementById('cls-inst').value.trim();
   const syllabus = document.getElementById('cls-syllabus').value;
+  const grade = document.getElementById('cls-grade') ? document.getElementById('cls-grade').value : 'general';
+  const subject = document.getElementById('cls-subject') ? document.getElementById('cls-subject').value : 'All Subjects / General';
   const attachmentUrl = document.getElementById('cls-attach').value.trim();
 
   if (!name) return;
@@ -138,6 +184,8 @@ function handleCreateClassroomSubmit(e) {
     description,
     institution,
     syllabus,
+    grade,
+    subject,
     attachmentUrl
   });
   activeTeacherClassroomId = created.id;
@@ -175,7 +223,7 @@ function openAssignClassroomTaskModal(preselectedStudentId = null) {
         <div style="display:grid;grid-template-columns:1fr 1fr 90px;gap:8px;">
           <div>
             <label style="font-size:12px;font-weight:700;display:block;margin-bottom:4px;">Subject</label>
-            <input id="ctask-subject" value="Tuition Homework" style="width:100%;padding:9px 10px;border:1px solid var(--border-color);border-radius:10px;font-size:13px;">
+            <input id="ctask-subject" value="${escapeHtml((cls.subject && cls.subject !== 'All Subjects / General') ? cls.subject : 'Tuition Homework')}" style="width:100%;padding:9px 10px;border:1px solid var(--border-color);border-radius:10px;font-size:13px;">
           </div>
           <div>
             <label style="font-size:12px;font-weight:700;display:block;margin-bottom:4px;">Due Date</label>
@@ -634,7 +682,7 @@ function renderTeacherView(root) {
         <div style="background:linear-gradient(135deg,#059669,#0f766e);color:#fff;border-radius:16px;padding:18px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:14px;">
           <div>
             <div style="font-size:11px;text-transform:uppercase;letter-spacing:0.6px;opacity:0.85;font-weight:700;">
-              ${escapeHtml(activeCls.institution || 'Classroom')} • ${escapeHtml(activeCls.syllabus || 'General')}
+              ${escapeHtml(activeCls.institution || 'Classroom')} • ${escapeHtml(activeCls.syllabus || 'General')}${activeCls.grade && activeCls.grade !== 'general' ? ` • Class ${escapeHtml(activeCls.grade)}` : ''}${activeCls.subject ? ` • ${escapeHtml(activeCls.subject)}` : ''}
             </div>
             <h2 style="margin:4px 0;font-size:20px;font-weight:900;">${escapeHtml(activeCls.name)}</h2>
             ${activeCls.description ? `<div style="font-size:12.5px;opacity:0.9;">${escapeHtml(activeCls.description)}</div>` : ''}
