@@ -422,23 +422,33 @@ function openAssignClassroomTaskModal(preselectedStudentId = null) {
 
   const modal = document.createElement('div');
   modal.id = 'classroom-task-modal';
-  modal.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,0.55);z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px;';
+  modal.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,0.58);backdrop-filter:blur(3px);z-index:9999;display:flex;align-items:center;justify-content:center;padding:12px;';
   modal.innerHTML = `
-    <div class="card" style="width:100%;max-width:500px;padding:20px;border-radius:16px;background:var(--bg-surface);max-height:90vh;overflow-y:auto;">
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
-        <h3 style="margin:0;font-size:16px;font-weight:800;">📝 Assign Task</h3>
-        <button onclick="document.getElementById('classroom-task-modal').remove()" class="btn btn-secondary" style="padding:4px 10px;">✕</button>
+    <div class="card" style="width:100%;max-width:460px;padding:0;border-radius:18px;background:var(--bg-surface);max-height:92vh;overflow-y:auto;box-shadow:0 20px 45px rgba(15,23,42,0.22);border:1px solid var(--border-color);">
+      <!-- Clean Header -->
+      <div style="display:flex;justify-content:space-between;align-items:center;padding:14px 18px;border-bottom:1px solid var(--border-color);position:sticky;top:0;background:var(--bg-surface);z-index:2;border-radius:18px 18px 0 0;">
+        <div style="display:flex;align-items:center;gap:10px;">
+          <div style="width:34px;height:34px;border-radius:10px;background:#eef2ff;display:flex;align-items:center;justify-content:center;font-size:17px;flex-shrink:0;">📝</div>
+          <div>
+            <h3 style="margin:0;font-size:15px;font-weight:800;line-height:1.2;color:var(--text-main);">Assign Task</h3>
+            <div style="font-size:11px;color:var(--text-muted);font-weight:600;">${escapeHtml(cls.name)}</div>
+          </div>
+        </div>
+        <button type="button" onclick="document.getElementById('classroom-task-modal').remove()" style="width:30px;height:30px;border-radius:50%;border:1px solid var(--border-color);background:var(--bg-surface-alt);color:var(--text-muted);font-size:13px;font-weight:700;cursor:pointer;display:flex;align-items:center;justify-content:center;">✕</button>
       </div>
-      <form onsubmit="handleAssignClassroomTaskSubmit(event)" style="display:flex;flex-direction:column;gap:12px;font-family:inherit;">
+
+      <!-- Compact Form Body -->
+      <form onsubmit="handleAssignClassroomTaskSubmit(event)" style="padding:14px 18px 16px;display:flex;flex-direction:column;gap:10px;font-family:inherit;">
         <div>
-          <label style="font-size:12px;font-weight:700;display:block;margin-bottom:4px;">Subject <span style="color:#dc2626;">*</span></label>
-          <select id="ctask-subject" required style="width:100%;padding:9px 12px;border:1px solid var(--border-color);border-radius:10px;font-size:13px;font-family:inherit;">
+          <label style="font-size:11.5px;font-weight:700;color:var(--text-main);display:block;margin-bottom:4px;">Subject <span style="color:#dc2626;">*</span></label>
+          <select id="ctask-subject" required style="width:100%;padding:8px 11px;border:1px solid var(--border-color);border-radius:10px;font-size:13px;font-family:inherit;background:var(--bg-surface);color:var(--text-main);">
             ${subjectItems.map(s => `<option value="${escapeHtml(s.name)}" data-icon="${escapeHtml(s.icon)}" ${s.name === defaultSubject ? 'selected' : ''}>${s.icon} ${escapeHtml(s.name)}</option>`).join('')}
           </select>
         </div>
+
         <div>
-          <label style="font-size:12px;font-weight:700;display:block;margin-bottom:4px;">Task Category <span style="color:#dc2626;">*</span></label>
-          <select id="ctask-category" required onchange="handleClassroomTaskCategoryChange(this)" style="width:100%;padding:9px 12px;border:1px solid var(--border-color);border-radius:10px;font-size:13px;font-family:inherit;">
+          <label style="font-size:11.5px;font-weight:700;color:var(--text-main);display:block;margin-bottom:4px;">Task Category <span style="color:#dc2626;">*</span></label>
+          <select id="ctask-category" required onchange="handleClassroomTaskCategoryChange(this)" style="width:100%;padding:8px 11px;border:1px solid var(--border-color);border-radius:10px;font-size:13px;font-family:inherit;background:var(--bg-surface);color:var(--text-main);">
             ${categories.map(c => `
               <option value="${escapeHtml(c.id)}" data-pts="${c.defaultPoints || 10}" ${c.id === defaultCat.id ? 'selected' : ''}>
                 ${c.icon || '🏷️'} ${escapeHtml(c.label)}
@@ -446,54 +456,59 @@ function openAssignClassroomTaskModal(preselectedStudentId = null) {
             `).join('')}
           </select>
         </div>
+
         <div>
-          <label style="font-size:12px;font-weight:700;display:block;margin-bottom:4px;">Task Title <span style="color:#dc2626;">*</span></label>
-          <input id="ctask-title" required placeholder="e.g. Chapter 4 Reading &amp; Summary" style="width:100%;padding:9px 12px;border:1px solid var(--border-color);border-radius:10px;font-size:13px;font-family:inherit;">
+          <label style="font-size:11.5px;font-weight:700;color:var(--text-main);display:block;margin-bottom:4px;">Task Title <span style="color:#dc2626;">*</span></label>
+          <input id="ctask-title" required placeholder="e.g. Chapter 4 Reading &amp; Summary" style="width:100%;padding:8px 11px;border:1px solid var(--border-color);border-radius:10px;font-size:13px;font-family:inherit;background:var(--bg-surface);color:var(--text-main);box-sizing:border-box;">
         </div>
+
         <div>
-          <label style="font-size:12px;font-weight:700;display:block;margin-bottom:4px;">Description / Instructions (Optional)</label>
-          <textarea id="ctask-desc" rows="2" placeholder="Write clear instructions or page numbers for students..." style="width:100%;padding:9px 12px;border:1px solid var(--border-color);border-radius:10px;font-size:13px;font-family:inherit;resize:vertical;"></textarea>
+          <label style="font-size:11.5px;font-weight:700;color:var(--text-main);display:block;margin-bottom:4px;">Description / Instructions</label>
+          <textarea id="ctask-desc" rows="2" placeholder="Write clear instructions or page numbers for students..." style="width:100%;padding:8px 11px;border:1px solid var(--border-color);border-radius:10px;font-size:13px;font-family:inherit;background:var(--bg-surface);color:var(--text-main);resize:vertical;box-sizing:border-box;"></textarea>
         </div>
-        <div style="display:grid;grid-template-columns:1fr 110px;gap:10px;">
+
+        <div style="display:grid;grid-template-columns:1fr 96px;gap:10px;">
           <div>
-            <label style="font-size:12px;font-weight:700;display:block;margin-bottom:4px;">Due Date</label>
-            <input id="ctask-date" type="date" value="${TODAY_STR}" style="width:100%;padding:8px 10px;border:1px solid var(--border-color);border-radius:10px;font-size:13px;font-family:inherit;">
+            <label style="font-size:11.5px;font-weight:700;color:var(--text-main);display:block;margin-bottom:4px;">Due Date</label>
+            <input id="ctask-date" type="date" value="${TODAY_STR}" style="width:100%;padding:7px 10px;border:1px solid var(--border-color);border-radius:10px;font-size:13px;font-family:inherit;background:var(--bg-surface);color:var(--text-main);box-sizing:border-box;">
           </div>
           <div>
-            <label style="font-size:12px;font-weight:700;display:block;margin-bottom:4px;">Points</label>
-            <input id="ctask-points" type="number" min="1" max="100" value="${defaultPts}" style="width:100%;padding:9px 10px;border:1px solid var(--border-color);border-radius:10px;font-size:13px;font-family:inherit;">
+            <label style="font-size:11.5px;font-weight:700;color:var(--text-main);display:block;margin-bottom:4px;">Points</label>
+            <input id="ctask-points" type="number" min="1" max="100" value="${defaultPts}" style="width:100%;padding:8px 10px;border:1px solid var(--border-color);border-radius:10px;font-size:13px;font-family:inherit;background:var(--bg-surface);color:var(--text-main);box-sizing:border-box;text-align:center;font-weight:700;">
           </div>
         </div>
+
         <div>
-          <label style="font-size:12px;font-weight:700;display:block;margin-bottom:4px;">Worksheet / Video Link (Optional)</label>
-          <input id="ctask-attach" type="url" placeholder="https://drive.google.com/..." style="width:100%;padding:9px 12px;border:1px solid var(--border-color);border-radius:10px;font-size:13px;font-family:inherit;">
+          <label style="font-size:11.5px;font-weight:700;color:var(--text-main);display:block;margin-bottom:4px;">Worksheet / Video Link <span style="font-weight:500;color:var(--text-muted);">(Optional)</span></label>
+          <input id="ctask-attach" type="url" placeholder="https://drive.google.com/..." style="width:100%;padding:8px 11px;border:1px solid var(--border-color);border-radius:10px;font-size:13px;font-family:inherit;background:var(--bg-surface);color:var(--text-main);box-sizing:border-box;">
         </div>
+
         <div>
-          <label style="font-size:12px;font-weight:700;display:block;margin-bottom:6px;">Assign To:</label>
-          <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;background:var(--bg-surface-alt);padding:4px;border-radius:10px;border:1px solid var(--border-color);margin-bottom:8px;">
-            <label style="display:flex;align-items:center;justify-content:center;gap:5px;padding:7px 8px;border-radius:8px;font-size:12px;font-weight:700;cursor:pointer;text-align:center;">
+          <label style="font-size:11.5px;font-weight:700;color:var(--text-main);display:block;margin-bottom:5px;">Assign To</label>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px;background:var(--bg-surface-alt);padding:3px;border-radius:10px;border:1px solid var(--border-color);">
+            <label style="display:flex;align-items:center;justify-content:center;gap:5px;padding:7px 6px;border-radius:8px;font-size:12px;font-weight:700;cursor:pointer;text-align:center;">
               <input type="radio" name="ctaskTargetMode" value="all" ${!assignSpecificDefault ? 'checked' : ''} onchange="toggleClassroomAssignTarget('all')">
               <span>👥 All (${activeStudents.length})</span>
             </label>
-            <label style="display:flex;align-items:center;justify-content:center;gap:5px;padding:7px 8px;border-radius:8px;font-size:12px;font-weight:700;cursor:pointer;text-align:center;">
+            <label style="display:flex;align-items:center;justify-content:center;gap:5px;padding:7px 6px;border-radius:8px;font-size:12px;font-weight:700;cursor:pointer;text-align:center;">
               <input type="radio" name="ctaskTargetMode" value="specific" ${assignSpecificDefault ? 'checked' : ''} onchange="toggleClassroomAssignTarget('specific')">
               <span>🎯 Specific</span>
             </label>
           </div>
-          <div id="ctask-students-wrapper" style="display:${assignSpecificDefault ? 'flex' : 'none'};flex-direction:column;gap:6px;border:1px solid var(--border-color);border-radius:10px;padding:8px;background:var(--bg-surface-alt);">
+          <div id="ctask-students-wrapper" style="display:${assignSpecificDefault ? 'flex' : 'none'};flex-direction:column;gap:6px;border:1px solid var(--border-color);border-radius:10px;padding:8px;margin-top:6px;background:var(--bg-surface-alt);">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">
-              <input type="text" oninput="filterAssignTaskStudents(this.value)" placeholder="🔍 Search student..." style="flex:1;min-width:130px;padding:6px 10px;border:1px solid var(--border-color);border-radius:8px;font-size:12px;font-family:inherit;background:var(--bg-surface);">
+              <input type="text" oninput="filterAssignTaskStudents(this.value)" placeholder="🔍 Search student..." style="flex:1;min-width:120px;padding:6px 9px;border:1px solid var(--border-color);border-radius:8px;font-size:12px;font-family:inherit;background:var(--bg-surface);">
               <div style="display:flex;align-items:center;gap:6px;font-size:11px;">
                 <span id="ctask-selected-count" style="font-weight:700;color:var(--primary);">${assignSpecificDefault ? 1 : activeStudents.length} selected</span>
                 <button type="button" onclick="setAllAssignTaskStudents(true)" style="background:none;border:none;color:var(--primary);font-weight:700;cursor:pointer;padding:2px 4px;">All</button>
                 <button type="button" onclick="setAllAssignTaskStudents(false)" style="background:none;border:none;color:var(--text-muted);font-weight:700;cursor:pointer;padding:2px 4px;">Clear</button>
               </div>
             </div>
-            <div style="max-height:130px;overflow-y:auto;display:flex;flex-direction:column;gap:5px;padding-top:2px;">
+            <div style="max-height:115px;overflow-y:auto;display:flex;flex-direction:column;gap:4px;">
               ${activeStudents.map(s => {
                 const checked = !preselectedStudentId || preselectedStudentId === s.studentId ? 'checked' : '';
                 return `
-                  <label class="ctask-student-row" data-name="${escapeHtml(s.studentName)} ${escapeHtml(s.parentName)}" style="display:flex;align-items:center;gap:8px;font-size:12.5px;cursor:pointer;padding:4px 6px;border-radius:6px;background:var(--bg-surface);">
+                  <label class="ctask-student-row" data-name="${escapeHtml(s.studentName)} ${escapeHtml(s.parentName)}" style="display:flex;align-items:center;gap:8px;font-size:12.5px;cursor:pointer;padding:5px 8px;border-radius:7px;background:var(--bg-surface);border:1px solid var(--border-color);">
                     <input type="checkbox" class="ctask-student-cb" value="${escapeHtml(s.studentId)}" ${checked} onchange="updateSelectedTaskStudentsCount()">
                     <span>${escapeHtml(s.studentName)} <span style="font-size:11px;color:var(--text-muted);">(${escapeHtml(s.parentName)})</span></span>
                   </label>
@@ -502,9 +517,10 @@ function openAssignClassroomTaskModal(preselectedStudentId = null) {
             </div>
           </div>
         </div>
-        <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:4px;">
-          <button type="button" onclick="document.getElementById('classroom-task-modal').remove()" class="btn btn-secondary">Cancel</button>
-          <button type="submit" class="btn btn-primary">Assign Task</button>
+
+        <div style="display:flex;justify-content:flex-end;gap:8px;padding-top:10px;border-top:1px solid var(--border-color);margin-top:2px;">
+          <button type="button" onclick="document.getElementById('classroom-task-modal').remove()" class="btn btn-secondary" style="min-height:38px;padding:0 16px;font-size:13px;">Cancel</button>
+          <button type="submit" class="btn btn-primary" style="min-height:38px;padding:0 18px;font-size:13px;font-weight:700;">Assign Task</button>
         </div>
       </form>
     </div>
