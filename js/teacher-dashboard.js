@@ -174,6 +174,7 @@ function openClassroomSwitcherSheet() {
 
 function getTeacherPageHeading(tab) {
   switch (tab) {
+    case 'classrooms': return '🏫 My Classrooms';
     case 'students': return 'Students Directory';
     case 'tasks': return 'Task Manager';
     case 'notices': return 'Notices & Materials';
@@ -2050,6 +2051,77 @@ function renderClassroomReportsCenter(activeCls, activeStudents, clsTasks, repor
   `;
 }
 
+function renderTeacherClassroomsDirectory(classrooms, activeCls) {
+  return `
+    <div style="display:flex;flex-direction:column;gap:14px;">
+      <div class="card" style="padding:14px 16px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;">
+        <div>
+          <div style="font-size:15px;font-weight:900;color:var(--text-main);">🏫 Active Classrooms (${classrooms.length})</div>
+          <div style="font-size:12px;color:var(--text-muted);margin-top:2px;">View all your active classrooms, edit classroom details, copy invite links, or open a classroom to manage it.</div>
+        </div>
+        <button type="button" onclick="openCreateClassroomModal()" class="btn btn-primary" style="font-size:12.5px;font-weight:700;padding:8px 14px;">➕ New Classroom</button>
+      </div>
+
+      ${classrooms.length === 0 ? `
+        <div class="card" style="padding:36px 20px;text-align:center;">
+          <div style="font-size:38px;margin-bottom:8px;">🏫</div>
+          <div style="font-size:16px;font-weight:800;margin-bottom:6px;">No Active Classrooms Yet</div>
+          <div style="font-size:13px;color:var(--text-muted);max-width:420px;margin:0 auto 14px;">Create your first classroom to get a shareable Class Code, approve students, and assign tasks.</div>
+          <button type="button" onclick="openCreateClassroomModal()" class="btn btn-primary">➕ Create Classroom</button>
+        </div>
+      ` : `
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px;">
+          ${classrooms.map(cls => {
+            const isCurrent = activeCls && activeCls.id === cls.id;
+            const clsStudents = store.getClassroomEnrollments(cls.id, 'active');
+            const clsPending = store.getClassroomEnrollments(cls.id, 'pending');
+            const clsTaskCount = getGroupedClassroomAssignments(store.getTasksForClassroom(cls.id)).length;
+            const metaLine = [
+              cls.institution || 'Classroom',
+              cls.syllabus || 'General',
+              (cls.grade && cls.grade !== 'general') ? `Class ${cls.grade}` : '',
+              cls.subject || ''
+            ].filter(Boolean).join(' • ');
+
+            return `
+              <div class="card" style="padding:14px;display:flex;flex-direction:column;justify-content:space-between;gap:12px;border:${isCurrent ? '2px solid #10b981' : '1px solid var(--border-color)'};background:${isCurrent ? '#f0fdf4' : 'var(--bg-surface)'};">
+                <div>
+                  <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">
+                    <div style="min-width:0;">
+                      <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                        <h3 style="margin:0;font-size:15px;font-weight:900;color:var(--text-main);">${escapeHtml(cls.name)}</h3>
+                        ${isCurrent ? `<span style="font-size:10px;font-weight:800;background:#10b981;color:#fff;padding:2px 7px;border-radius:99px;">ACTIVE</span>` : ''}
+                      </div>
+                      <div style="font-size:11.5px;color:var(--text-muted);margin-top:3px;font-weight:600;">${escapeHtml(metaLine)}</div>
+                    </div>
+                    <span style="font-size:11.5px;font-weight:800;background:#ecfdf5;color:#065f46;border:1px solid #a7f3d0;padding:3px 9px;border-radius:8px;letter-spacing:0.6px;flex-shrink:0;">${escapeHtml(cls.code)}</span>
+                  </div>
+
+                  ${cls.description ? `<div style="font-size:12px;color:var(--text-muted);margin-top:8px;line-height:1.4;">${escapeHtml(cls.description)}</div>` : ''}
+
+                  <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;">
+                    <span style="font-size:11.5px;font-weight:700;background:var(--bg-surface-alt);border:1px solid var(--border-color);padding:3px 9px;border-radius:99px;">🎓 ${clsStudents.length} Student${clsStudents.length === 1 ? '' : 's'}</span>
+                    <span style="font-size:11.5px;font-weight:700;background:var(--bg-surface-alt);border:1px solid var(--border-color);padding:3px 9px;border-radius:99px;">📝 ${clsTaskCount} Task${clsTaskCount === 1 ? '' : 's'}</span>
+                    ${clsPending.length > 0 ? `<span style="font-size:11.5px;font-weight:700;background:#fef3c7;color:#92400e;border:1px solid #fde68a;padding:3px 9px;border-radius:99px;">⏳ ${clsPending.length} Pending</span>` : ''}
+                  </div>
+                </div>
+
+                <div style="display:flex;flex-wrap:wrap;gap:6px;padding-top:10px;border-top:1px solid var(--border-color);">
+                  <button type="button" onclick="selectTeacherClassroom('${escapeHtml(cls.id)}'); switchTeacherHubTab('overview');" class="btn btn-primary" style="flex:1;min-width:110px;font-size:12px;padding:6px 10px;font-weight:700;">📂 Manage</button>
+                  <button type="button" onclick="openCreateClassroomModal('${escapeHtml(cls.id)}')" class="btn btn-secondary" style="font-size:12px;padding:6px 10px;font-weight:700;" title="Edit Classroom">✏️ Edit</button>
+                  <button type="button" onclick="copyClassroomJoinLink('${escapeHtml(cls.code)}')" class="btn btn-secondary" style="font-size:12px;padding:6px 10px;font-weight:700;" title="Copy Invite Link">📋 Link</button>
+                  <button type="button" onclick="handleArchiveClassroom('${escapeHtml(cls.id)}')" class="btn btn-secondary" style="font-size:12px;padding:6px 9px;" title="Archive Classroom">📦</button>
+                  <button type="button" onclick="handleDeleteClassroom('${escapeHtml(cls.id)}')" class="btn btn-secondary" style="font-size:12px;padding:6px 9px;color:#dc2626;" title="Delete Classroom">🗑️</button>
+                </div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      `}
+    </div>
+  `;
+}
+
 function renderTeacherView(root) {
   const currentUser = store.getCurrentUser();
   if (!currentUser) return;
@@ -2159,8 +2231,13 @@ function renderTeacherView(root) {
 
           <div class="sidebar-section-title" style="margin-top: 14px;">Teacher Account</div>
 
-          <button class="nav-item" onclick="if(typeof toggleMobileSidebar==='function')toggleMobileSidebar(false); openCreateClassroomModal();">
+          <button class="nav-item ${activeTeacherTab === 'classrooms' ? 'active' : ''}" onclick="switchTeacherHubTab('classrooms')">
             <span class="nav-item-icon">🏫</span>
+            <span>Classrooms (${classrooms.length})</span>
+          </button>
+
+          <button class="nav-item" onclick="if(typeof toggleMobileSidebar==='function')toggleMobileSidebar(false); openCreateClassroomModal();">
+            <span class="nav-item-icon">➕</span>
             <span>New Classroom</span>
           </button>
 
@@ -2231,7 +2308,9 @@ function renderTeacherView(root) {
 
         <!-- Main Content Area -->
         <main class="dashboard-content">
-          ${!activeCls ? `
+          ${activeTeacherTab === 'classrooms' ? `
+            ${renderTeacherClassroomsDirectory(classrooms, activeCls)}
+          ` : !activeCls ? `
             <div class="card" style="padding:40px 20px;text-align:center;">
               <div style="font-size:42px;margin-bottom:10px;">🏫</div>
               <h2 style="margin:0 0 8px;font-size:18px;font-weight:800;">Create Your First Classroom</h2>
