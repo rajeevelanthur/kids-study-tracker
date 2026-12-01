@@ -1606,20 +1606,20 @@ function renderTeacherView(root) {
                   <h2 style="margin:4px 0;font-size:19px;font-weight:900;">${escapeHtml(activeCls.name)}</h2>
                   ${activeCls.description ? `<div style="font-size:12.5px;opacity:0.9;">${escapeHtml(activeCls.description)}</div>` : ''}
                 </div>
-                <div style="display:flex;flex-direction:column;align-items:flex-end;gap:8px;">
-                  <div style="display:flex;align-items:center;gap:10px;background:rgba(255,255,255,0.14);padding:8px 12px;border-radius:12px;">
+                <div style="display:flex;flex-direction:column;align-items:stretch;gap:8px;min-width:230px;">
+                  <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;background:rgba(255,255,255,0.14);padding:8px 12px;border-radius:12px;">
                     <div>
-                      <div style="font-size:10px;text-transform:uppercase;opacity:0.85;">Class Code</div>
-                      <div style="font-size:16px;font-weight:900;letter-spacing:1.5px;">${escapeHtml(activeCls.code)}</div>
+                      <div style="font-size:10px;text-transform:uppercase;opacity:0.85;line-height:1.2;">Class Code</div>
+                      <div style="font-size:16px;font-weight:900;letter-spacing:1.5px;line-height:1.25;">${escapeHtml(activeCls.code)}</div>
                     </div>
-                    <button onclick="copyClassroomJoinLink('${escapeHtml(activeCls.code)}')" class="btn" style="background:#fff;color:#065f46;font-size:11.5px;font-weight:800;padding:6px 11px;">
+                    <button onclick="copyClassroomJoinLink('${escapeHtml(activeCls.code)}')" class="btn" style="background:#fff;color:#065f46;font-size:11.5px;font-weight:800;padding:6px 12px;display:inline-flex;align-items:center;gap:4px;">
                       📋 Copy Link
                     </button>
                   </div>
-                  <div style="display:flex;gap:6px;">
-                    <button onclick="openCreateClassroomModal('${escapeHtml(activeCls.id)}')" class="btn" style="background:rgba(255,255,255,0.18);color:#fff;font-size:11px;font-weight:700;padding:4px 10px;border:1px solid rgba(255,255,255,0.28);">✏️ Edit</button>
-                    <button onclick="handleArchiveClassroom('${escapeHtml(activeCls.id)}')" class="btn" style="background:rgba(255,255,255,0.18);color:#fff;font-size:11px;font-weight:700;padding:4px 10px;border:1px solid rgba(255,255,255,0.28);">📦 Archive</button>
-                    <button onclick="handleDeleteClassroom('${escapeHtml(activeCls.id)}')" class="btn" style="background:rgba(225,29,72,0.85);color:#fff;font-size:11px;font-weight:700;padding:4px 10px;border:1px solid rgba(255,255,255,0.2);">🗑️ Delete</button>
+                  <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;">
+                    <button onclick="openCreateClassroomModal('${escapeHtml(activeCls.id)}')" class="btn" style="background:rgba(255,255,255,0.18);color:#fff;font-size:11px;font-weight:700;padding:5px 8px;border:1px solid rgba(255,255,255,0.28);display:inline-flex;align-items:center;justify-content:center;gap:4px;">✏️ Edit</button>
+                    <button onclick="handleArchiveClassroom('${escapeHtml(activeCls.id)}')" class="btn" style="background:rgba(255,255,255,0.18);color:#fff;font-size:11px;font-weight:700;padding:5px 8px;border:1px solid rgba(255,255,255,0.28);display:inline-flex;align-items:center;justify-content:center;gap:4px;">📦 Archive</button>
+                    <button onclick="handleDeleteClassroom('${escapeHtml(activeCls.id)}')" class="btn" style="background:rgba(225,29,72,0.85);color:#fff;font-size:11px;font-weight:700;padding:5px 8px;border:1px solid rgba(255,255,255,0.2);display:inline-flex;align-items:center;justify-content:center;gap:4px;">🗑️ Delete</button>
                   </div>
                 </div>
               </div>
