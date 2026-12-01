@@ -317,6 +317,40 @@ class DataStore {
     return this.getFamilies().find(f => normalize(f.code) === clean) || null;
   }
 
+  async fetchFamilyByCodeFromCloud(code) {
+    const localMatch = this.getFamilyByCode(code);
+    if (localMatch) return localMatch;
+    if (!CloudSync.isReady() || !code) return null;
+    try {
+      const normalize = str => (str || '').toString().replace(/[-\s_]/g, '').trim().toUpperCase();
+      const clean = normalize(code);
+      const snap = await firestoreDb.collection('families').get();
+      let matched = null;
+      const cloudFamilies = [];
+      snap.forEach(doc => {
+        const data = { ...doc.data(), id: doc.id };
+        cloudFamilies.push(data);
+        if (normalize(data.code) === clean) matched = data;
+      });
+      if (cloudFamilies.length > 0) {
+        this.save(STORAGE_KEYS.FAMILIES, cloudFamilies);
+      }
+      if (matched) {
+        const usersSnap = await firestoreDb.collection('users').where('familyId', '==', matched.id).get();
+        const existingUsers = this.getUsers();
+        usersSnap.forEach(doc => {
+          const u = { ...doc.data(), id: doc.id };
+          if (!existingUsers.some(ex => ex.id === u.id)) existingUsers.push(u);
+        });
+        this.save(STORAGE_KEYS.USERS, existingUsers);
+      }
+      return matched;
+    } catch (e) {
+      console.warn('fetchFamilyByCodeFromCloud warning:', e);
+      return null;
+    }
+  }
+
   createFamily({ name, parentName, parentEmail, pin, avatar }) {
     const families = this.getFamilies();
     const id = 'fam_' + Date.now();
@@ -1254,6 +1288,31 @@ class DataStore {
     const normalize = str => (str || '').toString().replace(/[-\s_]/g, '').trim().toUpperCase();
     const clean = normalize(code);
     return this.getClassrooms().find(c => normalize(c.code) === clean && c.status !== 'deleted') || null;
+  }
+
+  async fetchClassroomByCodeFromCloud(code) {
+    const localMatch = this.getClassroomByCode(code);
+    if (localMatch) return localMatch;
+    if (!CloudSync.isReady() || !code) return null;
+    try {
+      const normalize = str => (str || '').toString().replace(/[-\s_]/g, '').trim().toUpperCase();
+      const clean = normalize(code);
+      const snap = await firestoreDb.collection('classrooms').get();
+      let matched = null;
+      const cloudClassrooms = [];
+      snap.forEach(doc => {
+        const data = { ...doc.data(), id: doc.id };
+        cloudClassrooms.push(data);
+        if (normalize(data.code) === clean && data.status !== 'deleted') matched = data;
+      });
+      if (cloudClassrooms.length > 0) {
+        this.save(STORAGE_KEYS.CLASSROOMS, cloudClassrooms);
+      }
+      return matched;
+    } catch (e) {
+      console.warn('fetchClassroomByCodeFromCloud warning:', e);
+      return null;
+    }
   }
 
   getTeacherClassrooms(teacherId) {

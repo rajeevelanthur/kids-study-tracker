@@ -201,8 +201,8 @@ function renderFamilyProfilesCard(currentFamily, familyUsers, selectedUser) {
       <!-- Verified Family Banner with Change Code Option -->
       <div class="family-info-banner" style="margin-bottom: 10px;">
         <div>
-          <span style="font-size: 10.5px; font-weight: 700; color: #15803d; text-transform: uppercase; letter-spacing: 0.5px;">Family Workspace</span>
-          <div style="font-size: 15px; font-weight: 800; color: #14532d;">🏡 ${escapeHtml(currentFamily.name)}</div>
+          <span style="font-size: 10.5px; font-weight: 700; color: #15803d; text-transform: uppercase; letter-spacing: 0.5px;">${currentFamily.type === 'teacher' ? 'Teacher Workspace' : 'Family Workspace'}</span>
+          <div style="font-size: 15px; font-weight: 800; color: #14532d;">${currentFamily.type === 'teacher' ? '🧑‍🏫' : '🏡'} ${escapeHtml(currentFamily.name)}</div>
         </div>
         <div style="display: flex; align-items: center; gap: 6px;">
           <span class="family-code-badge">${currentFamily.code}</span>
@@ -211,9 +211,9 @@ function renderFamilyProfilesCard(currentFamily, familyUsers, selectedUser) {
             class="btn btn-outline-primary" 
             style="padding: 3px 8px; font-size: 10.5px; background: #ffffff;" 
             onclick="handleChangeFamilyCode()" 
-            title="Switch or enter a different Family Code"
+            title="Switch or enter a different Family or Teacher Code"
           >
-            🔄 Switch Family
+            🔄 ${currentFamily.type === 'teacher' ? 'Switch Account' : 'Switch Family'}
           </button>
         </div>
       </div>
@@ -440,23 +440,25 @@ function switchAuthTab(tab) {
   renderApp();
 }
 
-function handleVerifyFamilyCode(e) {
+async function handleVerifyFamilyCode(e) {
   e.preventDefault();
   const input = document.getElementById('family-code-input-field');
   if (!input) return;
   const rawCode = input.value.trim();
   const cleanCode = rawCode.replace(/[-\s_]/g, '').toUpperCase();
 
-  const fam = store.getFamilyByCode(cleanCode);
+  const fam = (typeof store.fetchFamilyByCodeFromCloud === 'function')
+    ? await store.fetchFamilyByCodeFromCloud(cleanCode)
+    : store.getFamilyByCode(cleanCode);
   if (fam) {
     activeAuthFamilyCode = fam.code;
     setStoredDeviceFamilyCode(fam.code);
     const users = store.getUsersForFamily(fam.id);
     selectedLoginUserId = users[0] ? users[0].id : null;
-    showToast(`Welcome to ${fam.name}! 🏡`, 'success');
+    showToast(`Welcome to ${fam.name}! ${fam.type === 'teacher' ? '🧑‍🏫' : '🏡'}`, 'success');
     renderApp();
   } else {
-    showToast(`Family code "${rawCode}" not found. Please verify code or register.`, 'error');
+    showToast(`Code "${rawCode}" not found. Please check your Family/Teacher Code or register.`, 'error');
   }
 }
 
@@ -826,7 +828,7 @@ function completeFamilyRegistration(regData) {
     );
 
     openModal({
-      title: '🏡 Family Workspace Ready!',
+      title: isTeacher ? '🧑‍🏫 Teacher Workspace Ready!' : '🏡 Family Workspace Ready!',
       content: `
         <div style="text-align: center; padding: 10px 0;">
           <div style="font-size: 48px; margin-bottom: 12px;">🎉</div>
@@ -840,13 +842,13 @@ function completeFamilyRegistration(regData) {
 
           <div style="background: #ede9fe; border: 2px dashed #8b5cf6; border-radius: var(--radius-md); padding: 16px; margin-bottom: 16px;">
             <div style="font-size: 12px; font-weight: 700; color: #6d28d9; text-transform: uppercase; margin-bottom: 4px;">
-              Your Unique Family Code
+              ${isTeacher ? 'Your Unique Teacher Code' : 'Your Unique Family Code'}
             </div>
             <div style="font-size: 28px; font-weight: 900; color: #5b21b6; letter-spacing: 2px; margin-bottom: 6px;">
               ${result.family.code}
             </div>
             <div style="font-size: 13px; font-weight: 700; color: #7c3aed;">
-              Parent PIN: <strong style="font-family: monospace; font-size: 16px; letter-spacing: 2px; color: #5b21b6;">${escapeHtml(pin)}</strong>
+              ${isTeacher ? 'Teacher PIN' : 'Parent PIN'}: <strong style="font-family: monospace; font-size: 16px; letter-spacing: 2px; color: #5b21b6;">${escapeHtml(pin)}</strong>
             </div>
           </div>
 
@@ -857,11 +859,14 @@ function completeFamilyRegistration(regData) {
           </div>
 
           <p style="font-size: 13px; color: var(--slate-600); text-align: left; margin-bottom: 20px; line-height: 1.5;">
-            📌 <strong>Next Step:</strong> You can now add your children profiles by clicking <strong>"➕ Add Child"</strong> in the top header. Share the code <strong>${result.family.code}</strong> with your kids so they can sign in from their phone, tablet, or PC without needing an email!
+            ${isTeacher
+              ? `📌 <strong>Next Step:</strong> Click <strong>"🏫 New Class"</strong> in your Teacher Hub to create a classroom and share its <strong>CLS-XXX</strong> join link with your students!`
+              : `📌 <strong>Next Step:</strong> You can now add your children profiles by clicking <strong>"➕ Add Child"</strong> in the top header. Share the code <strong>${result.family.code}</strong> with your kids so they can sign in from their phone, tablet, or PC without needing an email!`
+            }
           </p>
 
           <button class="btn btn-primary" style="width: 100%; padding: 12px; font-size: 15px;" onclick="closeModal()">
-            ✨ Get Started with Parent Dashboard
+            ${isTeacher ? '✨ Get Started with Teacher Hub' : '✨ Get Started with Parent Dashboard'}
           </button>
         </div>
       `,

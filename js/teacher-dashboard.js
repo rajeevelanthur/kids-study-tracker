@@ -65,6 +65,9 @@ function openCreateClassroomModal() {
   const syllabusOpts = (cfg.syllabusOptions && cfg.syllabusOptions.length)
     ? cfg.syllabusOptions
     : ['Kerala State Syllabus', 'CBSE', 'ICSE', 'Custom / Tuition'];
+  const currentUser = store.getCurrentUser();
+  const currentFamily = store.getCurrentFamily();
+  const defaultInstitution = (currentUser && currentUser.institution) || (currentFamily && currentFamily.institution) || '';
 
   const modal = document.createElement('div');
   modal.id = 'classroom-create-modal';
@@ -86,8 +89,8 @@ function openCreateClassroomModal() {
         </div>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
           <div>
-            <label style="font-size:12px;font-weight:700;display:block;margin-bottom:4px;">Institution / Centre</label>
-            <input id="cls-inst" placeholder="e.g. Alpha Tuition Centre" style="width:100%;padding:9px 12px;border:1px solid var(--border-color);border-radius:10px;font-size:13px;">
+            <label style="font-size:12px;font-weight:700;display:block;margin-bottom:4px;">Institution / Centre ${defaultInstitution ? '<span style="font-weight:500;color:#059669;">(Auto-filled)</span>' : ''}</label>
+            <input id="cls-inst" value="${escapeHtml(defaultInstitution)}" placeholder="e.g. Alpha Tuition Centre" style="width:100%;padding:9px 12px;border:1px solid var(--border-color);border-radius:10px;font-size:13px;">
           </div>
           <div>
             <label style="font-size:12px;font-weight:700;display:block;margin-bottom:4px;">Syllabus</label>
@@ -516,11 +519,13 @@ function openJoinClassroomModal(prefillCode = '') {
   document.body.appendChild(modal);
 }
 
-function handleJoinClassroomSubmit(e) {
+async function handleJoinClassroomSubmit(e) {
   e.preventDefault();
   const code = (document.getElementById('join-cls-code').value || '').trim();
   const studentId = document.getElementById('join-student-id').value;
-  const cls = store.getClassroomByCode(code);
+  const cls = (typeof store.fetchClassroomByCodeFromCloud === 'function')
+    ? await store.fetchClassroomByCodeFromCloud(code)
+    : store.getClassroomByCode(code);
   if (!cls) {
     alert(`No classroom found with code "${code}". Please check with your teacher.`);
     return;
