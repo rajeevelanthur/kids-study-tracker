@@ -1347,6 +1347,7 @@ function getEnrollmentDisplayMeta(req) {
 function openJoinRequestDetailsModal(enrollmentId) {
   const req = store.getAllEnrollments().find(e => e.id === enrollmentId);
   if (!req) return;
+  const isApproved = req.status === 'approved';
   const meta = getEnrollmentDisplayMeta(req);
   const existing = document.getElementById('join-req-details-modal');
   if (existing) existing.remove();
@@ -1362,7 +1363,7 @@ function openJoinRequestDetailsModal(enrollmentId) {
           <div style="width:34px;height:34px;border-radius:10px;background:#fffbeb;display:flex;align-items:center;justify-content:center;font-size:18px;">${meta.avatar}</div>
           <div>
             <h3 style="margin:0;font-size:14.5px;font-weight:800;color:var(--text-main);">${escapeHtml(req.studentName)}</h3>
-            <div style="font-size:11px;color:var(--text-muted);font-weight:600;">Student Join Request Details</div>
+            <div style="font-size:11px;color:var(--text-muted);font-weight:600;">${isApproved ? 'Enrolled Student Details' : 'Student Join Request Details'}</div>
           </div>
         </div>
         <button type="button" onclick="document.getElementById('join-req-details-modal').remove()" style="width:28px;height:28px;border-radius:50%;border:1px solid var(--border-color);background:var(--bg-surface-alt);color:var(--text-muted);font-size:12px;font-weight:700;cursor:pointer;display:flex;align-items:center;justify-content:center;">✕</button>
@@ -1391,13 +1392,17 @@ function openJoinRequestDetailsModal(enrollmentId) {
           </div>
         ` : ''}
         <div style="display:flex;justify-content:space-between;padding:6px 10px;background:var(--bg-surface-alt);border-radius:8px;">
-          <span style="color:var(--text-muted);font-weight:600;">Requested On</span>
-          <strong style="color:var(--text-main);">${req.createdAt ? new Date(req.createdAt).toLocaleString() : 'Recently'}</strong>
+          <span style="color:var(--text-muted);font-weight:600;">${isApproved ? 'Enrolled On' : 'Requested On'}</span>
+          <strong style="color:var(--text-main);">${(isApproved ? (req.approvedAt || req.createdAt) : req.createdAt) ? new Date(isApproved ? (req.approvedAt || req.createdAt) : req.createdAt).toLocaleString() : 'Recently'}</strong>
         </div>
       </div>
       <div style="display:flex;justify-content:flex-end;gap:8px;padding:10px 16px;background:var(--bg-surface-alt);border-top:1px solid var(--border-color);">
-        <button type="button" onclick="document.getElementById('join-req-details-modal').remove(); handleTeacherRemoveEnrollment('${escapeHtml(req.id)}','${escapeHtml(req.studentName)}');" class="btn btn-secondary" style="height:35px;padding:0 14px;font-size:12.5px;color:#dc2626;">✕ Decline</button>
-        <button type="button" onclick="document.getElementById('join-req-details-modal').remove(); handleTeacherApproveEnrollment('${escapeHtml(req.id)}');" class="btn btn-primary" style="height:35px;padding:0 16px;font-size:12.5px;font-weight:700;">✓ Approve Student</button>
+        ${isApproved ? `
+          <button type="button" onclick="document.getElementById('join-req-details-modal').remove()" class="btn btn-primary" style="height:35px;padding:0 18px;font-size:12.5px;font-weight:700;">Close</button>
+        ` : `
+          <button type="button" onclick="document.getElementById('join-req-details-modal').remove(); handleTeacherRemoveEnrollment('${escapeHtml(req.id)}','${escapeHtml(req.studentName)}');" class="btn btn-secondary" style="height:35px;padding:0 14px;font-size:12.5px;color:#dc2626;">✕ Decline</button>
+          <button type="button" onclick="document.getElementById('join-req-details-modal').remove(); handleTeacherApproveEnrollment('${escapeHtml(req.id)}');" class="btn btn-primary" style="height:35px;padding:0 16px;font-size:12.5px;font-weight:700;">✓ Approve Student</button>
+        `}
       </div>
     </div>
   `;
