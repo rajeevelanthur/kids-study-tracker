@@ -7,6 +7,75 @@ var activeTeacherClassroomId = null;
 var activeTeacherTab = 'overview'; // 'overview' | 'students' | 'tasks' | 'notices' | 'reports'
 var teacherStudentSearch = '';
 
+function showClassroomDialog({
+  icon = 'ℹ️',
+  iconBg = '#eef2ff',
+  title = 'Confirm',
+  message = '',
+  bullets = [],
+  inputLabel = '',
+  inputPlaceholder = '',
+  inputDefault = '',
+  confirmText = 'Confirm',
+  danger = false,
+  showCancel = true,
+  onConfirm = null
+}) {
+  const existing = document.getElementById('classroom-app-dialog');
+  if (existing) existing.remove();
+
+  const overlay = document.createElement('div');
+  overlay.id = 'classroom-app-dialog';
+  overlay.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,0.58);backdrop-filter:blur(3px);z-index:10050;display:flex;align-items:center;justify-content:center;padding:12px;';
+  overlay.onclick = (e) => { if (e.target === overlay) overlay.remove(); };
+
+  overlay.innerHTML = `
+    <div class="card" style="width:100%;max-width:410px;padding:0;border-radius:16px;background:var(--bg-surface);box-shadow:0 24px 48px rgba(15,23,42,0.26);border:1px solid var(--border-color);font-family:inherit;overflow:hidden;" onclick="event.stopPropagation()">
+      <div style="display:flex;justify-content:space-between;align-items:center;padding:12px 16px;border-bottom:1px solid var(--border-color);">
+        <div style="display:flex;align-items:center;gap:9px;">
+          <div style="width:32px;height:32px;border-radius:9px;background:${iconBg};display:flex;align-items:center;justify-content:center;font-size:16px;flex-shrink:0;">${icon}</div>
+          <h3 style="margin:0;font-size:14.5px;font-weight:800;color:var(--text-main);">${escapeHtml(title)}</h3>
+        </div>
+        <button type="button" onclick="document.getElementById('classroom-app-dialog').remove()" style="width:28px;height:28px;border-radius:50%;border:1px solid var(--border-color);background:var(--bg-surface-alt);color:var(--text-muted);font-size:12px;font-weight:700;cursor:pointer;display:flex;align-items:center;justify-content:center;">✕</button>
+      </div>
+      <div style="padding:14px 16px;display:flex;flex-direction:column;gap:10px;">
+        ${message ? `<div style="font-size:13px;color:var(--text-main);line-height:1.45;">${escapeHtml(message)}</div>` : ''}
+        ${bullets.length > 0 ? `
+          <ul style="margin:0;padding-left:18px;font-size:12.5px;color:var(--text-muted);line-height:1.55;display:flex;flex-direction:column;gap:3px;">
+            ${bullets.map(b => `<li>${escapeHtml(b)}</li>`).join('')}
+          </ul>
+        ` : ''}
+        ${inputLabel ? `
+          <div>
+            <label style="font-size:11.5px;font-weight:700;color:var(--text-muted);display:block;margin-bottom:4px;">${escapeHtml(inputLabel)}</label>
+            <input id="classroom-dialog-input" type="text" value="${escapeHtml(inputDefault)}" placeholder="${escapeHtml(inputPlaceholder)}" style="width:100%;height:36px;padding:0 10px;border:1px solid var(--border-color);border-radius:8px;font-size:13px;font-family:inherit;background:var(--bg-surface);color:var(--text-main);box-sizing:border-box;">
+          </div>
+        ` : ''}
+      </div>
+      <div style="display:flex;justify-content:flex-end;gap:8px;padding:10px 16px;background:var(--bg-surface-alt);border-top:1px solid var(--border-color);">
+        ${showCancel ? `<button type="button" id="classroom-dialog-cancel" class="btn btn-secondary" style="height:35px;padding:0 14px;font-size:12.5px;">Cancel</button>` : ''}
+        <button type="button" id="classroom-dialog-confirm" class="btn ${danger ? '' : 'btn-primary'}" style="height:35px;padding:0 16px;font-size:12.5px;font-weight:700;${danger ? 'background:#dc2626;color:#fff;border:none;' : ''}">${escapeHtml(confirmText)}</button>
+      </div>
+    </div>
+  `;
+  document.body.appendChild(overlay);
+
+  const cancelBtn = document.getElementById('classroom-dialog-cancel');
+  if (cancelBtn) cancelBtn.onclick = () => overlay.remove();
+
+  const confirmBtn = document.getElementById('classroom-dialog-confirm');
+  if (confirmBtn) {
+    confirmBtn.onclick = () => {
+      const valEl = document.getElementById('classroom-dialog-input');
+      const val = valEl ? valEl.value.trim() : '';
+      overlay.remove();
+      if (typeof onConfirm === 'function') onConfirm(val);
+    };
+  }
+  const inp = document.getElementById('classroom-dialog-input');
+  if (inp) setTimeout(() => inp.focus(), 50);
+}
+
 function isClassroomFeatureEnabled() {
   const cfg = (typeof MasterDataLoader !== 'undefined') ? MasterDataLoader.getClassroomConfig() : null;
   return !cfg || !cfg.featureFlags || cfg.featureFlags.enableClassrooms !== false;
@@ -101,12 +170,30 @@ function copyClassroomJoinLink(code) {
   const joinUrl = `${baseUrl}?join=${encodeURIComponent(code)}`;
   if (navigator.clipboard && navigator.clipboard.writeText) {
     navigator.clipboard.writeText(joinUrl).then(() => {
-      alert(`Join link copied!\n\n${joinUrl}\n\nShare this link or Class Code (${code}) with your students.`);
+      if (typeof showToast === 'function') {
+        showToast(`📋 Join link copied! Share code ${code} with your students.`, 'success');
+      }
     }).catch(() => {
-      prompt('Copy this Classroom Join Link:', joinUrl);
+      showClassroomDialog({
+        icon: '🔗',
+        title: 'Share Classroom Join Link',
+        message: `Share this link or Class Code (${code}) with your students:`,
+        inputLabel: 'Join Link',
+        inputDefault: joinUrl,
+        confirmText: 'Done',
+        showCancel: false
+      });
     });
   } else {
-    prompt('Copy this Classroom Join Link:', joinUrl);
+    showClassroomDialog({
+      icon: '🔗',
+      title: 'Share Classroom Join Link',
+      message: `Share this link or Class Code (${code}) with your students:`,
+      inputLabel: 'Join Link',
+      inputDefault: joinUrl,
+      confirmText: 'Done',
+      showCancel: false
+    });
   }
 }
 
@@ -292,7 +379,7 @@ async function handleCreateClassroomSubmit(e) {
 
   if (!name) return;
   if (attachmentUrl && !isAllowedAttachmentDomain(attachmentUrl)) {
-    alert('Please use a valid Google Drive, Docs, YouTube, Dropbox, or OneDrive URL.');
+    showToast('Please use a valid Google Drive, Docs, YouTube, Dropbox, or OneDrive URL.', 'warning');
     return;
   }
 
@@ -359,11 +446,24 @@ async function handleCreateClassroomSubmit(e) {
 function handleArchiveClassroom(classroomId) {
   const cls = store.getClassroomById(classroomId);
   if (!cls) return;
-  if (!confirm(`Archive "${cls.name}"?\n\nIt will be hidden from your active dashboard and students' active lists. You can restore it anytime from the Archived section.`)) return;
-  store.archiveClassroom(classroomId);
-  if (activeTeacherClassroomId === classroomId) activeTeacherClassroomId = null;
-  if (typeof showToast === 'function') showToast(`📦 "${cls.name}" moved to Archive.`, 'success');
-  renderApp();
+  showClassroomDialog({
+    icon: '📦',
+    iconBg: '#fffbeb',
+    title: 'Archive Classroom?',
+    message: `Archive "${cls.name}" (${cls.code})?`,
+    bullets: [
+      'It will be hidden from your active Teacher Hub dashboard.',
+      'Students will no longer see it in their active classroom list.',
+      'You can restore it anytime from the Archived section.'
+    ],
+    confirmText: 'Archive Classroom',
+    onConfirm: () => {
+      store.archiveClassroom(classroomId);
+      if (activeTeacherClassroomId === classroomId) activeTeacherClassroomId = null;
+      if (typeof showToast === 'function') showToast(`📦 "${cls.name}" moved to Archive.`, 'success');
+      renderApp();
+    }
+  });
 }
 
 function handleRestoreClassroom(classroomId) {
@@ -381,19 +481,27 @@ function handleDeleteClassroom(classroomId) {
   const cls = store.getClassroomById(classroomId);
   if (!cls) return;
   const enrollments = store.getClassroomEnrollments(classroomId);
-  const msg = `Permanently delete "${cls.name}" (${cls.code})?\n\n` +
-    `• ${enrollments.length} enrolled/pending student(s) will be unlinked.\n` +
-    `• Unfinished homework tasks and notices will be removed.\n` +
-    `• Completed student points and parent reports will remain safe.\n\n` +
-    `This action cannot be undone.`;
-  if (!confirm(msg)) return;
-
-  store.deleteClassroom(classroomId);
-  if (activeTeacherClassroomId === classroomId) activeTeacherClassroomId = null;
-  const archModal = document.getElementById('archived-classrooms-modal');
-  if (archModal) archModal.remove();
-  if (typeof showToast === 'function') showToast(`🗑️ "${cls.name}" permanently deleted and students unlinked.`, 'success');
-  renderApp();
+  showClassroomDialog({
+    icon: '🗑️',
+    iconBg: '#fef2f2',
+    title: 'Delete Classroom Permanently?',
+    message: `Delete "${cls.name}" (${cls.code})? This action cannot be undone.`,
+    bullets: [
+      `${enrollments.length} enrolled/pending student(s) will be unlinked.`,
+      'Unfinished homework tasks and notices will be removed.',
+      'Completed student points and parent reports remain safe.'
+    ],
+    confirmText: 'Delete Permanently',
+    danger: true,
+    onConfirm: () => {
+      store.deleteClassroom(classroomId);
+      if (activeTeacherClassroomId === classroomId) activeTeacherClassroomId = null;
+      const archModal = document.getElementById('archived-classrooms-modal');
+      if (archModal) archModal.remove();
+      if (typeof showToast === 'function') showToast(`🗑️ "${cls.name}" deleted and students unlinked.`, 'success');
+      renderApp();
+    }
+  });
 }
 
 function openArchivedClassroomsModal() {
@@ -488,7 +596,13 @@ function openAssignClassroomTaskModal(preselectedStudentId = null) {
   if (!cls) return;
   const activeStudents = store.getClassroomEnrollments(cls.id, 'active');
   if (activeStudents.length === 0) {
-    alert('No enrolled students in this classroom yet. Approve student join requests first!');
+    showClassroomDialog({
+      icon: '🎓',
+      title: 'No Enrolled Students Yet',
+      message: 'Approve student join requests first before assigning a task.',
+      confirmText: 'Got It',
+      showCancel: false
+    });
     return;
   }
 
@@ -638,7 +752,7 @@ function handleAssignClassroomTaskSubmit(e) {
 
   if (!title) return;
   if (attachmentUrl && !isAllowedAttachmentDomain(attachmentUrl)) {
-    alert('Please use a valid Google Drive, Docs, YouTube, Dropbox, or OneDrive URL.');
+    showToast('Please use a valid Google Drive, Docs, YouTube, Dropbox, or OneDrive URL.', 'warning');
     return;
   }
 
@@ -650,7 +764,7 @@ function handleAssignClassroomTaskSubmit(e) {
     : Array.from(document.querySelectorAll('.ctask-student-cb:checked')).map(cb => cb.value);
 
   if (selectedIds.length === 0) {
-    alert('Select at least one student.');
+    showToast('Please select at least one student.', 'warning');
     return;
   }
 
@@ -694,42 +808,77 @@ function handleTeacherApproveEnrollment(enrollmentId) {
 }
 
 function handleTeacherRemoveEnrollment(enrollmentId, studentName) {
-  if (confirm(`Remove ${studentName} from this classroom?`)) {
-    store.rejectOrRemoveEnrollment(enrollmentId);
-    renderApp();
-  }
+  showClassroomDialog({
+    icon: '🚪',
+    iconBg: '#fef2f2',
+    title: 'Remove Student?',
+    message: `Remove ${studentName} from this classroom? They can request to join again later if needed.`,
+    confirmText: 'Remove Student',
+    danger: true,
+    onConfirm: () => {
+      store.rejectOrRemoveEnrollment(enrollmentId);
+      if (typeof showToast === 'function') showToast(`Removed ${studentName} from classroom.`, 'success');
+      renderApp();
+    }
+  });
 }
 
 function handleTeacherApproveTask(taskId) {
-  const remarks = prompt('Optional teacher remarks for student/parent (leave blank for default):') || 'Well done!';
-  store.updateTask(taskId, {
-    status: 'completed',
-    teacherRemarks: remarks,
-    approvedAt: new Date().toISOString()
-  });
-  const task = store.getTaskById(taskId);
-  if (task && task.childId) {
-    const child = store.getUserById(task.childId);
-    if (child) {
-      const pts = Number(task.points || 10);
-      store.updateUser(child.id, {
-        weeklyPoints: Number(child.weeklyPoints || 0) + pts,
-        totalPoints: Number(child.totalPoints || 0) + pts
+  showClassroomDialog({
+    icon: '✅',
+    iconBg: '#ecfdf5',
+    title: 'Approve Student Task',
+    message: 'Award points and mark this task as completed.',
+    inputLabel: 'Teacher Remarks (Optional)',
+    inputPlaceholder: 'e.g. Great effort! Well done!',
+    confirmText: 'Approve & Award Points',
+    onConfirm: (remarksInput) => {
+      const remarks = remarksInput || 'Well done!';
+      store.updateTask(taskId, {
+        status: 'completed',
+        teacherRemarks: remarks,
+        approvedAt: new Date().toISOString()
       });
+      const task = store.getTaskById(taskId);
+      if (task && task.childId) {
+        const child = store.getUserById(task.childId);
+        if (child) {
+          const pts = Number(task.points || 10);
+          store.updateUser(child.id, {
+            weeklyPoints: Number(child.weeklyPoints || 0) + pts,
+            totalPoints: Number(child.totalPoints || 0) + pts
+          });
+        }
+      }
+      if (typeof showToast === 'function') showToast('🎉 Task approved and points awarded!', 'success');
+      renderApp();
     }
-  }
-  renderApp();
+  });
 }
 
 function handleTeacherRevisionTask(taskId) {
-  const remarks = prompt('Enter revision note for the student:');
-  if (!remarks) return;
-  store.updateTask(taskId, {
-    status: 'pending',
-    revisionRequested: true,
-    teacherRemarks: remarks
+  showClassroomDialog({
+    icon: '↩️',
+    iconBg: '#fffbeb',
+    title: 'Request Revision',
+    message: 'Send this task back to the student with a helpful note.',
+    inputLabel: 'Revision Note *',
+    inputPlaceholder: 'e.g. Please re-check question 3 and resubmit.',
+    confirmText: 'Send for Revision',
+    onConfirm: (remarks) => {
+      if (!remarks) {
+        showToast('Please enter a revision note for the student.', 'warning');
+        return;
+      }
+      store.updateTask(taskId, {
+        status: 'pending',
+        revisionRequested: true,
+        teacherRemarks: remarks
+      });
+      if (typeof showToast === 'function') showToast('↩️ Revision requested from student.', 'success');
+      renderApp();
+    }
   });
-  renderApp();
 }
 
 function handlePostTeacherNotice(e) {
@@ -745,7 +894,7 @@ function handlePostTeacherNotice(e) {
 
   if (!message) return;
   if (attachmentUrl && !isAllowedAttachmentDomain(attachmentUrl)) {
-    alert('Please use a valid Google Drive, Docs, YouTube, Dropbox, or OneDrive URL.');
+    showToast('Please use a valid Google Drive, Docs, YouTube, Dropbox, or OneDrive URL.', 'warning');
     return;
   }
 
@@ -764,7 +913,13 @@ function openSendProgressReportModal(studentId = null) {
   if (!cls) return;
   const students = store.getClassroomEnrollments(cls.id, 'active');
   if (students.length === 0) {
-    alert('No enrolled students to generate a report for.');
+    showClassroomDialog({
+      icon: '📄',
+      title: 'No Enrolled Students',
+      message: 'There are no enrolled students in this classroom to generate a report for.',
+      confirmText: 'Got It',
+      showCancel: false
+    });
     return;
   }
 
@@ -839,7 +994,9 @@ function handlePublishReportSubmit(e) {
 
   const modal = document.getElementById('classroom-report-modal');
   if (modal) modal.remove();
-  alert(`Progress Report published to ${enr.parentName}'s Parent Dashboard!`);
+  if (typeof showToast === 'function') {
+    showToast(`📄 Progress Report published to ${enr.parentName}'s Parent Dashboard!`, 'success');
+  }
   renderApp();
 }
 
@@ -896,7 +1053,13 @@ function openJoinClassroomModal(prefillCode = '') {
   if (!currentUser) return;
   const children = currentUser.role === 'parent' ? store.getChildren() : [currentUser];
   if (children.length === 0) {
-    alert('Please add a child profile first before joining a classroom.');
+    showClassroomDialog({
+      icon: '🧒',
+      title: 'Add a Child Profile First',
+      message: 'Please add a child profile in your Parent Dashboard before joining a classroom.',
+      confirmText: 'Got It',
+      showCancel: false
+    });
     return;
   }
 
@@ -946,7 +1109,14 @@ async function handleJoinClassroomSubmit(e) {
     ? await store.fetchClassroomByCodeFromCloud(code)
     : store.getClassroomByCode(code);
   if (!cls) {
-    alert(`No classroom found with code "${code}". Please check with your teacher.`);
+    showClassroomDialog({
+      icon: '🔍',
+      iconBg: '#fef2f2',
+      title: 'Classroom Not Found',
+      message: `No classroom found with code "${code}". Please check the code with your teacher and try again.`,
+      confirmText: 'Try Again',
+      showCancel: false
+    });
     return;
   }
 
@@ -966,11 +1136,26 @@ async function handleJoinClassroomSubmit(e) {
   if (modal) modal.remove();
 
   if (enr.status === 'active') {
-    alert(`Welcome! You are now enrolled in ${cls.name}.`);
+    showClassroomDialog({
+      icon: '🎉',
+      iconBg: '#ecfdf5',
+      title: 'Enrolled Successfully!',
+      message: `Welcome! You are now enrolled in "${cls.name}".`,
+      confirmText: 'Go to Dashboard',
+      showCancel: false,
+      onConfirm: () => renderApp()
+    });
   } else {
-    alert(`Request sent to ${cls.teacherName} for "${cls.name}"! You will be admitted once the teacher approves.`);
+    showClassroomDialog({
+      icon: '⏳',
+      iconBg: '#fffbeb',
+      title: 'Join Request Sent!',
+      message: `Your request has been sent to ${cls.teacherName} for "${cls.name}". You will be admitted once the teacher approves.`,
+      confirmText: 'Got It',
+      showCancel: false,
+      onConfirm: () => renderApp()
+    });
   }
-  renderApp();
 }
 
 function renderTeacherView(root) {
