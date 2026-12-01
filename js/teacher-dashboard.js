@@ -24,6 +24,73 @@ function selectTeacherClassroom(classroomId) {
   renderApp();
 }
 
+function switchClassroomFromSheet(classroomId) {
+  const modal = document.getElementById('classroom-switcher-sheet-modal');
+  if (modal) modal.remove();
+  selectTeacherClassroom(classroomId);
+}
+
+function openClassroomSwitcherSheet() {
+  const currentUser = store.getCurrentUser();
+  if (!currentUser) return;
+  const classrooms = store.getTeacherClassrooms(currentUser.id);
+  const existing = document.getElementById('classroom-switcher-sheet-modal');
+  if (existing) existing.remove();
+
+  const wrapper = document.createElement('div');
+  wrapper.innerHTML = `
+    <div class="modal-overlay sheet-overlay" id="classroom-switcher-sheet-modal" onclick="if(event.target===this)this.remove()">
+      <div class="bottom-sheet-card" onclick="event.stopPropagation()">
+        <div class="bottom-sheet-drag-handle"></div>
+
+        <div class="bottom-sheet-header">
+          <div class="bottom-sheet-header-left">
+            <h3 class="bottom-sheet-title">Switch Classroom</h3>
+            <p class="bottom-sheet-subtitle">Select a classroom to manage students, tasks, and reports</p>
+          </div>
+          <button type="button" class="bottom-sheet-close" onclick="document.getElementById('classroom-switcher-sheet-modal').remove()" title="Close">✕</button>
+        </div>
+
+        <div class="bottom-sheet-students-list">
+          ${classrooms.map(c => {
+            const isSelected = c.id === activeTeacherClassroomId;
+            const stCount = store.getClassroomEnrollments(c.id, 'active').length;
+            const pendingCount = store.getClassroomEnrollments(c.id, 'pending').length;
+            const reviewCount = store.getTasksForClassroom(c.id).filter(t => t.status === 'submitted').length;
+            const metaParts = [`👥 ${stCount} Student${stCount === 1 ? '' : 's'}`];
+            if (pendingCount > 0) metaParts.push(`🚪 ${pendingCount} Join Request${pendingCount > 1 ? 's' : ''}`);
+            if (reviewCount > 0) metaParts.push(`📥 ${reviewCount} Review${reviewCount > 1 ? 's' : ''}`);
+
+            return `
+              <div class="bottom-sheet-student-item ${isSelected ? 'active-item' : ''}" onclick="switchClassroomFromSheet('${escapeHtml(c.id)}')" role="button" tabindex="0">
+                <div class="bottom-sheet-student-left">
+                  <div class="bottom-sheet-student-avatar">🏫</div>
+                  <div class="bottom-sheet-student-info">
+                    <div class="bottom-sheet-student-name-row">
+                      <span class="bottom-sheet-student-name">${escapeHtml(c.name)}</span>
+                      <span class="bottom-sheet-grade-badge">${escapeHtml(c.code)}</span>
+                      ${c.grade && c.grade !== 'general' ? `<span class="bottom-sheet-board-badge">Class ${escapeHtml(c.grade)}</span>` : ''}
+                    </div>
+                    <div class="bottom-sheet-student-meta">${metaParts.join(' • ')}</div>
+                  </div>
+                </div>
+                ${isSelected ? `<span class="bottom-sheet-active-badge">✓ Active</span>` : `<span class="bottom-sheet-select-btn">Select</span>`}
+              </div>
+            `;
+          }).join('')}
+        </div>
+
+        <div class="bottom-sheet-footer">
+          <button type="button" class="btn-sheet-add-child" onclick="document.getElementById('classroom-switcher-sheet-modal').remove(); openCreateClassroomModal();">
+            <span>➕</span> <span>Create New Classroom</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  `;
+  document.body.appendChild(wrapper.firstElementChild);
+}
+
 function switchTeacherHubTab(tab) {
   activeTeacherTab = tab;
   renderApp();
@@ -956,13 +1023,22 @@ function renderTeacherView(root) {
           <button onclick="openCreateClassroomModal()" class="btn btn-primary">➕ Create Classroom</button>
         </div>
       ` : `
-        <!-- Classroom Switcher -->
-        <div style="display:flex;gap:8px;overflow-x:auto;padding-bottom:4px;">
-          ${classrooms.map(c => `
-            <button onclick="selectTeacherClassroom('${escapeHtml(c.id)}')" class="btn ${c.id === activeCls.id ? 'btn-primary' : 'btn-secondary'}" style="white-space:nowrap;font-size:12.5px;">
-              🏫 ${escapeHtml(c.name)} (${escapeHtml(c.code)})
-            </button>
-          `).join('')}
+        <!-- Classroom Switcher (Bottom Sheet Pill matching Parent Dashboard) -->
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+          <button type="button" class="btn-child-switcher-pill" onclick="openClassroomSwitcherSheet()" title="Switch Classroom" style="flex:1;min-width:240px;">
+            <div class="child-switcher-pill-left">
+              <span class="child-switcher-pill-avatar">🏫</span>
+              <div class="child-switcher-pill-info">
+                <div class="child-switcher-pill-name">
+                  <span>${escapeHtml(activeCls.name)}</span>
+                  <span class="child-switcher-pill-grade">(${escapeHtml(activeCls.code)})</span>
+                  <span class="child-switcher-pill-dot" title="Active"></span>
+                </div>
+                <div class="child-switcher-pill-sub">${classrooms.length > 1 ? `Switch between ${classrooms.length} classrooms` : 'Active Classroom'} • ${activeStudents.length} Student${activeStudents.length === 1 ? '' : 's'}</div>
+              </div>
+            </div>
+            <span class="child-switcher-pill-arrow">Switch ▾</span>
+          </button>
         </div>
 
         <!-- Hero Card -->
