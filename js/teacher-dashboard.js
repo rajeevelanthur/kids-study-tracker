@@ -1347,7 +1347,7 @@ function getEnrollmentDisplayMeta(req) {
 function openJoinRequestDetailsModal(enrollmentId) {
   const req = store.getAllEnrollments().find(e => e.id === enrollmentId);
   if (!req) return;
-  const isApproved = req.status === 'approved';
+  const isApproved = req.status === 'active' || req.status === 'approved';
   const meta = getEnrollmentDisplayMeta(req);
   const existing = document.getElementById('join-req-details-modal');
   if (existing) existing.remove();
