@@ -192,9 +192,39 @@ function switchTeacherHubTab(tab) {
   renderApp();
 }
 
-function copyTextWithFallback(text, successMsg, dialogOpts) {
+function animateCopyButtonSuccess(btn) {
+  if (!btn || !btn.isConnected) return;
+  if (!btn.dataset.origHtml) {
+    btn.dataset.origHtml = btn.innerHTML;
+    btn.dataset.origBg = btn.style.background || '';
+    btn.dataset.origColor = btn.style.color || '';
+    btn.dataset.origBorder = btn.style.borderColor || '';
+  }
+  if (btn._copyResetTimer) clearTimeout(btn._copyResetTimer);
+  btn.style.transition = 'transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1), background 0.2s ease, color 0.2s ease, border-color 0.2s ease';
+  btn.style.background = '#10b981';
+  btn.style.color = '#ffffff';
+  btn.style.borderColor = '#059669';
+  btn.style.transform = 'scale(1.08)';
+  btn.innerHTML = '✓ Copied';
+  setTimeout(() => {
+    if (btn.isConnected) btn.style.transform = 'scale(1)';
+  }, 150);
+  btn._copyResetTimer = setTimeout(() => {
+    if (!btn.isConnected) return;
+    btn.innerHTML = btn.dataset.origHtml;
+    btn.style.background = btn.dataset.origBg;
+    btn.style.color = btn.dataset.origColor;
+    btn.style.borderColor = btn.dataset.origBorder;
+    btn.style.transform = '';
+    delete btn.dataset.origHtml;
+  }, 1800);
+}
+
+function copyTextWithFallback(text, successMsg, dialogOpts, triggerBtn = null) {
   if (navigator.clipboard && navigator.clipboard.writeText) {
     navigator.clipboard.writeText(text).then(() => {
+      if (triggerBtn) animateCopyButtonSuccess(triggerBtn);
       if (typeof showToast === 'function') showToast(successMsg, 'success');
     }).catch(() => showClassroomDialog(dialogOpts));
   } else {
@@ -202,7 +232,7 @@ function copyTextWithFallback(text, successMsg, dialogOpts) {
   }
 }
 
-function copyClassroomCode(code) {
+function copyClassroomCode(code, triggerBtn = null) {
   copyTextWithFallback(
     code,
     `📋 Class code ${code} copied!`,
@@ -214,11 +244,12 @@ function copyClassroomCode(code) {
       inputDefault: code,
       confirmText: 'Done',
       showCancel: false
-    }
+    },
+    triggerBtn
   );
 }
 
-function copyClassroomJoinLink(code) {
+function copyClassroomJoinLink(code, triggerBtn = null) {
   const baseUrl = window.location.origin + window.location.pathname;
   const isLocalhost = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
   const envSuffix = (isLocalhost && typeof CURRENT_ENV_KEY !== 'undefined' && CURRENT_ENV_KEY === 'demo') ? '&env=demo' : '';
@@ -234,7 +265,8 @@ function copyClassroomJoinLink(code) {
       inputDefault: joinUrl,
       confirmText: 'Done',
       showCancel: false
-    }
+    },
+    triggerBtn
   );
 }
 
@@ -2119,7 +2151,7 @@ function renderTeacherClassroomsDirectory(classrooms, activeCls) {
                   </div>
                   <div style="display:flex;align-items:center;gap:5px;flex-shrink:0;">
                     <button type="button" onclick="openCreateClassroomModal('${escapeHtml(cls.id)}')" class="btn btn-secondary" style="height:30px;padding:0 10px;font-size:11.5px;font-weight:700;display:inline-flex;align-items:center;gap:4px;" title="Edit Classroom">✏️ Edit</button>
-                    <button type="button" onclick="copyClassroomJoinLink('${escapeHtml(cls.code)}')" class="btn btn-secondary" style="height:30px;padding:0 10px;font-size:11.5px;font-weight:700;display:inline-flex;align-items:center;gap:4px;" title="Copy Invite Link">📋 Link</button>
+                    <button type="button" onclick="copyClassroomJoinLink('${escapeHtml(cls.code)}', this)" class="btn btn-secondary" style="height:30px;padding:0 10px;font-size:11.5px;font-weight:700;display:inline-flex;align-items:center;gap:4px;" title="Copy Invite Link">📋 Link</button>
                     <button type="button" onclick="handleArchiveClassroom('${escapeHtml(cls.id)}')" class="btn btn-secondary" style="width:30px;height:30px;padding:0;font-size:12px;display:inline-flex;align-items:center;justify-content:center;" title="Archive Classroom">📦</button>
                     <button type="button" onclick="handleDeleteClassroom('${escapeHtml(cls.id)}')" class="btn btn-secondary" style="width:30px;height:30px;padding:0;font-size:12px;color:#dc2626;display:inline-flex;align-items:center;justify-content:center;" title="Delete Classroom">🗑️</button>
                   </div>
@@ -2348,10 +2380,10 @@ function renderTeacherView(root) {
                       <div style="font-size:16px;font-weight:900;letter-spacing:1.5px;line-height:1.25;">${escapeHtml(activeCls.code)}</div>
                     </div>
                     <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
-                      <button type="button" onclick="copyClassroomCode('${escapeHtml(activeCls.code)}')" class="btn" title="Copy Class Code" style="background:#fff;color:#065f46;font-size:11.5px;font-weight:800;padding:6px 10px;display:inline-flex;align-items:center;gap:4px;">
+                      <button type="button" onclick="copyClassroomCode('${escapeHtml(activeCls.code)}', this)" class="btn" title="Copy Class Code" style="background:#fff;color:#065f46;font-size:11.5px;font-weight:800;padding:6px 10px;display:inline-flex;align-items:center;gap:4px;">
                         📋 Code
                       </button>
-                      <button type="button" onclick="copyClassroomJoinLink('${escapeHtml(activeCls.code)}')" class="btn" title="Copy Join Link" style="background:#fff;color:#065f46;font-size:11.5px;font-weight:800;padding:6px 10px;display:inline-flex;align-items:center;gap:4px;">
+                      <button type="button" onclick="copyClassroomJoinLink('${escapeHtml(activeCls.code)}', this)" class="btn" title="Copy Join Link" style="background:#fff;color:#065f46;font-size:11.5px;font-weight:800;padding:6px 10px;display:inline-flex;align-items:center;gap:4px;">
                         🔗 Link
                       </button>
                     </div>
