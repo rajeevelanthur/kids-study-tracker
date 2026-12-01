@@ -138,12 +138,18 @@ const CloudSync = {
       return this.restSetDoc(collectionName, id, data);
     }
     try {
-      return firestoreDb.collection(collectionName).doc(String(id)).set(data, { merge: true })
+      const sdkPromise = firestoreDb.collection(collectionName).doc(String(id)).set(data, { merge: true })
         .then(() => true)
         .catch(err => {
           console.warn(`[CloudSync] setDoc error [${collectionName}/${id}], trying REST fallback:`, err);
           return this.restSetDoc(collectionName, id, data);
         });
+      // For shared cross-device collections, also push via REST so IndexedDB persistence never delays server visibility
+      if (['classrooms', 'families', 'users', 'classroom_enrollments'].includes(collectionName)) {
+        return Promise.all([sdkPromise, this.restSetDoc(collectionName, id, data)])
+          .then(([sdkOk, restOk]) => sdkOk || restOk);
+      }
+      return sdkPromise;
     } catch (e) {
       console.warn(`[CloudSync] setDoc exception [${collectionName}/${id}], trying REST fallback:`, e);
       return this.restSetDoc(collectionName, id, data);
