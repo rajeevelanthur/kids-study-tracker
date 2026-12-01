@@ -332,6 +332,21 @@ function openArchivedClassroomsModal() {
   document.body.appendChild(modal);
 }
 
+function handleClassroomTaskCategoryChange(selectElem) {
+  if (!selectElem) return;
+  const opt = selectElem.options[selectElem.selectedIndex];
+  const ptsInput = document.getElementById('ctask-points');
+  if (opt && opt.dataset && opt.dataset.pts && ptsInput) {
+    ptsInput.value = opt.dataset.pts;
+  }
+}
+
+function toggleClassroomAssignTarget(mode) {
+  const box = document.getElementById('ctask-students-box');
+  if (!box) return;
+  box.style.display = mode === 'specific' ? 'flex' : 'none';
+}
+
 function openAssignClassroomTaskModal(preselectedStudentId = null) {
   const cls = store.getClassroomById(activeTeacherClassroomId);
   if (!cls) return;
@@ -341,28 +356,56 @@ function openAssignClassroomTaskModal(preselectedStudentId = null) {
     return;
   }
 
-  const cfg = (typeof MasterDataLoader !== 'undefined') ? MasterDataLoader.getClassroomConfig() : {};
-  const defaultPts = (cfg.rules && cfg.rules.defaultTaskPoints) ? cfg.rules.defaultTaskPoints : 10;
+  const categories = (typeof store.getCategories === 'function') ? store.getCategories() : [
+    { id: 'homework', label: 'Homework / Writing Exercise', icon: '✍️', defaultPoints: 10 }
+  ];
+  const defaultCat = categories.find(c => c.id === 'homework') || categories[0];
+  const defaultPts = (defaultCat && defaultCat.defaultPoints) ? defaultCat.defaultPoints : 10;
+
+  const subjectList = getClassroomSubjectsForSelection(cls.syllabus, cls.grade);
+  if (cls.subject && !subjectList.includes(cls.subject)) {
+    subjectList.unshift(cls.subject);
+  }
+  const defaultSubject = (cls.subject && cls.subject !== 'All Subjects / General') ? cls.subject : subjectList[0];
+  const assignSpecificDefault = Boolean(preselectedStudentId);
 
   const modal = document.createElement('div');
   modal.id = 'classroom-task-modal';
   modal.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,0.55);z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px;';
   modal.innerHTML = `
-    <div class="card" style="width:100%;max-width:480px;padding:20px;border-radius:16px;background:var(--bg-surface);max-height:90vh;overflow-y:auto;">
+    <div class="card" style="width:100%;max-width:500px;padding:20px;border-radius:16px;background:var(--bg-surface);max-height:90vh;overflow-y:auto;">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
-        <h3 style="margin:0;font-size:16px;font-weight:800;">📝 Assign Classroom Homework</h3>
+        <h3 style="margin:0;font-size:16px;font-weight:800;">📝 Assign Task</h3>
         <button onclick="document.getElementById('classroom-task-modal').remove()" class="btn btn-secondary" style="padding:4px 10px;">✕</button>
       </div>
       <form onsubmit="handleAssignClassroomTaskSubmit(event)" style="display:flex;flex-direction:column;gap:12px;">
-        <div>
-          <label style="font-size:12px;font-weight:700;display:block;margin-bottom:4px;">Homework Title *</label>
-          <input id="ctask-title" required placeholder="e.g. Ex 4.2 Linear Equations - Q1 to Q5" style="width:100%;padding:9px 12px;border:1px solid var(--border-color);border-radius:10px;font-size:13px;">
-        </div>
-        <div style="display:grid;grid-template-columns:1fr 1fr 90px;gap:8px;">
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
           <div>
-            <label style="font-size:12px;font-weight:700;display:block;margin-bottom:4px;">Subject</label>
-            <input id="ctask-subject" value="${escapeHtml((cls.subject && cls.subject !== 'All Subjects / General') ? cls.subject : 'Tuition Homework')}" style="width:100%;padding:9px 10px;border:1px solid var(--border-color);border-radius:10px;font-size:13px;">
+            <label style="font-size:12px;font-weight:700;display:block;margin-bottom:4px;">Task Category *</label>
+            <select id="ctask-category" onchange="handleClassroomTaskCategoryChange(this)" style="width:100%;padding:9px 10px;border:1px solid var(--border-color);border-radius:10px;font-size:12.5px;">
+              ${categories.map(c => `
+                <option value="${escapeHtml(c.id)}" data-pts="${c.defaultPoints || 10}" ${c.id === defaultCat.id ? 'selected' : ''}>
+                  ${c.icon || '🏷️'} ${escapeHtml(c.label)} (${c.defaultPoints || 10} pts)
+                </option>
+              `).join('')}
+            </select>
           </div>
+          <div>
+            <label style="font-size:12px;font-weight:700;display:block;margin-bottom:4px;">Subject *</label>
+            <select id="ctask-subject" style="width:100%;padding:9px 10px;border:1px solid var(--border-color);border-radius:10px;font-size:12.5px;">
+              ${subjectList.map(s => `<option value="${escapeHtml(s)}" ${s === defaultSubject ? 'selected' : ''}>${escapeHtml(s)}</option>`).join('')}
+            </select>
+          </div>
+        </div>
+        <div>
+          <label style="font-size:12px;font-weight:700;display:block;margin-bottom:4px;">Task Title *</label>
+          <input id="ctask-title" required placeholder="e.g. Chapter 4 Reading &amp; Summary" style="width:100%;padding:9px 12px;border:1px solid var(--border-color);border-radius:10px;font-size:13px;">
+        </div>
+        <div>
+          <label style="font-size:12px;font-weight:700;display:block;margin-bottom:4px;">Description / Instructions (Optional)</label>
+          <textarea id="ctask-desc" rows="2" placeholder="Write clear instructions or page numbers for students..." style="width:100%;padding:9px 12px;border:1px solid var(--border-color);border-radius:10px;font-size:13px;"></textarea>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 110px;gap:10px;">
           <div>
             <label style="font-size:12px;font-weight:700;display:block;margin-bottom:4px;">Due Date</label>
             <input id="ctask-date" type="date" value="${TODAY_STR}" style="width:100%;padding:8px 10px;border:1px solid var(--border-color);border-radius:10px;font-size:13px;">
@@ -378,7 +421,17 @@ function openAssignClassroomTaskModal(preselectedStudentId = null) {
         </div>
         <div>
           <label style="font-size:12px;font-weight:700;display:block;margin-bottom:6px;">Assign To:</label>
-          <div style="max-height:140px;overflow-y:auto;border:1px solid var(--border-color);border-radius:10px;padding:8px;display:flex;flex-direction:column;gap:6px;">
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+            <label style="flex:1;min-width:170px;display:flex;align-items:center;gap:6px;padding:8px 10px;border:1px solid var(--border-color);border-radius:10px;font-size:12.5px;font-weight:700;cursor:pointer;background:var(--bg-surface-alt);">
+              <input type="radio" name="ctaskTargetMode" value="all" ${!assignSpecificDefault ? 'checked' : ''} onchange="toggleClassroomAssignTarget('all')">
+              <span>👥 All Students in Class (${activeStudents.length})</span>
+            </label>
+            <label style="flex:1;min-width:170px;display:flex;align-items:center;gap:6px;padding:8px 10px;border:1px solid var(--border-color);border-radius:10px;font-size:12.5px;font-weight:700;cursor:pointer;background:var(--bg-surface-alt);">
+              <input type="radio" name="ctaskTargetMode" value="specific" ${assignSpecificDefault ? 'checked' : ''} onchange="toggleClassroomAssignTarget('specific')">
+              <span>🎯 Select Specific Students</span>
+            </label>
+          </div>
+          <div id="ctask-students-box" style="max-height:130px;overflow-y:auto;border:1px solid var(--border-color);border-radius:10px;padding:8px;display:${assignSpecificDefault ? 'flex' : 'none'};flex-direction:column;gap:6px;">
             ${activeStudents.map(s => {
               const checked = !preselectedStudentId || preselectedStudentId === s.studentId ? 'checked' : '';
               return `
@@ -392,7 +445,7 @@ function openAssignClassroomTaskModal(preselectedStudentId = null) {
         </div>
         <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:4px;">
           <button type="button" onclick="document.getElementById('classroom-task-modal').remove()" class="btn btn-secondary">Cancel</button>
-          <button type="submit" class="btn btn-primary">Assign Homework</button>
+          <button type="submit" class="btn btn-primary">Assign Task</button>
         </div>
       </form>
     </div>
@@ -407,7 +460,11 @@ function handleAssignClassroomTaskSubmit(e) {
   if (!currentUser || !cls) return;
 
   const title = document.getElementById('ctask-title').value.trim();
-  const subjectName = document.getElementById('ctask-subject').value.trim() || 'Tuition';
+  const description = document.getElementById('ctask-desc') ? document.getElementById('ctask-desc').value.trim() : '';
+  const subjectName = document.getElementById('ctask-subject').value || 'Tuition';
+  const categoryId = document.getElementById('ctask-category') ? document.getElementById('ctask-category').value : 'homework';
+  const categories = (typeof store.getCategories === 'function') ? store.getCategories() : [];
+  const catObj = categories.find(c => c.id === categoryId) || { id: categoryId, label: 'Homework / Writing Exercise' };
   const date = document.getElementById('ctask-date').value || TODAY_STR;
   const points = parseInt(document.getElementById('ctask-points').value, 10) || 10;
   const attachmentUrl = document.getElementById('ctask-attach').value.trim();
@@ -418,13 +475,18 @@ function handleAssignClassroomTaskSubmit(e) {
     return;
   }
 
-  const selectedIds = Array.from(document.querySelectorAll('.ctask-student-cb:checked')).map(cb => cb.value);
+  const enrollments = store.getClassroomEnrollments(cls.id, 'active');
+  const targetRadio = document.querySelector('input[name="ctaskTargetMode"]:checked');
+  const targetMode = targetRadio ? targetRadio.value : 'all';
+  const selectedIds = targetMode === 'all'
+    ? enrollments.map(s => s.studentId)
+    : Array.from(document.querySelectorAll('.ctask-student-cb:checked')).map(cb => cb.value);
+
   if (selectedIds.length === 0) {
     alert('Select at least one student.');
     return;
   }
 
-  const enrollments = store.getClassroomEnrollments(cls.id, 'active');
   selectedIds.forEach((studentId, idx) => {
     const enr = enrollments.find(item => item.studentId === studentId);
     store.addTask({
@@ -432,11 +494,12 @@ function handleAssignClassroomTaskSubmit(e) {
       childId: studentId,
       familyId: enr ? enr.familyId : '',
       title,
+      description,
       subjectName,
       subjectIcon: '🏫',
-      category: 'homework',
-      taskType: 'homework',
-      taskTypeName: 'Tuition Homework',
+      category: catObj.id,
+      taskType: catObj.id,
+      taskTypeName: catObj.label,
       date,
       points,
       status: 'pending',
@@ -450,6 +513,9 @@ function handleAssignClassroomTaskSubmit(e) {
     });
   });
 
+  if (typeof showToast === 'function') {
+    showToast(`📝 Task "${title}" assigned to ${selectedIds.length} student(s)!`, 'success');
+  }
   const modal = document.getElementById('classroom-task-modal');
   if (modal) modal.remove();
   renderApp();
@@ -793,7 +859,7 @@ function renderTeacherView(root) {
           </div>
         </div>
         <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;">
-          ${activeCls ? `<button onclick="openAssignClassroomTaskModal()" class="btn btn-primary" style="font-size:12.5px;">➕ Assign Homework</button>` : ''}
+          ${activeCls ? `<button onclick="openAssignClassroomTaskModal()" class="btn btn-primary" style="font-size:12.5px;">➕ Assign Task</button>` : ''}
           <button onclick="openCreateClassroomModal()" class="btn btn-secondary" style="font-size:12.5px;">🏫 New Class</button>
           ${archivedClassrooms.length > 0 ? `<button onclick="openArchivedClassroomsModal()" class="btn btn-secondary" style="font-size:12.5px;">📦 Archived (${archivedClassrooms.length})</button>` : ''}
           ${currentUser.role === 'parent' ? `<button onclick="exitTeacherMode()" class="btn btn-secondary" style="font-size:12.5px;">🏡 Parent View</button>` : ''}
@@ -998,7 +1064,7 @@ function renderTeacherView(root) {
             </div>
           ` : activeTeacherTab === 'tasks' ? `
             <div style="display:flex;flex-direction:column;gap:10px;">
-              ${clsTasks.length === 0 ? `<div style="font-size:13px;color:var(--text-muted);padding:16px;">No homework assigned yet. Click "Assign Homework" above.</div>` : clsTasks.map(t => {
+              ${clsTasks.length === 0 ? `<div style="font-size:13px;color:var(--text-muted);padding:16px;">No tasks assigned yet. Click "Assign Task" above.</div>` : clsTasks.map(t => {
                 const st = store.getUserById(t.childId);
                 return `
                   <div style="border:1px solid var(--border-color);border-radius:12px;padding:12px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;">

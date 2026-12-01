@@ -51,6 +51,12 @@ function renderTaskCard(task, isParent) {
         ${task.title}
       </div>
 
+      ${task.description ? `
+        <div style="font-size: 12.5px; color: var(--text-muted); margin: 4px 0 6px; line-height: 1.4;">
+          ${escapeHtml(task.description)}
+        </div>
+      ` : ''}
+
       ${!isCompleted && !isSubmitted && task.revisionReason ? `
         <div style="background: #fffbeb; border: 1.5px solid #fde68a; border-radius: var(--radius-sm); padding: 9px 12px; margin: 8px 0; display: flex; align-items: flex-start; gap: 8px;">
           <span style="font-size: 20px; line-height: 1;">🔄</span>
