@@ -89,16 +89,22 @@ function updateCreateClassroomSubjects() {
   if (subjects.includes(prev)) subjEl.value = prev;
 }
 
-function openCreateClassroomModal() {
+function openCreateClassroomModal(editClassroomId = null) {
   const cfg = (typeof MasterDataLoader !== 'undefined') ? MasterDataLoader.getClassroomConfig() : {};
   const syllabusOpts = (cfg.syllabusOptions && cfg.syllabusOptions.length)
     ? cfg.syllabusOptions
     : ['Kerala State Syllabus', 'CBSE', 'ICSE', 'Custom / Tuition'];
   const currentUser = store.getCurrentUser();
   const currentFamily = store.getCurrentFamily();
-  const defaultInstitution = (currentUser && currentUser.institution) ||
+  const editCls = editClassroomId ? store.getClassroomById(editClassroomId) : null;
+  const defaultInstitution = (editCls && editCls.institution) ||
+    (currentUser && currentUser.institution) ||
     (currentFamily && (currentFamily.institution || (currentFamily.type === 'teacher' ? currentFamily.name : ''))) || '';
-  const initialSubjects = getClassroomSubjectsForSelection(syllabusOpts[0], 'general');
+
+  const selSyllabus = (editCls && editCls.syllabus) || syllabusOpts[0];
+  const selGrade = (editCls && editCls.grade) ? String(editCls.grade) : 'general';
+  const initialSubjects = getClassroomSubjectsForSelection(selSyllabus, selGrade);
+  const selSubject = (editCls && editCls.subject && initialSubjects.includes(editCls.subject)) ? editCls.subject : initialSubjects[0];
 
   const modal = document.createElement('div');
   modal.id = 'classroom-create-modal';
@@ -106,13 +112,14 @@ function openCreateClassroomModal() {
   modal.innerHTML = `
     <div class="card" style="width:100%;max-width:480px;padding:20px;border-radius:16px;background:var(--bg-surface);max-height:90vh;overflow-y:auto;">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
-        <h3 style="margin:0;font-size:16px;font-weight:800;">🏫 Create New Classroom</h3>
+        <h3 style="margin:0;font-size:16px;font-weight:800;">${editCls ? '✏️ Edit Classroom' : '🏫 Create New Classroom'}</h3>
         <button onclick="document.getElementById('classroom-create-modal').remove()" class="btn btn-secondary" style="padding:4px 10px;">✕</button>
       </div>
       <form onsubmit="handleCreateClassroomSubmit(event)" style="display:flex;flex-direction:column;gap:12px;">
+        <input type="hidden" id="cls-edit-id" value="${editCls ? escapeHtml(editCls.id) : ''}">
         <div>
           <label style="font-size:12px;font-weight:700;display:block;margin-bottom:4px;">Classroom Name *</label>
-          <input id="cls-name" required placeholder="e.g. Class 8 Maths - Batch A" style="width:100%;padding:9px 12px;border:1px solid var(--border-color);border-radius:10px;font-size:13px;">
+          <input id="cls-name" required value="${editCls ? escapeHtml(editCls.name) : ''}" placeholder="e.g. Class 8 Maths - Batch A" style="width:100%;padding:9px 12px;border:1px solid var(--border-color);border-radius:10px;font-size:13px;">
         </div>
         <div>
           <label style="font-size:12px;font-weight:700;display:block;margin-bottom:4px;">Institution / Centre ${defaultInstitution ? '<span style="font-weight:600;color:#059669;">(Auto-filled)</span>' : ''}</label>
@@ -122,35 +129,35 @@ function openCreateClassroomModal() {
           <div>
             <label style="font-size:12px;font-weight:700;display:block;margin-bottom:4px;">Syllabus *</label>
             <select id="cls-syllabus" onchange="updateCreateClassroomSubjects()" style="width:100%;padding:9px 12px;border:1px solid var(--border-color);border-radius:10px;font-size:13px;">
-              ${syllabusOpts.map(s => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join('')}
+              ${syllabusOpts.map(s => `<option value="${escapeHtml(s)}" ${s === selSyllabus ? 'selected' : ''}>${escapeHtml(s)}</option>`).join('')}
             </select>
           </div>
           <div>
             <label style="font-size:12px;font-weight:700;display:block;margin-bottom:4px;">Class / Standard *</label>
             <select id="cls-grade" onchange="updateCreateClassroomSubjects()" style="width:100%;padding:9px 12px;border:1px solid var(--border-color);border-radius:10px;font-size:13px;">
-              <option value="general">General / All Classes</option>
-              ${[1,2,3,4,5,6,7,8,9,10,11,12].map(g => `<option value="${g}">Class ${g}${g === 11 ? ' (Plus One)' : (g === 12 ? ' (Plus Two)' : '')}</option>`).join('')}
+              <option value="general" ${selGrade === 'general' ? 'selected' : ''}>General / All Classes</option>
+              ${[1,2,3,4,5,6,7,8,9,10,11,12].map(g => `<option value="${g}" ${selGrade === String(g) ? 'selected' : ''}>Class ${g}${g === 11 ? ' (Plus One)' : (g === 12 ? ' (Plus Two)' : '')}</option>`).join('')}
             </select>
           </div>
         </div>
         <div>
           <label style="font-size:12px;font-weight:700;display:block;margin-bottom:4px;">Subject *</label>
           <select id="cls-subject" style="width:100%;padding:9px 12px;border:1px solid var(--border-color);border-radius:10px;font-size:13px;">
-            ${initialSubjects.map(s => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join('')}
+            ${initialSubjects.map(s => `<option value="${escapeHtml(s)}" ${s === selSubject ? 'selected' : ''}>${escapeHtml(s)}</option>`).join('')}
           </select>
         </div>
         <div>
           <label style="font-size:12px;font-weight:700;display:block;margin-bottom:4px;">Description</label>
-          <textarea id="cls-desc" rows="2" placeholder="Daily homework, problem sets, and test series" style="width:100%;padding:9px 12px;border:1px solid var(--border-color);border-radius:10px;font-size:13px;"></textarea>
+          <textarea id="cls-desc" rows="2" placeholder="Daily homework, problem sets, and test series" style="width:100%;padding:9px 12px;border:1px solid var(--border-color);border-radius:10px;font-size:13px;">${editCls && editCls.description ? escapeHtml(editCls.description) : ''}</textarea>
         </div>
         <div>
           <label style="font-size:12px;font-weight:700;display:block;margin-bottom:4px;">Classroom Resource Link (Optional - Google Drive / Docs)</label>
-          <input id="cls-attach" type="url" placeholder="https://drive.google.com/..." style="width:100%;padding:9px 12px;border:1px solid var(--border-color);border-radius:10px;font-size:13px;">
+          <input id="cls-attach" type="url" value="${editCls && editCls.attachmentUrl ? escapeHtml(editCls.attachmentUrl) : ''}" placeholder="https://drive.google.com/..." style="width:100%;padding:9px 12px;border:1px solid var(--border-color);border-radius:10px;font-size:13px;">
           <div style="font-size:11px;color:var(--text-muted);margin-top:3px;">0 KB Firebase storage: link external Google Drive/YouTube materials.</div>
         </div>
         <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:6px;">
           <button type="button" onclick="document.getElementById('classroom-create-modal').remove()" class="btn btn-secondary">Cancel</button>
-          <button type="submit" class="btn btn-primary">Create Classroom</button>
+          <button type="submit" class="btn btn-primary">${editCls ? 'Save Changes' : 'Create Classroom'}</button>
         </div>
       </form>
     </div>
@@ -163,6 +170,7 @@ async function handleCreateClassroomSubmit(e) {
   const currentUser = store.getCurrentUser();
   if (!currentUser) return;
 
+  const editId = document.getElementById('cls-edit-id') ? document.getElementById('cls-edit-id').value.trim() : '';
   const name = document.getElementById('cls-name').value.trim();
   const description = document.getElementById('cls-desc').value.trim();
   const institution = document.getElementById('cls-inst').value.trim();
@@ -180,39 +188,148 @@ async function handleCreateClassroomSubmit(e) {
   const submitBtn = e.target.querySelector('button[type="submit"]');
   if (submitBtn) {
     submitBtn.disabled = true;
-    submitBtn.textContent = '⏳ Creating & Syncing...';
+    submitBtn.textContent = editId ? '⏳ Saving...' : '⏳ Creating & Syncing...';
   }
 
-  const created = store.createClassroom({
-    teacherId: currentUser.id,
-    teacherName: currentUser.name,
-    name,
-    description,
-    institution,
-    syllabus,
-    grade,
-    subject,
-    attachmentUrl
-  });
+  if (editId) {
+    const updated = store.updateClassroom(editId, {
+      name,
+      description,
+      institution,
+      syllabus,
+      grade,
+      subject,
+      attachmentUrl
+    });
+    if (updated && typeof CloudSync !== 'undefined') {
+      await Promise.race([
+        CloudSync.setDoc('classrooms', editId, updated),
+        new Promise(resolve => setTimeout(resolve, 4000))
+      ]);
+    }
+    if (typeof showToast === 'function') {
+      showToast(`✏️ Classroom "${name}" updated!`, 'success');
+    }
+    activeTeacherClassroomId = editId;
+  } else {
+    const created = store.createClassroom({
+      teacherId: currentUser.id,
+      teacherName: currentUser.name,
+      name,
+      description,
+      institution,
+      syllabus,
+      grade,
+      subject,
+      attachmentUrl
+    });
 
-  // Ensure cloud sync completes (SDK or REST fallback) before showing the shareable CLS-XXX code
-  let synced = false;
-  if (typeof CloudSync !== 'undefined') {
-    synced = await Promise.race([
-      CloudSync.setDoc('classrooms', created.id, created),
-      new Promise(resolve => setTimeout(() => resolve(false), 5000))
-    ]);
-  }
-  if (!synced && typeof showToast === 'function') {
-    showToast('⚠️ Saved locally, but cloud sync had a delay. Check your internet connection.', 'warning');
-  } else if (synced && typeof showToast === 'function') {
-    showToast(`☁️ Classroom "${created.name}" (${created.code}) synced to cloud!`, 'success');
+    let synced = false;
+    if (typeof CloudSync !== 'undefined') {
+      synced = await Promise.race([
+        CloudSync.setDoc('classrooms', created.id, created),
+        new Promise(resolve => setTimeout(() => resolve(false), 5000))
+      ]);
+    }
+    if (!synced && typeof showToast === 'function') {
+      showToast('⚠️ Saved locally, but cloud sync had a delay. Check your internet connection.', 'warning');
+    } else if (synced && typeof showToast === 'function') {
+      showToast(`☁️ Classroom "${created.name}" (${created.code}) synced to cloud!`, 'success');
+    }
+
+    activeTeacherClassroomId = created.id;
   }
 
-  activeTeacherClassroomId = created.id;
   const modal = document.getElementById('classroom-create-modal');
   if (modal) modal.remove();
   renderApp();
+}
+
+function handleArchiveClassroom(classroomId) {
+  const cls = store.getClassroomById(classroomId);
+  if (!cls) return;
+  if (!confirm(`Archive "${cls.name}"?\n\nIt will be hidden from your active dashboard and students' active lists. You can restore it anytime from the Archived section.`)) return;
+  store.archiveClassroom(classroomId);
+  if (activeTeacherClassroomId === classroomId) activeTeacherClassroomId = null;
+  if (typeof showToast === 'function') showToast(`📦 "${cls.name}" moved to Archive.`, 'success');
+  renderApp();
+}
+
+function handleRestoreClassroom(classroomId) {
+  const cls = store.getClassroomById(classroomId);
+  if (!cls) return;
+  store.restoreClassroom(classroomId);
+  activeTeacherClassroomId = classroomId;
+  const modal = document.getElementById('archived-classrooms-modal');
+  if (modal) modal.remove();
+  if (typeof showToast === 'function') showToast(`♻️ "${cls.name}" restored to Active Classrooms!`, 'success');
+  renderApp();
+}
+
+function handleDeleteClassroom(classroomId) {
+  const cls = store.getClassroomById(classroomId);
+  if (!cls) return;
+  const enrollments = store.getClassroomEnrollments(classroomId);
+  const msg = `Permanently delete "${cls.name}" (${cls.code})?\n\n` +
+    `• ${enrollments.length} enrolled/pending student(s) will be unlinked.\n` +
+    `• Unfinished homework tasks and notices will be removed.\n` +
+    `• Completed student points and parent reports will remain safe.\n\n` +
+    `This action cannot be undone.`;
+  if (!confirm(msg)) return;
+
+  store.deleteClassroom(classroomId);
+  if (activeTeacherClassroomId === classroomId) activeTeacherClassroomId = null;
+  const archModal = document.getElementById('archived-classrooms-modal');
+  if (archModal) archModal.remove();
+  if (typeof showToast === 'function') showToast(`🗑️ "${cls.name}" permanently deleted and students unlinked.`, 'success');
+  renderApp();
+}
+
+function openArchivedClassroomsModal() {
+  const currentUser = store.getCurrentUser();
+  if (!currentUser) return;
+  const archived = (typeof store.getTeacherArchivedClassrooms === 'function')
+    ? store.getTeacherArchivedClassrooms(currentUser.id)
+    : [];
+
+  const existing = document.getElementById('archived-classrooms-modal');
+  if (existing) existing.remove();
+
+  const modal = document.createElement('div');
+  modal.id = 'archived-classrooms-modal';
+  modal.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,0.55);z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px;';
+  modal.innerHTML = `
+    <div class="card" style="width:100%;max-width:540px;padding:20px;border-radius:16px;background:var(--bg-surface);max-height:85vh;overflow-y:auto;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
+        <h3 style="margin:0;font-size:16px;font-weight:800;">📦 Archived Classrooms (${archived.length})</h3>
+        <button onclick="document.getElementById('archived-classrooms-modal').remove()" class="btn btn-secondary" style="padding:4px 10px;">✕</button>
+      </div>
+      ${archived.length === 0 ? `
+        <div style="text-align:center;padding:28px;color:var(--text-muted);font-size:13px;">No archived classrooms.</div>
+      ` : `
+        <div style="display:flex;flex-direction:column;gap:10px;">
+          ${archived.map(c => {
+            const stCount = store.getClassroomEnrollments(c.id, 'active').length;
+            return `
+              <div style="border:1px solid var(--border-color);background:var(--bg-surface-alt);border-radius:12px;padding:12px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;">
+                <div>
+                  <div style="font-size:14px;font-weight:800;">${escapeHtml(c.name)} <span style="font-size:11px;color:var(--text-muted);">(${escapeHtml(c.code)})</span></div>
+                  <div style="font-size:11.5px;color:var(--text-muted);margin-top:2px;">
+                    ${escapeHtml(c.syllabus || 'General')}${c.grade && c.grade !== 'general' ? ` • Class ${escapeHtml(c.grade)}` : ''}${c.subject ? ` • ${escapeHtml(c.subject)}` : ''} • ${stCount} Student(s)
+                  </div>
+                </div>
+                <div style="display:flex;gap:6px;">
+                  <button onclick="handleRestoreClassroom('${escapeHtml(c.id)}')" class="btn btn-primary" style="font-size:11.5px;padding:6px 10px;">♻️ Restore</button>
+                  <button onclick="handleDeleteClassroom('${escapeHtml(c.id)}')" class="btn btn-secondary" style="font-size:11.5px;padding:6px 10px;color:#e11d48;">🗑️ Delete</button>
+                </div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      `}
+    </div>
+  `;
+  document.body.appendChild(modal);
 }
 
 function openAssignClassroomTaskModal(preselectedStudentId = null) {
@@ -628,6 +745,9 @@ function renderTeacherView(root) {
   if (!currentUser) return;
 
   const classrooms = store.getTeacherClassrooms(currentUser.id);
+  const archivedClassrooms = (typeof store.getTeacherArchivedClassrooms === 'function')
+    ? store.getTeacherArchivedClassrooms(currentUser.id)
+    : [];
   if (classrooms.length > 0 && (!activeTeacherClassroomId || !classrooms.some(c => c.id === activeTeacherClassroomId))) {
     activeTeacherClassroomId = classrooms[0].id;
   } else if (classrooms.length === 0) {
@@ -675,6 +795,7 @@ function renderTeacherView(root) {
         <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;">
           ${activeCls ? `<button onclick="openAssignClassroomTaskModal()" class="btn btn-primary" style="font-size:12.5px;">➕ Assign Homework</button>` : ''}
           <button onclick="openCreateClassroomModal()" class="btn btn-secondary" style="font-size:12.5px;">🏫 New Class</button>
+          ${archivedClassrooms.length > 0 ? `<button onclick="openArchivedClassroomsModal()" class="btn btn-secondary" style="font-size:12.5px;">📦 Archived (${archivedClassrooms.length})</button>` : ''}
           ${currentUser.role === 'parent' ? `<button onclick="exitTeacherMode()" class="btn btn-secondary" style="font-size:12.5px;">🏡 Parent View</button>` : ''}
           <button onclick="handleSignOut()" class="btn btn-secondary" style="font-size:12.5px;">Sign Out</button>
         </div>
@@ -708,14 +829,21 @@ function renderTeacherView(root) {
             <h2 style="margin:4px 0;font-size:20px;font-weight:900;">${escapeHtml(activeCls.name)}</h2>
             ${activeCls.description ? `<div style="font-size:12.5px;opacity:0.9;">${escapeHtml(activeCls.description)}</div>` : ''}
           </div>
-          <div style="display:flex;align-items:center;gap:10px;background:rgba(255,255,255,0.14);padding:10px 14px;border-radius:12px;">
-            <div>
-              <div style="font-size:10px;text-transform:uppercase;opacity:0.85;">Class Code</div>
-              <div style="font-size:17px;font-weight:900;letter-spacing:1.5px;">${escapeHtml(activeCls.code)}</div>
+          <div style="display:flex;flex-direction:column;align-items:flex-end;gap:8px;">
+            <div style="display:flex;align-items:center;gap:10px;background:rgba(255,255,255,0.14);padding:10px 14px;border-radius:12px;">
+              <div>
+                <div style="font-size:10px;text-transform:uppercase;opacity:0.85;">Class Code</div>
+                <div style="font-size:17px;font-weight:900;letter-spacing:1.5px;">${escapeHtml(activeCls.code)}</div>
+              </div>
+              <button onclick="copyClassroomJoinLink('${escapeHtml(activeCls.code)}')" class="btn" style="background:#fff;color:#065f46;font-size:12px;font-weight:800;padding:7px 12px;">
+                📋 Copy Link
+              </button>
             </div>
-            <button onclick="copyClassroomJoinLink('${escapeHtml(activeCls.code)}')" class="btn" style="background:#fff;color:#065f46;font-size:12px;font-weight:800;padding:7px 12px;">
-              📋 Copy Link
-            </button>
+            <div style="display:flex;gap:6px;">
+              <button onclick="openCreateClassroomModal('${escapeHtml(activeCls.id)}')" class="btn" style="background:rgba(255,255,255,0.18);color:#fff;font-size:11px;font-weight:700;padding:4px 10px;border:1px solid rgba(255,255,255,0.28);">✏️ Edit</button>
+              <button onclick="handleArchiveClassroom('${escapeHtml(activeCls.id)}')" class="btn" style="background:rgba(255,255,255,0.18);color:#fff;font-size:11px;font-weight:700;padding:4px 10px;border:1px solid rgba(255,255,255,0.28);">📦 Archive</button>
+              <button onclick="handleDeleteClassroom('${escapeHtml(activeCls.id)}')" class="btn" style="background:rgba(225,29,72,0.85);color:#fff;font-size:11px;font-weight:700;padding:4px 10px;border:1px solid rgba(255,255,255,0.2);">🗑️ Delete</button>
+            </div>
           </div>
         </div>
 

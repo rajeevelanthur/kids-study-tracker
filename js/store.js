@@ -1375,7 +1375,7 @@ class DataStore {
     if (!code) return null;
     const normalize = str => (str || '').toString().replace(/[-\s_]/g, '').trim().toUpperCase();
     const clean = normalize(code);
-    return this.getClassrooms().find(c => normalize(c.code) === clean && c.status !== 'deleted') || null;
+    return this.getClassrooms().find(c => normalize(c.code) === clean && c.status !== 'deleted' && c.status !== 'archived') || null;
   }
 
   async fetchClassroomByCodeFromCloud(code) {
@@ -1393,7 +1393,7 @@ class DataStore {
       if (cloudClassrooms.length === 0) {
         cloudClassrooms = await CloudSync.restListCollection('classrooms');
       }
-      const matched = cloudClassrooms.find(c => normalize(c.code) === clean && c.status !== 'deleted') || null;
+      const matched = cloudClassrooms.find(c => normalize(c.code) === clean && c.status !== 'deleted' && c.status !== 'archived') || null;
       if (cloudClassrooms.length > 0) {
         this.save(STORAGE_KEYS.CLASSROOMS, cloudClassrooms);
       }
@@ -1406,7 +1406,12 @@ class DataStore {
 
   getTeacherClassrooms(teacherId) {
     if (!teacherId) return [];
-    return this.getClassrooms().filter(c => c.teacherId === teacherId && c.status !== 'deleted');
+    return this.getClassrooms().filter(c => c.teacherId === teacherId && c.status !== 'deleted' && c.status !== 'archived');
+  }
+
+  getTeacherArchivedClassrooms(teacherId) {
+    if (!teacherId) return [];
+    return this.getClassrooms().filter(c => c.teacherId === teacherId && c.status === 'archived');
   }
 
   createClassroom({ teacherId, teacherName, name, description = '', institution = '', syllabus = '', grade = 'general', subject = 'General', attachmentUrl = '' }) {
@@ -1458,10 +1463,46 @@ class DataStore {
     return updated;
   }
 
+  archiveClassroom(classroomId) {
+    return this.updateClassroom(classroomId, {
+      status: 'archived',
+      archivedAt: new Date().toISOString()
+    });
+  }
+
+  restoreClassroom(classroomId) {
+    return this.updateClassroom(classroomId, {
+      status: 'active',
+      archivedAt: null
+    });
+  }
+
   deleteClassroom(classroomId) {
+    // 1. Hard delete classroom
     const classrooms = this.getClassrooms().filter(c => c.id !== classroomId);
     this.save(STORAGE_KEYS.CLASSROOMS, classrooms);
     CloudSync.deleteDoc('classrooms', classroomId);
+
+    // 2. Unlink all student enrollments (active + pending)
+    const allEnrollments = this.getAllEnrollments();
+    const removedEnrollments = allEnrollments.filter(e => e.classroomId === classroomId);
+    const remainingEnrollments = allEnrollments.filter(e => e.classroomId !== classroomId);
+    this.save(STORAGE_KEYS.CLASSROOM_ENROLLMENTS, remainingEnrollments);
+    removedEnrollments.forEach(e => CloudSync.deleteDoc('classroom_enrollments', e.id));
+
+    // 3. Remove unfinished (pending/submitted) tasks for this classroom; keep completed tasks & points
+    const allTasks = this.getTasks();
+    const tasksToDelete = allTasks.filter(t => t.classroomId === classroomId && t.status !== 'completed');
+    const remainingTasks = allTasks.filter(t => !(t.classroomId === classroomId && t.status !== 'completed'));
+    this.save(STORAGE_KEYS.TASKS, remainingTasks);
+    tasksToDelete.forEach(t => CloudSync.deleteDoc('tasks', t.id));
+
+    // 4. Remove classroom notices
+    const allNotices = this.get(STORAGE_KEYS.CLASSROOM_NOTICES) || [];
+    const noticesToDelete = allNotices.filter(n => n.classroomId === classroomId);
+    const remainingNotices = allNotices.filter(n => n.classroomId !== classroomId);
+    this.save(STORAGE_KEYS.CLASSROOM_NOTICES, remainingNotices);
+    noticesToDelete.forEach(n => CloudSync.deleteDoc('classroom_notices', n.id));
   }
 
   // Enrollments (Gatekeeper Flow)
@@ -1483,7 +1524,8 @@ class DataStore {
     );
     return enrollments.map(e => {
       const cls = this.getClassroomById(e.classroomId);
-      return cls ? { ...cls, enrollmentId: e.id, enrollmentStatus: e.status } : null;
+      if (!cls || cls.status === 'deleted' || cls.status === 'archived') return null;
+      return { ...cls, enrollmentId: e.id, enrollmentStatus: e.status };
     }).filter(Boolean);
   }
 
