@@ -176,10 +176,10 @@ function updateCreateClassroomSubjects() {
   const gradeEl = document.getElementById('cls-grade');
   const subjEl = document.getElementById('cls-subject');
   if (!sylEl || !gradeEl || !subjEl) return;
-  const subjects = getClassroomSubjectsForSelection(sylEl.value, gradeEl.value);
+  const items = getClassroomSubjectItemsForSelection(sylEl.value, gradeEl.value);
   const prev = subjEl.value;
-  subjEl.innerHTML = subjects.map(s => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join('');
-  if (subjects.includes(prev)) subjEl.value = prev;
+  subjEl.innerHTML = items.map(s => `<option value="${escapeHtml(s.name)}">${s.icon} ${escapeHtml(s.name)}</option>`).join('');
+  if (items.some(s => s.name === prev)) subjEl.value = prev;
 }
 
 function openCreateClassroomModal(editClassroomId = null) {
@@ -196,61 +196,79 @@ function openCreateClassroomModal(editClassroomId = null) {
 
   const selSyllabus = (editCls && editCls.syllabus) || syllabusOpts[0];
   const selGrade = (editCls && editCls.grade) ? String(editCls.grade) : 'general';
-  const initialSubjects = getClassroomSubjectsForSelection(selSyllabus, selGrade);
-  const selSubject = (editCls && editCls.subject && initialSubjects.includes(editCls.subject)) ? editCls.subject : initialSubjects[0];
+  const initialSubjectItems = getClassroomSubjectItemsForSelection(selSyllabus, selGrade);
+  const selSubject = (editCls && editCls.subject && initialSubjectItems.some(s => s.name === editCls.subject))
+    ? editCls.subject
+    : initialSubjectItems[0].name;
 
   const modal = document.createElement('div');
   modal.id = 'classroom-create-modal';
-  modal.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,0.55);z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px;';
+  modal.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,0.55);backdrop-filter:blur(3px);z-index:9999;display:flex;align-items:center;justify-content:center;padding:10px;';
   modal.innerHTML = `
-    <div class="card" style="width:100%;max-width:480px;padding:20px;border-radius:16px;background:var(--bg-surface);max-height:90vh;overflow-y:auto;">
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
-        <h3 style="margin:0;font-size:16px;font-weight:800;">${editCls ? '✏️ Edit Classroom' : '🏫 Create New Classroom'}</h3>
-        <button onclick="document.getElementById('classroom-create-modal').remove()" class="btn btn-secondary" style="padding:4px 10px;">✕</button>
+    <div class="card" style="width:100%;max-width:440px;padding:0;border-radius:16px;background:var(--bg-surface);max-height:94vh;overflow-y:auto;box-shadow:0 24px 48px rgba(15,23,42,0.24);border:1px solid var(--border-color);">
+      <!-- Crisp SaaS Header -->
+      <div style="display:flex;justify-content:space-between;align-items:center;padding:11px 16px;border-bottom:1px solid var(--border-color);background:var(--bg-surface);border-radius:16px 16px 0 0;">
+        <div style="display:flex;align-items:center;gap:9px;min-width:0;">
+          <div style="width:30px;height:30px;border-radius:8px;background:#ecfdf5;display:flex;align-items:center;justify-content:center;font-size:15px;flex-shrink:0;">${editCls ? '✏️' : '🏫'}</div>
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:0;">
+            <h3 style="margin:0;font-size:14.5px;font-weight:800;color:var(--text-main);">${editCls ? 'Edit Classroom' : 'Create Classroom'}</h3>
+            ${editCls ? `<span style="font-size:10.5px;font-weight:700;color:#059669;background:#ecfdf5;padding:1px 7px;border-radius:99px;">${escapeHtml(editCls.code)}</span>` : ''}
+          </div>
+        </div>
+        <button type="button" onclick="document.getElementById('classroom-create-modal').remove()" style="width:28px;height:28px;border-radius:50%;border:1px solid var(--border-color);background:var(--bg-surface-alt);color:var(--text-muted);font-size:12px;font-weight:700;cursor:pointer;display:flex;align-items:center;justify-content:center;flex-shrink:0;">✕</button>
       </div>
-      <form onsubmit="handleCreateClassroomSubmit(event)" style="display:flex;flex-direction:column;gap:12px;">
+
+      <!-- Compact Zero-Scroll Form Body -->
+      <form onsubmit="handleCreateClassroomSubmit(event)" style="display:flex;flex-direction:column;font-family:inherit;margin:0;">
         <input type="hidden" id="cls-edit-id" value="${editCls ? escapeHtml(editCls.id) : ''}">
-        <div>
-          <label style="font-size:12px;font-weight:700;display:block;margin-bottom:4px;">Classroom Name *</label>
-          <input id="cls-name" required value="${editCls ? escapeHtml(editCls.name) : ''}" placeholder="e.g. Class 8 Maths - Batch A" style="width:100%;padding:9px 12px;border:1px solid var(--border-color);border-radius:10px;font-size:13px;">
-        </div>
-        <div>
-          <label style="font-size:12px;font-weight:700;display:block;margin-bottom:4px;">Institution / Centre ${defaultInstitution ? '<span style="font-weight:600;color:#059669;">(Auto-filled)</span>' : ''}</label>
-          <input id="cls-inst" value="${escapeHtml(defaultInstitution)}" placeholder="e.g. Alpha Tuition Centre" style="width:100%;padding:9px 12px;border:1px solid var(--border-color);border-radius:10px;font-size:13px;">
-        </div>
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+        <div style="padding:12px 16px;display:flex;flex-direction:column;gap:8px;">
           <div>
-            <label style="font-size:12px;font-weight:700;display:block;margin-bottom:4px;">Syllabus *</label>
-            <select id="cls-syllabus" onchange="updateCreateClassroomSubjects()" style="width:100%;padding:9px 12px;border:1px solid var(--border-color);border-radius:10px;font-size:13px;">
-              ${syllabusOpts.map(s => `<option value="${escapeHtml(s)}" ${s === selSyllabus ? 'selected' : ''}>${escapeHtml(s)}</option>`).join('')}
+            <label style="font-size:11px;font-weight:700;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.3px;display:block;margin-bottom:3px;">Classroom Name <span style="color:#dc2626;">*</span></label>
+            <input id="cls-name" required value="${editCls ? escapeHtml(editCls.name) : ''}" placeholder="e.g. Class 8 Maths - Batch A" style="width:100%;height:36px;padding:0 10px;border:1px solid var(--border-color);border-radius:8px;font-size:12.5px;font-family:inherit;background:var(--bg-surface);color:var(--text-main);box-sizing:border-box;">
+          </div>
+
+          <div>
+            <label style="font-size:11px;font-weight:700;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.3px;display:block;margin-bottom:3px;">Institution / Centre ${defaultInstitution ? '<span style="color:#059669;text-transform:none;font-weight:600;">(Auto-filled)</span>' : ''}</label>
+            <input id="cls-inst" value="${escapeHtml(defaultInstitution)}" placeholder="e.g. Alpha Tuition Centre" style="width:100%;height:36px;padding:0 10px;border:1px solid var(--border-color);border-radius:8px;font-size:12.5px;font-family:inherit;background:var(--bg-surface);color:var(--text-main);box-sizing:border-box;">
+          </div>
+
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+            <div>
+              <label style="font-size:11px;font-weight:700;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.3px;display:block;margin-bottom:3px;">Syllabus <span style="color:#dc2626;">*</span></label>
+              <select id="cls-syllabus" onchange="updateCreateClassroomSubjects()" style="width:100%;height:36px;padding:0 9px;border:1px solid var(--border-color);border-radius:8px;font-size:12.5px;font-family:inherit;background:var(--bg-surface);color:var(--text-main);box-sizing:border-box;">
+                ${syllabusOpts.map(s => `<option value="${escapeHtml(s)}" ${s === selSyllabus ? 'selected' : ''}>${escapeHtml(s)}</option>`).join('')}
+              </select>
+            </div>
+            <div>
+              <label style="font-size:11px;font-weight:700;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.3px;display:block;margin-bottom:3px;">Class / Standard <span style="color:#dc2626;">*</span></label>
+              <select id="cls-grade" onchange="updateCreateClassroomSubjects()" style="width:100%;height:36px;padding:0 9px;border:1px solid var(--border-color);border-radius:8px;font-size:12.5px;font-family:inherit;background:var(--bg-surface);color:var(--text-main);box-sizing:border-box;">
+                <option value="general" ${selGrade === 'general' ? 'selected' : ''}>General / All</option>
+                ${[1,2,3,4,5,6,7,8,9,10,11,12].map(g => `<option value="${g}" ${selGrade === String(g) ? 'selected' : ''}>Class ${g}${g === 11 ? ' (+1)' : (g === 12 ? ' (+2)' : '')}</option>`).join('')}
+              </select>
+            </div>
+          </div>
+
+          <div>
+            <label style="font-size:11px;font-weight:700;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.3px;display:block;margin-bottom:3px;">Subject <span style="color:#dc2626;">*</span></label>
+            <select id="cls-subject" style="width:100%;height:36px;padding:0 10px;border:1px solid var(--border-color);border-radius:8px;font-size:12.5px;font-family:inherit;background:var(--bg-surface);color:var(--text-main);box-sizing:border-box;">
+              ${initialSubjectItems.map(s => `<option value="${escapeHtml(s.name)}" ${s.name === selSubject ? 'selected' : ''}>${s.icon} ${escapeHtml(s.name)}</option>`).join('')}
             </select>
           </div>
+
           <div>
-            <label style="font-size:12px;font-weight:700;display:block;margin-bottom:4px;">Class / Standard *</label>
-            <select id="cls-grade" onchange="updateCreateClassroomSubjects()" style="width:100%;padding:9px 12px;border:1px solid var(--border-color);border-radius:10px;font-size:13px;">
-              <option value="general" ${selGrade === 'general' ? 'selected' : ''}>General / All Classes</option>
-              ${[1,2,3,4,5,6,7,8,9,10,11,12].map(g => `<option value="${g}" ${selGrade === String(g) ? 'selected' : ''}>Class ${g}${g === 11 ? ' (Plus One)' : (g === 12 ? ' (Plus Two)' : '')}</option>`).join('')}
-            </select>
+            <label style="font-size:11px;font-weight:700;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.3px;display:block;margin-bottom:3px;">Description</label>
+            <textarea id="cls-desc" rows="1" placeholder="Daily homework, problem sets, and test series..." style="width:100%;min-height:42px;padding:7px 10px;border:1px solid var(--border-color);border-radius:8px;font-size:12.5px;font-family:inherit;background:var(--bg-surface);color:var(--text-main);resize:vertical;box-sizing:border-box;line-height:1.35;">${editCls && editCls.description ? escapeHtml(editCls.description) : ''}</textarea>
+          </div>
+
+          <div>
+            <input id="cls-attach" type="url" value="${editCls && editCls.attachmentUrl ? escapeHtml(editCls.attachmentUrl) : ''}" placeholder="🔗 Optional Google Drive / Docs resource link..." style="width:100%;height:34px;padding:0 10px;border:1px dashed var(--border-color);border-radius:8px;font-size:12px;font-family:inherit;background:var(--bg-surface-alt);color:var(--text-main);box-sizing:border-box;">
           </div>
         </div>
-        <div>
-          <label style="font-size:12px;font-weight:700;display:block;margin-bottom:4px;">Subject *</label>
-          <select id="cls-subject" style="width:100%;padding:9px 12px;border:1px solid var(--border-color);border-radius:10px;font-size:13px;">
-            ${initialSubjects.map(s => `<option value="${escapeHtml(s)}" ${s === selSubject ? 'selected' : ''}>${escapeHtml(s)}</option>`).join('')}
-          </select>
-        </div>
-        <div>
-          <label style="font-size:12px;font-weight:700;display:block;margin-bottom:4px;">Description</label>
-          <textarea id="cls-desc" rows="2" placeholder="Daily homework, problem sets, and test series" style="width:100%;padding:9px 12px;border:1px solid var(--border-color);border-radius:10px;font-size:13px;">${editCls && editCls.description ? escapeHtml(editCls.description) : ''}</textarea>
-        </div>
-        <div>
-          <label style="font-size:12px;font-weight:700;display:block;margin-bottom:4px;">Classroom Resource Link (Optional - Google Drive / Docs)</label>
-          <input id="cls-attach" type="url" value="${editCls && editCls.attachmentUrl ? escapeHtml(editCls.attachmentUrl) : ''}" placeholder="https://drive.google.com/..." style="width:100%;padding:9px 12px;border:1px solid var(--border-color);border-radius:10px;font-size:13px;">
-          <div style="font-size:11px;color:var(--text-muted);margin-top:3px;">0 KB Firebase storage: link external Google Drive/YouTube materials.</div>
-        </div>
-        <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:6px;">
-          <button type="button" onclick="document.getElementById('classroom-create-modal').remove()" class="btn btn-secondary">Cancel</button>
-          <button type="submit" class="btn btn-primary">${editCls ? 'Save Changes' : 'Create Classroom'}</button>
+
+        <!-- Clean Footer Bar -->
+        <div style="display:flex;justify-content:flex-end;gap:8px;padding:10px 16px;background:var(--bg-surface-alt);border-top:1px solid var(--border-color);border-radius:0 0 16px 16px;">
+          <button type="button" onclick="document.getElementById('classroom-create-modal').remove()" class="btn btn-secondary" style="height:36px;padding:0 14px;font-size:12.5px;">Cancel</button>
+          <button type="submit" class="btn btn-primary" style="height:36px;padding:0 16px;font-size:12.5px;font-weight:700;">${editCls ? 'Save Changes' : 'Create Classroom'}</button>
         </div>
       </form>
     </div>
