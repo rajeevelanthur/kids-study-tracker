@@ -79,14 +79,21 @@ function renderLandingAuthPage(container) {
             <button class="auth-tab-btn ${authTab === 'register_family' ? 'active' : ''}" onclick="switchAuthTab('register_family')">
               🏡 Register Family
             </button>
+            ${typeof isClassroomFeatureEnabled === 'function' && isClassroomFeatureEnabled() ? `
+            <button class="auth-tab-btn ${authTab === 'register_teacher' ? 'active' : ''}" onclick="switchAuthTab('register_teacher')">
+              🧑‍🏫 Teacher
+            </button>
+            ` : ''}
           </div>
         </div>
 
         ${pendingRegistration
           ? renderEmailVerificationPendingCard()
-          : (authTab === 'signin' 
-              ? renderSignInView(currentFamily, familyUsers, selectedUser) 
-              : renderRegisterFamilyCard())
+          : (authTab === 'signin'
+              ? renderSignInView(currentFamily, familyUsers, selectedUser)
+              : (authTab === 'register_teacher'
+                  ? renderRegisterTeacherCard()
+                  : renderRegisterFamilyCard()))
         }
 
         <div style="margin-top: 10px; padding-top: 6px; text-align: center;">
@@ -143,10 +150,10 @@ function renderFamilyCodeEntryCard() {
     <div class="auth-card" style="max-width: 440px; margin: 0 auto; text-align: center;">
       <div style="font-size: 28px; margin-bottom: 4px;">🏡</div>
       <h3 style="font-size: 16px; font-weight: 800; color: var(--slate-900); margin-bottom: 4px;">
-        Enter Your Family Code
+        Enter Family or Teacher Code
       </h3>
       <p style="font-size: 12px; color: var(--slate-600); margin-bottom: 12px; line-height: 1.4;">
-        Please enter the code given by your parent to access your private study portal.
+        Enter your Family Code (<strong>KIDS...</strong>) or Teacher Code (<strong>TCH...</strong>) to access your portal.
       </p>
 
       <form onsubmit="handleVerifyFamilyCode(event)">
@@ -156,14 +163,14 @@ function renderFamilyCodeEntryCard() {
             id="family-code-input-field" 
             class="form-input" 
             style="text-align: center; font-size: 18px; font-weight: 800; letter-spacing: 2px; text-transform: uppercase; padding: 9px 12px; border: 2px solid var(--primary);" 
-            placeholder="${isDemo ? 'e.g. KIDS101' : 'Enter Family Code'}" 
+            placeholder="${isDemo ? 'e.g. KIDS101 or TCH...' : 'Family / Teacher Code'}" 
             required 
             autofocus 
           />
         </div>
 
         <button type="submit" class="btn btn-primary" style="width: 100%; padding: 11px; font-size: 14px; font-weight: 700;">
-          Continue to Family Portal ➔
+          Continue to Portal ➔
         </button>
       </form>
 
@@ -367,6 +374,67 @@ function renderRegisterFamilyCard() {
   `;
 }
 
+function renderRegisterTeacherCard() {
+  return `
+    <div class="auth-card">
+      <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 8px;">
+        <span style="font-size: 28px;">🧑‍🏫</span>
+        <div>
+          <h3 style="font-size: 18px; font-weight: 800; color: var(--slate-900); margin: 0;">
+            Teacher &amp; Tuition Portal Registration
+          </h3>
+          <p style="font-size: 13px; color: var(--slate-600); margin: 0;">
+            Create your Teacher Workspace to get a unique Teacher Code (TCH...) &amp; manage classrooms.
+          </p>
+        </div>
+      </div>
+
+      <form onsubmit="handleRegisterTeacherSubmit(event)" style="margin-top: 14px;">
+        <div class="form-group">
+          <label class="form-label">Teacher Full Name <span style="color: #dc2626;">*</span></label>
+          <input type="text" name="teacherName" class="form-input" placeholder="e.g. Deepa Menon" required />
+        </div>
+
+        <div class="form-group">
+          <label class="form-label">Institution / Tuition Centre Name <span style="color: #dc2626;">*</span></label>
+          <input type="text" name="institution" class="form-input" placeholder="e.g. Alpha Tuition Centre" required />
+        </div>
+
+        <div class="form-group">
+          <label class="form-label">Teacher Email Address <span style="color: #dc2626;">*</span></label>
+          <input type="email" name="teacherEmail" class="form-input" placeholder="e.g. teacher@gmail.com" required />
+          <small style="color: var(--slate-500); font-size: 11px;">🔒 We'll send your Teacher Code &amp; PIN after email verification.</small>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label">Set Teacher 4-digit PIN <span style="color: #dc2626;">*</span></label>
+          <input
+            type="password"
+            name="pin"
+            class="form-input"
+            maxlength="4"
+            inputmode="numeric"
+            placeholder="e.g. 4321"
+            value="${(typeof CURRENT_ENV_KEY !== 'undefined' && CURRENT_ENV_KEY === 'demo') ? '1234' : ''}"
+            required
+          />
+        </div>
+
+        <button type="submit" id="teacher-reg-submit-btn" class="btn btn-success" style="font-size: 15px; padding: 14px; width: 100%; margin-top: 8px; font-weight: 700;">
+          ✉️ Verify Email &amp; Create Teacher Account ➔
+        </button>
+      </form>
+
+      <div style="margin-top: 16px; text-align: center; font-size: 13px; color: var(--slate-600);">
+        Already have a Teacher Code (TCH...)?
+        <a href="javascript:void(0)" onclick="switchAuthTab('signin')" style="color: var(--primary); font-weight: 700; text-decoration: none;">
+          Sign In with Code &amp; PIN
+        </a>
+      </div>
+    </div>
+  `;
+}
+
 function switchAuthTab(tab) {
   authTab = tab;
   renderApp();
@@ -435,18 +503,40 @@ function handleSignInSubmit(e) {
 async function handleRegisterFamilySubmit(e) {
   e.preventDefault();
   const form = e.target;
-  const familyName = form.familyName.value.trim();
-  const parentName = form.parentName.value.trim();
-  const parentEmail = form.parentEmail.value.trim();
-  const pin = form.pin.value.trim() || '1234';
-  const avatar = form.avatar.value;
+  const regData = {
+    workspaceType: 'family',
+    familyName: form.familyName.value.trim(),
+    parentName: form.parentName.value.trim(),
+    parentEmail: form.parentEmail.value.trim(),
+    pin: form.pin.value.trim() || '1234',
+    avatar: form.avatar.value
+  };
+  await startWorkspaceEmailVerification(regData, 'reg-submit-btn');
+}
+
+async function handleRegisterTeacherSubmit(e) {
+  e.preventDefault();
+  const form = e.target;
+  const regData = {
+    workspaceType: 'teacher',
+    familyName: form.institution.value.trim(),
+    parentName: form.teacherName.value.trim(),
+    parentEmail: form.teacherEmail.value.trim(),
+    pin: form.pin.value.trim() || '1234',
+    avatar: '🧑‍🏫'
+  };
+  await startWorkspaceEmailVerification(regData, 'teacher-reg-submit-btn');
+}
+
+async function startWorkspaceEmailVerification(regData, submitBtnId) {
+  const { familyName, parentName, parentEmail, pin, avatar, workspaceType } = regData;
 
   if (!parentEmail || !parentEmail.includes('@')) {
-    showToast('Please enter a valid Parent Email address.', 'warning');
+    showToast('Please enter a valid Email address.', 'warning');
     return;
   }
 
-  const submitBtn = document.getElementById('reg-submit-btn');
+  const submitBtn = document.getElementById(submitBtnId);
   const origBtnText = submitBtn ? submitBtn.innerHTML : '';
   if (submitBtn) {
     submitBtn.disabled = true;
@@ -480,13 +570,7 @@ async function handleRegisterFamilySubmit(e) {
 
       // If email was already verified, complete registration immediately!
       if (user.emailVerified) {
-        completeFamilyRegistration({
-          familyName,
-          parentName,
-          parentEmail,
-          pin,
-          avatar
-        });
+        completeFamilyRegistration(regData);
         return;
       }
 
@@ -498,6 +582,7 @@ async function handleRegisterFamilySubmit(e) {
       await user.sendEmailVerification(actionCodeSettings);
 
       pendingRegistration = {
+        workspaceType,
         familyName,
         parentName,
         parentEmail,
@@ -519,13 +604,7 @@ async function handleRegisterFamilySubmit(e) {
     }
   } else {
     // Offline / Fallback mode
-    completeFamilyRegistration({
-      familyName,
-      parentName,
-      parentEmail,
-      pin,
-      avatar
-    });
+    completeFamilyRegistration(regData);
   }
 }
 
@@ -690,24 +769,38 @@ function completeFamilyRegistration(regData) {
     verificationPollingInterval = null;
   }
 
-  const { familyName, parentName, parentEmail, pin, avatar } = regData;
+  const { familyName, parentName, parentEmail, pin, avatar, workspaceType } = regData;
+  const isTeacher = workspaceType === 'teacher';
 
-  const result = store.createFamily({
-    name: familyName,
-    parentName,
-    parentEmail,
-    pin,
-    avatar
-  });
+  const result = isTeacher
+    ? store.createTeacherWorkspace({
+        teacherName: parentName,
+        institution: familyName,
+        email: parentEmail,
+        pin,
+        avatar: avatar || '🧑‍🏫'
+      })
+    : store.createFamily({
+        name: familyName,
+        parentName,
+        parentEmail,
+        pin,
+        avatar
+      });
 
   pendingRegistration = null;
 
-  // Switch to newly created family and log in as Parent
+  // Switch to newly created workspace and log in
   activeAuthFamilyCode = result.family.code;
   setStoredDeviceFamilyCode(result.family.code);
   store.setCurrentUser(result.parentUser);
 
-  showToast(`🎉 Family "${result.family.name}" verified & created! Code: ${result.family.code}`, 'success');
+  showToast(
+    isTeacher
+      ? `🎉 Teacher Account "${result.family.name}" created! Code: ${result.family.code}`
+      : `🎉 Family "${result.family.name}" verified & created! Code: ${result.family.code}`,
+    'success'
+  );
 
   // Asynchronously dispatch welcome email with Family Code & PIN via EmailJS
   sendWelcomeFamilyEmail({

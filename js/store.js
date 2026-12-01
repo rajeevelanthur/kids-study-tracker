@@ -348,6 +348,44 @@ class DataStore {
     return { family: newFamily, parentUser };
   }
 
+  createTeacherWorkspace({ teacherName, institution = '', email, pin, avatar = '🧑‍🏫' }) {
+    const families = this.getFamilies();
+    const cfg = (typeof MasterDataLoader !== 'undefined') ? MasterDataLoader.getClassroomConfig() : {};
+    const prefix = (cfg.rules && cfg.rules.teacherCodePrefix) ? cfg.rules.teacherCodePrefix : 'TCH';
+    const id = 'tch_ws_' + Date.now();
+    let code = '';
+    do {
+      code = `${prefix}${Math.floor(100 + Math.random() * 900)}`;
+    } while (families.some(f => f.code === code));
+
+    const workspace = {
+      id,
+      type: 'teacher',
+      name: institution || `${teacherName}'s Classes`,
+      institution: institution || '',
+      code,
+      parentEmail: email || null,
+      createdAt: new Date().toISOString()
+    };
+    families.push(workspace);
+    this.save(STORAGE_KEYS.FAMILIES, families);
+    CloudSync.setDoc('families', workspace.id, workspace);
+
+    const teacherUser = {
+      id: 'user_tch_' + Date.now(),
+      familyId: id,
+      name: teacherName,
+      institution: institution || '',
+      email: email || null,
+      role: 'teacher',
+      pin: pin || '1234',
+      avatar: avatar || '🧑‍🏫'
+    };
+    this.addUser(teacherUser);
+
+    return { family: workspace, parentUser: teacherUser };
+  }
+
   updateFamily(id, updates) {
     let updatedFamily = null;
     const families = this.getFamilies().map(f => {

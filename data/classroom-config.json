@@ -9,6 +9,7 @@
   },
   "rules": {
     "classCodePrefix": "CLS-",
+    "teacherCodePrefix": "TCH",
     "classCodeLength": 3,
     "maxClassroomsPerTeacher": 10,
     "maxStudentsPerClassroom": 50,
