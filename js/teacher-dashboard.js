@@ -340,13 +340,13 @@ function openCreateClassroomModal(editClassroomId = null) {
           <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
             <div>
               <label style="font-size:11px;font-weight:700;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.3px;display:block;margin-bottom:3px;">Syllabus <span style="color:#dc2626;">*</span></label>
-              <select id="cls-syllabus" onchange="updateCreateClassroomSubjects()" style="width:100%;height:36px;padding:0 9px;border:1px solid var(--border-color);border-radius:8px;font-size:12.5px;font-family:inherit;background:var(--bg-surface);color:var(--text-main);box-sizing:border-box;">
+              <select id="cls-syllabus" onchange="updateCreateClassroomSubjects()" style="width:100%;min-height:36px;padding:7px 10px;line-height:1.35;border:1px solid var(--border-color);border-radius:8px;font-size:12.5px;font-family:inherit;background:var(--bg-surface);color:var(--text-main);box-sizing:border-box;">
                 ${syllabusOpts.map(s => `<option value="${escapeHtml(s)}" ${s === selSyllabus ? 'selected' : ''}>${escapeHtml(s)}</option>`).join('')}
               </select>
             </div>
             <div>
               <label style="font-size:11px;font-weight:700;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.3px;display:block;margin-bottom:3px;">Class / Standard <span style="color:#dc2626;">*</span></label>
-              <select id="cls-grade" onchange="updateCreateClassroomSubjects()" style="width:100%;height:36px;padding:0 9px;border:1px solid var(--border-color);border-radius:8px;font-size:12.5px;font-family:inherit;background:var(--bg-surface);color:var(--text-main);box-sizing:border-box;">
+              <select id="cls-grade" onchange="updateCreateClassroomSubjects()" style="width:100%;min-height:36px;padding:7px 10px;line-height:1.35;border:1px solid var(--border-color);border-radius:8px;font-size:12.5px;font-family:inherit;background:var(--bg-surface);color:var(--text-main);box-sizing:border-box;">
                 <option value="general" ${selGrade === 'general' ? 'selected' : ''}>General / All</option>
                 ${[1,2,3,4,5,6,7,8,9,10,11,12].map(g => `<option value="${g}" ${selGrade === String(g) ? 'selected' : ''}>Class ${g}${g === 11 ? ' (+1)' : (g === 12 ? ' (+2)' : '')}</option>`).join('')}
               </select>
@@ -355,7 +355,7 @@ function openCreateClassroomModal(editClassroomId = null) {
 
           <div>
             <label style="font-size:11px;font-weight:700;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.3px;display:block;margin-bottom:3px;">Subject <span style="color:#dc2626;">*</span></label>
-            <select id="cls-subject" style="width:100%;height:36px;padding:0 10px;border:1px solid var(--border-color);border-radius:8px;font-size:12.5px;font-family:inherit;background:var(--bg-surface);color:var(--text-main);box-sizing:border-box;">
+            <select id="cls-subject" style="width:100%;min-height:36px;padding:7px 10px;line-height:1.35;border:1px solid var(--border-color);border-radius:8px;font-size:12.5px;font-family:inherit;background:var(--bg-surface);color:var(--text-main);box-sizing:border-box;">
               ${initialSubjectItems.map(s => `<option value="${escapeHtml(s.name)}" ${s.name === selSubject ? 'selected' : ''}>${s.icon} ${escapeHtml(s.name)}</option>`).join('')}
             </select>
           </div>
@@ -661,14 +661,14 @@ function openAssignClassroomTaskModal(preselectedStudentId = null) {
         <div style="padding:12px 16px;display:flex;flex-direction:column;gap:8px;">
           <div>
             <label style="font-size:11px;font-weight:700;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.3px;display:block;margin-bottom:3px;">Subject <span style="color:#dc2626;">*</span></label>
-            <select id="ctask-subject" required style="width:100%;height:36px;padding:0 10px;border:1px solid var(--border-color);border-radius:8px;font-size:12.5px;font-family:inherit;background:var(--bg-surface);color:var(--text-main);box-sizing:border-box;">
+            <select id="ctask-subject" required style="width:100%;min-height:36px;padding:7px 10px;line-height:1.35;border:1px solid var(--border-color);border-radius:8px;font-size:12.5px;font-family:inherit;background:var(--bg-surface);color:var(--text-main);box-sizing:border-box;">
               ${subjectItems.map(s => `<option value="${escapeHtml(s.name)}" data-icon="${escapeHtml(s.icon)}" ${s.name === defaultSubject ? 'selected' : ''}>${s.icon} ${escapeHtml(s.name)}</option>`).join('')}
             </select>
           </div>
 
           <div>
             <label style="font-size:11px;font-weight:700;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.3px;display:block;margin-bottom:3px;">Task Category <span style="color:#dc2626;">*</span></label>
-            <select id="ctask-category" required onchange="handleClassroomTaskCategoryChange(this)" style="width:100%;height:36px;padding:0 10px;border:1px solid var(--border-color);border-radius:8px;font-size:12.5px;font-family:inherit;background:var(--bg-surface);color:var(--text-main);box-sizing:border-box;">
+            <select id="ctask-category" required onchange="handleClassroomTaskCategoryChange(this)" style="width:100%;min-height:36px;padding:7px 10px;line-height:1.35;border:1px solid var(--border-color);border-radius:8px;font-size:12.5px;font-family:inherit;background:var(--bg-surface);color:var(--text-main);box-sizing:border-box;">
               ${categories.map(c => `
                 <option value="${escapeHtml(c.id)}" data-pts="${c.defaultPoints || 10}" ${c.id === defaultCat.id ? 'selected' : ''}>
                   ${c.icon || '🏷️'} ${escapeHtml(c.label)}
