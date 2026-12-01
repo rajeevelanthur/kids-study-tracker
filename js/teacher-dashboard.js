@@ -1092,14 +1092,23 @@ function handleTeacherRevisionTask(taskId) {
   });
 }
 
+function linkifyNoticeText(text) {
+  const escaped = escapeHtml(text || '');
+  const withLinks = escaped.replace(/(https?:\/\/[^\s<]+)/gi, (url) => {
+    return `<a href="${url}" target="_blank" rel="noopener noreferrer" style="color:#4f46e5;font-weight:700;text-decoration:underline;word-break:break-all;">${url} ↗</a>`;
+  });
+  return withLinks.replace(/\n/g, '<br>');
+}
+
 function handlePostTeacherNotice(e) {
   e.preventDefault();
   const currentUser = store.getCurrentUser();
   const cls = store.getClassroomById(activeTeacherClassroomId);
   if (!currentUser || !cls) return;
 
-  const msgInput = document.getElementById('teacher-quick-notice-msg');
-  const linkInput = document.getElementById('teacher-quick-notice-link');
+  const form = e.target;
+  const msgInput = (form && form.querySelector('[name="noticeMessage"]')) || document.getElementById('teacher-quick-notice-msg');
+  const linkInput = (form && form.querySelector('[name="noticeLink"]')) || document.getElementById('teacher-quick-notice-link');
   const message = msgInput ? msgInput.value.trim() : '';
   const attachmentUrl = linkInput ? linkInput.value.trim() : '';
 
@@ -1116,7 +1125,63 @@ function handlePostTeacherNotice(e) {
     message,
     attachmentUrl
   });
+  if (typeof showToast === 'function') {
+    showToast('📢 Notice posted to classroom!', 'success');
+  }
   renderApp();
+}
+
+function renderTeacherNoticesTab(notices) {
+  const sortedNotices = [...(notices || [])].sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
+  return `
+    <div style="display:flex;flex-direction:column;gap:14px;">
+      <!-- Create Notice Form -->
+      <div style="border:1px solid #c7d2fe;background:#eef2ff;border-radius:14px;padding:14px 16px;">
+        <div style="font-size:14px;font-weight:800;color:#3730a3;margin-bottom:8px;">✍️ Post New Notice / Study Material</div>
+        <form onsubmit="handlePostTeacherNotice(event)" style="display:flex;flex-direction:column;gap:8px;">
+          <textarea name="noticeMessage" required rows="3" placeholder="Write your notice or announcement here... (Any https:// link pasted here will automatically become clickable!)" style="width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid #c7d2fe;border-radius:10px;font-size:13px;font-family:inherit;background:#fff;color:var(--text-main);resize:vertical;line-height:1.45;"></textarea>
+          <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+            <input name="noticeLink" type="url" placeholder="Optional Google Drive / YouTube / Study Material URL (https://...)" style="flex:1;min-width:220px;height:38px;box-sizing:border-box;padding:0 12px;border:1px solid #c7d2fe;border-radius:10px;font-size:12.5px;font-family:inherit;background:#fff;color:var(--text-main);">
+            <button type="submit" class="btn btn-primary" style="height:38px;padding:0 18px;font-size:13px;font-weight:700;display:inline-flex;align-items:center;gap:6px;">📢 Post Notice</button>
+          </div>
+        </form>
+      </div>
+
+      <!-- Notices List -->
+      <div style="display:flex;flex-direction:column;gap:10px;">
+        <div style="font-size:13.5px;font-weight:800;color:var(--text-main);">📢 Classroom Notices (${sortedNotices.length})</div>
+        ${sortedNotices.length === 0 ? `
+          <div style="font-size:13px;color:var(--text-muted);padding:16px;text-align:center;border:1px dashed var(--border-color);border-radius:12px;">No notices posted yet. Use the box above to post your first notice!</div>
+        ` : sortedNotices.map((n, idx) => {
+          const isLatest = idx === 0;
+          const dateLabel = n.createdAt ? new Date(n.createdAt).toLocaleString() : 'Recently';
+          return `
+            <div style="border:${isLatest ? '2px solid #f59e0b' : '1px solid var(--border-color)'};background:${isLatest ? '#fffbeb' : 'var(--bg-surface-alt)'};border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:10px;">
+              <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;">
+                <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                  ${isLatest ? `<span style="font-size:10.5px;font-weight:900;background:#f59e0b;color:#fff;padding:3px 9px;border-radius:99px;letter-spacing:0.4px;">🆕 LATEST</span>` : ''}
+                  <span style="font-size:11.5px;font-weight:800;background:${isLatest ? '#fef3c7' : 'var(--bg-surface)'};color:${isLatest ? '#92400e' : 'var(--text-main)'};border:1px solid ${isLatest ? '#fde68a' : 'var(--border-color)'};padding:3px 9px;border-radius:8px;">📅 ${escapeHtml(dateLabel)}</span>
+                </div>
+                ${n.teacherName ? `<span style="font-size:11px;font-weight:700;color:var(--text-muted);">🧑‍🏫 ${escapeHtml(n.teacherName)}</span>` : ''}
+              </div>
+
+              <div style="background:#fff;border:1px solid ${isLatest ? '#fde68a' : 'var(--border-color)'};border-radius:10px;padding:11px 13px;font-size:13.5px;font-weight:600;color:var(--text-main);line-height:1.5;">
+                ${linkifyNoticeText(n.message)}
+              </div>
+
+              ${n.attachmentUrl ? `
+                <div>
+                  <a href="${escapeHtml(n.attachmentUrl)}" target="_blank" rel="noopener noreferrer" style="display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:8px;background:#eef2ff;border:1px solid #c7d2fe;color:#4f46e5;font-size:12px;font-weight:800;text-decoration:none;">
+                    📎 Open Study Material ↗
+                  </a>
+                </div>
+              ` : ''}
+            </div>
+          `;
+        }).join('')}
+      </div>
+    </div>
+  `;
 }
 
 function openSendProgressReportModal(studentId = null) {
@@ -3013,15 +3078,7 @@ function renderTeacherView(root) {
             </div>
             `;
           })() : activeTeacherTab === 'notices' ? `
-            <div style="display:flex;flex-direction:column;gap:10px;">
-              ${notices.length === 0 ? `<div style="font-size:13px;color:var(--text-muted);">No notices posted yet.</div>` : notices.map(n => `
-                <div style="border:1px solid #fde68a;background:#fffbeb;border-radius:12px;padding:12px;">
-                  <div style="font-size:13px;font-weight:700;color:#78350f;">📢 ${escapeHtml(n.message)}</div>
-                  ${n.attachmentUrl ? `<a href="${escapeHtml(n.attachmentUrl)}" target="_blank" rel="noopener noreferrer" style="font-size:11.5px;color:#4f46e5;font-weight:700;display:inline-block;margin-top:4px;">📎 Open Study Material</a>` : ''}
-                  <div style="font-size:11px;color:#92400e;margin-top:4px;">Posted ${new Date(n.createdAt).toLocaleString()}</div>
-                </div>
-              `).join('')}
-            </div>
+            ${renderTeacherNoticesTab(notices)}
           ` : activeTeacherTab === 'analytics' ? `
             ${renderClassroomReportsCenter(activeCls, activeStudents, clsTasks, reports)}
           ` : `
