@@ -146,19 +146,21 @@ function openClassroomSwitcherSheet() {
             if (reviewCount > 0) metaParts.push(`📥 ${reviewCount} Review${reviewCount > 1 ? 's' : ''}`);
 
             return `
-              <div class="bottom-sheet-student-item ${isSelected ? 'active-item' : ''}" onclick="switchClassroomFromSheet('${escapeHtml(c.id)}')" role="button" tabindex="0">
-                <div class="bottom-sheet-student-left">
-                  <div class="bottom-sheet-student-avatar">🏫</div>
-                  <div class="bottom-sheet-student-info">
-                    <div class="bottom-sheet-student-name-row">
-                      <span class="bottom-sheet-student-name">${escapeHtml(c.name)}</span>
-                      <span class="bottom-sheet-grade-badge">${escapeHtml(c.code)}</span>
-                      ${c.grade && c.grade !== 'general' ? `<span class="bottom-sheet-board-badge">Class ${escapeHtml(c.grade)}</span>` : ''}
+              <div class="bottom-sheet-student-item ${isSelected ? 'active-item' : ''}" onclick="switchClassroomFromSheet('${escapeHtml(c.id)}')" role="button" tabindex="0" style="align-items:center;gap:10px;padding:12px 14px;">
+                <div class="bottom-sheet-student-left" style="min-width:0;flex:1;align-items:center;gap:12px;">
+                  <div class="bottom-sheet-student-avatar" style="flex-shrink:0;">🏫</div>
+                  <div class="bottom-sheet-student-info" style="min-width:0;flex:1;display:flex;flex-direction:column;gap:4px;">
+                    <div class="bottom-sheet-student-name-row" style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;">
+                      <span class="bottom-sheet-student-name" style="line-height:1.25;word-break:break-word;">${escapeHtml(c.name)}</span>
+                      <span class="bottom-sheet-grade-badge" style="white-space:nowrap;flex-shrink:0;">${escapeHtml(c.code)}</span>
+                      ${c.grade && c.grade !== 'general' ? `<span class="bottom-sheet-board-badge" style="white-space:nowrap;flex-shrink:0;">Class ${escapeHtml(c.grade)}</span>` : ''}
                     </div>
-                    <div class="bottom-sheet-student-meta">${metaParts.join(' • ')}</div>
+                    <div class="bottom-sheet-student-meta" style="line-height:1.35;">${metaParts.join(' • ')}</div>
                   </div>
                 </div>
-                ${isSelected ? `<span class="bottom-sheet-active-badge">✓ Active</span>` : `<span class="bottom-sheet-select-btn">Select</span>`}
+                ${isSelected
+                  ? `<span class="bottom-sheet-active-badge" style="white-space:nowrap;flex-shrink:0;">✓ Active</span>`
+                  : `<span class="bottom-sheet-select-btn" style="white-space:nowrap;flex-shrink:0;">Select</span>`}
               </div>
             `;
           }).join('')}
