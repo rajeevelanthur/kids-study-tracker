@@ -60,22 +60,48 @@ function isAllowedAttachmentDomain(url) {
   }
 }
 
-function getClassroomSubjectsForSelection(syllabus, grade) {
-  const baseSubjects = ['All Subjects / General'];
+const FALLBACK_SUBJECT_ICONS = {
+  'All Subjects / General': '📚',
+  'Mathematics': '📐',
+  'Science': '🔬',
+  'English': '📖',
+  'Malayalam': '🌴',
+  'Hindi': '🇮🇳',
+  'Social Science': '🌍',
+  'Physics': '⚡',
+  'Chemistry': '🧪',
+  'Biology': '🧬',
+  'Computer Science / IT': '💻'
+};
+
+function getClassroomSubjectItemsForSelection(syllabus, grade) {
+  const base = [{ name: 'All Subjects / General', icon: '📚' }];
   if (!grade || grade === 'general') {
-    return [...baseSubjects, 'Mathematics', 'Science', 'English', 'Malayalam', 'Hindi', 'Social Science', 'Physics', 'Chemistry', 'Biology', 'Computer Science / IT'];
+    return [
+      ...base,
+      ...['Mathematics', 'Science', 'English', 'Malayalam', 'Hindi', 'Social Science', 'Physics', 'Chemistry', 'Biology', 'Computer Science / IT']
+        .map(name => ({ name, icon: FALLBACK_SUBJECT_ICONS[name] || '📚' }))
+    ];
   }
   const master = (typeof MasterDataLoader !== 'undefined' && MasterDataLoader.getSyllabus)
     ? MasterDataLoader.getSyllabus()
     : null;
   const sylKey = (syllabus || '').toLowerCase().includes('cbse') ? 'cbse' : 'kerala';
   const gradeSubjects = master && master[sylKey] && Array.isArray(master[sylKey][String(grade)])
-    ? master[sylKey][String(grade)].map(s => s.name).filter(Boolean)
+    ? master[sylKey][String(grade)].filter(s => s && s.name).map(s => ({ name: s.name, icon: s.icon || FALLBACK_SUBJECT_ICONS[s.name] || '📚' }))
     : [];
   if (gradeSubjects.length > 0) {
-    return [...baseSubjects, ...gradeSubjects];
+    return [...base, ...gradeSubjects];
   }
-  return [...baseSubjects, 'Mathematics', 'Science', 'English', 'Malayalam', 'Hindi', 'Social Science'];
+  return [
+    ...base,
+    ...['Mathematics', 'Science', 'English', 'Malayalam', 'Hindi', 'Social Science']
+      .map(name => ({ name, icon: FALLBACK_SUBJECT_ICONS[name] || '📚' }))
+  ];
+}
+
+function getClassroomSubjectsForSelection(syllabus, grade) {
+  return getClassroomSubjectItemsForSelection(syllabus, grade).map(s => s.name);
 }
 
 function updateCreateClassroomSubjects() {
@@ -362,11 +388,11 @@ function openAssignClassroomTaskModal(preselectedStudentId = null) {
   const defaultCat = categories.find(c => c.id === 'homework') || categories[0];
   const defaultPts = (defaultCat && defaultCat.defaultPoints) ? defaultCat.defaultPoints : 10;
 
-  const subjectList = getClassroomSubjectsForSelection(cls.syllabus, cls.grade);
-  if (cls.subject && !subjectList.includes(cls.subject)) {
-    subjectList.unshift(cls.subject);
+  const subjectItems = getClassroomSubjectItemsForSelection(cls.syllabus, cls.grade);
+  if (cls.subject && !subjectItems.some(s => s.name === cls.subject)) {
+    subjectItems.unshift({ name: cls.subject, icon: FALLBACK_SUBJECT_ICONS[cls.subject] || '📚' });
   }
-  const defaultSubject = (cls.subject && cls.subject !== 'All Subjects / General') ? cls.subject : subjectList[0];
+  const defaultSubject = (cls.subject && cls.subject !== 'All Subjects / General') ? cls.subject : subjectItems[0].name;
   const assignSpecificDefault = Boolean(preselectedStudentId);
 
   const modal = document.createElement('div');
@@ -381,8 +407,14 @@ function openAssignClassroomTaskModal(preselectedStudentId = null) {
       <form onsubmit="handleAssignClassroomTaskSubmit(event)" style="display:flex;flex-direction:column;gap:12px;">
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
           <div>
-            <label style="font-size:12px;font-weight:700;display:block;margin-bottom:4px;">Task Category *</label>
-            <select id="ctask-category" onchange="handleClassroomTaskCategoryChange(this)" style="width:100%;padding:9px 10px;border:1px solid var(--border-color);border-radius:10px;font-size:12.5px;">
+            <label style="font-size:12px;font-weight:700;display:block;margin-bottom:4px;">Subject <span style="color:#dc2626;">*</span></label>
+            <select id="ctask-subject" required style="width:100%;padding:9px 10px;border:1px solid var(--border-color);border-radius:10px;font-size:12.5px;">
+              ${subjectItems.map(s => `<option value="${escapeHtml(s.name)}" data-icon="${escapeHtml(s.icon)}" ${s.name === defaultSubject ? 'selected' : ''}>${s.icon} ${escapeHtml(s.name)}</option>`).join('')}
+            </select>
+          </div>
+          <div>
+            <label style="font-size:12px;font-weight:700;display:block;margin-bottom:4px;">Task Category <span style="color:#dc2626;">*</span></label>
+            <select id="ctask-category" required onchange="handleClassroomTaskCategoryChange(this)" style="width:100%;padding:9px 10px;border:1px solid var(--border-color);border-radius:10px;font-size:12.5px;">
               ${categories.map(c => `
                 <option value="${escapeHtml(c.id)}" data-pts="${c.defaultPoints || 10}" ${c.id === defaultCat.id ? 'selected' : ''}>
                   ${c.icon || '🏷️'} ${escapeHtml(c.label)} (${c.defaultPoints || 10} pts)
@@ -390,15 +422,9 @@ function openAssignClassroomTaskModal(preselectedStudentId = null) {
               `).join('')}
             </select>
           </div>
-          <div>
-            <label style="font-size:12px;font-weight:700;display:block;margin-bottom:4px;">Subject *</label>
-            <select id="ctask-subject" style="width:100%;padding:9px 10px;border:1px solid var(--border-color);border-radius:10px;font-size:12.5px;">
-              ${subjectList.map(s => `<option value="${escapeHtml(s)}" ${s === defaultSubject ? 'selected' : ''}>${escapeHtml(s)}</option>`).join('')}
-            </select>
-          </div>
         </div>
         <div>
-          <label style="font-size:12px;font-weight:700;display:block;margin-bottom:4px;">Task Title *</label>
+          <label style="font-size:12px;font-weight:700;display:block;margin-bottom:4px;">Task Title <span style="color:#dc2626;">*</span></label>
           <input id="ctask-title" required placeholder="e.g. Chapter 4 Reading &amp; Summary" style="width:100%;padding:9px 12px;border:1px solid var(--border-color);border-radius:10px;font-size:13px;">
         </div>
         <div>
@@ -461,7 +487,11 @@ function handleAssignClassroomTaskSubmit(e) {
 
   const title = document.getElementById('ctask-title').value.trim();
   const description = document.getElementById('ctask-desc') ? document.getElementById('ctask-desc').value.trim() : '';
-  const subjectName = document.getElementById('ctask-subject').value || 'Tuition';
+  const subjSelect = document.getElementById('ctask-subject');
+  const subjectName = (subjSelect && subjSelect.value) ? subjSelect.value : 'Tuition';
+  const subjectIcon = (subjSelect && subjSelect.options[subjSelect.selectedIndex] && subjSelect.options[subjSelect.selectedIndex].dataset.icon)
+    ? subjSelect.options[subjSelect.selectedIndex].dataset.icon
+    : '📚';
   const categoryId = document.getElementById('ctask-category') ? document.getElementById('ctask-category').value : 'homework';
   const categories = (typeof store.getCategories === 'function') ? store.getCategories() : [];
   const catObj = categories.find(c => c.id === categoryId) || { id: categoryId, label: 'Homework / Writing Exercise' };
@@ -496,7 +526,7 @@ function handleAssignClassroomTaskSubmit(e) {
       title,
       description,
       subjectName,
-      subjectIcon: '🏫',
+      subjectIcon,
       category: catObj.id,
       taskType: catObj.id,
       taskTypeName: catObj.label,
