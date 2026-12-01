@@ -9,10 +9,15 @@ var teacherStudentSearch = '';
 var teacherTaskViewMode = 'grouped'; // 'grouped' | 'student'
 var teacherTaskStudentFilter = '';
 var teacherTaskStatusFilter = 'all'; // 'all' | 'pending' | 'submitted' | 'completed'
-var teacherReportSubTab = 'summary'; // 'summary' | 'students' | 'tasks' | 'parent_cards'
+var teacherReportSubTab = 'tasks_log'; // 'tasks_log' | 'students' | 'assignments' | 'parent_cards'
 var teacherReportDatePreset = 'this_month'; // 'this_week' | 'this_month' | 'all_time' | 'custom'
 var teacherReportStartDate = '';
 var teacherReportEndDate = '';
+var teacherReportStudentFilter = '';
+var teacherReportSubjectFilter = '';
+var teacherReportStatusFilter = 'all';
+var teacherReportSearch = '';
+var teacherReportRowLimit = 25; // 25 | 50 | 0 (all)
 
 function showClassroomDialog({
   icon = 'ℹ️',
@@ -1451,6 +1456,98 @@ function filterClassroomTasksByReportDate(tasks) {
   });
 }
 
+function getFilteredClassroomReportTasks(tasks) {
+  let list = filterClassroomTasksByReportDate(tasks);
+  if (teacherReportStudentFilter) {
+    list = list.filter(t => t.childId === teacherReportStudentFilter);
+  }
+  if (teacherReportSubjectFilter) {
+    list = list.filter(t => (t.subjectName || 'General') === teacherReportSubjectFilter);
+  }
+  if (teacherReportStatusFilter === 'completed') {
+    list = list.filter(t => t.status === 'completed');
+  } else if (teacherReportStatusFilter === 'submitted') {
+    list = list.filter(t => t.status === 'submitted');
+  } else if (teacherReportStatusFilter === 'pending') {
+    list = list.filter(t => t.status !== 'completed' && t.status !== 'submitted');
+  }
+  if (teacherReportSearch.trim()) {
+    const q = teacherReportSearch.trim().toLowerCase();
+    list = list.filter(t =>
+      (t.title || '').toLowerCase().includes(q) ||
+      (t.description || '').toLowerCase().includes(q) ||
+      (t.subjectName || '').toLowerCase().includes(q)
+    );
+  }
+  return list;
+}
+
+function downloadCsvRows(filename, rows) {
+  const csv = rows.map(r => r.map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',')).join('\n');
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(blob);
+  link.download = filename;
+  link.click();
+}
+
+function exportActiveClassroomReportCsv() {
+  const cls = store.getClassroomById(activeTeacherClassroomId);
+  if (!cls) return;
+  const code = cls.code || 'classroom';
+  const filteredTasks = getFilteredClassroomReportTasks(store.getTasksForClassroom(cls.id));
+
+  if (teacherReportSubTab === 'tasks_log') {
+    const rows = [['Due Date', 'Student', 'Subject', 'Task Title', 'Description', 'Category', 'Points', 'Status', 'Teacher Remarks']];
+    filteredTasks.forEach(t => {
+      const st = store.getUserById(t.childId);
+      rows.push([
+        t.date || '',
+        st ? st.name : 'Student',
+        t.subjectName || '',
+        t.title || '',
+        t.description || '',
+        t.taskTypeName || t.category || '',
+        t.points || 10,
+        t.status || 'pending',
+        t.teacherRemarks || ''
+      ]);
+    });
+    downloadCsvRows(`${code}_detailed_tasks_log.csv`, rows);
+    if (typeof showToast === 'function') showToast('⬇️ Detailed Tasks CSV exported!', 'success');
+    return;
+  }
+
+  if (teacherReportSubTab === 'assignments') {
+    exportClassroomTaskCsv();
+    return;
+  }
+
+  if (teacherReportSubTab === 'parent_cards') {
+    const reports = store.getClassroomReports(cls.id);
+    const rows = [['Sent Date', 'Student', 'Period', 'Completed', 'Total', 'Completion %', 'Points', 'Teacher Remarks', 'Parent Sign-Off']];
+    reports.forEach(r => {
+      const st = r.stats || {};
+      rows.push([
+        r.createdAt ? r.createdAt.slice(0, 10) : '',
+        r.studentName || '',
+        r.periodLabel || '',
+        st.completedTasks ?? '',
+        st.totalTasks ?? '',
+        st.completionPct !== undefined ? `${st.completionPct}%` : '',
+        st.earnedPoints ?? 0,
+        r.remarks || '',
+        r.acknowledgedByParent ? 'Signed' : 'Awaiting Sign-Off'
+      ]);
+    });
+    downloadCsvRows(`${code}_parent_cards_log.csv`, rows);
+    if (typeof showToast === 'function') showToast('⬇️ Parent Cards CSV exported!', 'success');
+    return;
+  }
+
+  exportClassroomCsv();
+}
+
 function exportClassroomTaskCsv() {
   const cls = store.getClassroomById(activeTeacherClassroomId);
   if (!cls) return;
@@ -1524,27 +1621,20 @@ function copyClassroomWhatsAppSummary() {
 }
 
 function renderClassroomReportsCenter(activeCls, activeStudents, clsTasks, reports) {
-  const periodTasks = filterClassroomTasksByReportDate(clsTasks);
-  const doneTasks = periodTasks.filter(t => t.status === 'completed');
-  const reviewTasks = periodTasks.filter(t => t.status === 'submitted');
-  const pendingTasks = periodTasks.filter(t => t.status !== 'completed' && t.status !== 'submitted');
-  const periodPct = periodTasks.length > 0 ? Math.round((doneTasks.length / periodTasks.length) * 100) : 0;
+  const dateFilteredTasks = filterClassroomTasksByReportDate(clsTasks);
+  const filteredTasks = getFilteredClassroomReportTasks(clsTasks);
+  const doneTasks = filteredTasks.filter(t => t.status === 'completed');
+  const reviewTasks = filteredTasks.filter(t => t.status === 'submitted');
+  const pendingTasks = filteredTasks.filter(t => t.status !== 'completed' && t.status !== 'submitted');
+  const periodPct = filteredTasks.length > 0 ? Math.round((doneTasks.length / filteredTasks.length) * 100) : 0;
   const totalEarnedPts = doneTasks.reduce((sum, t) => sum + Number(t.points || 0), 0);
-  const avgPts = activeStudents.length > 0 ? Math.round(totalEarnedPts / activeStudents.length) : 0;
 
-  // Subject breakdown
-  const subjectMap = {};
-  periodTasks.forEach(t => {
-    const key = t.subjectName || 'General';
-    if (!subjectMap[key]) subjectMap[key] = { name: key, icon: t.subjectIcon || '📚', total: 0, done: 0 };
-    subjectMap[key].total++;
-    if (t.status === 'completed') subjectMap[key].done++;
-  });
-  const subjectBreakdown = Object.values(subjectMap);
+  const uniqueSubjects = Array.from(new Set(dateFilteredTasks.map(t => t.subjectName || 'General'))).sort();
+  const visibleTasks = teacherReportRowLimit > 0 ? filteredTasks.slice(0, teacherReportRowLimit) : filteredTasks;
 
-  // Student-wise rows
+  // Student-wise rows (respecting date range)
   const studentRows = activeStudents.map(s => {
-    const stTasks = periodTasks.filter(t => t.childId === s.studentId);
+    const stTasks = dateFilteredTasks.filter(t => t.childId === s.studentId);
     const stDone = stTasks.filter(t => t.status === 'completed');
     const stRev = stTasks.filter(t => t.status === 'submitted').length;
     const stPend = stTasks.filter(t => t.status !== 'completed' && t.status !== 'submitted').length;
@@ -1554,14 +1644,34 @@ function renderClassroomReportsCenter(activeCls, activeStudents, clsTasks, repor
     return { ...s, meta, assigned: stTasks.length, done: stDone.length, review: stRev, pending: stPend, pct, pts };
   });
 
-  // Task-wise groups
-  const taskGroups = getGroupedClassroomAssignments(periodTasks);
+  // Assignment-wise rows
+  const taskGroups = getGroupedClassroomAssignments(filteredTasks);
 
   return `
     <div style="display:flex;flex-direction:column;gap:14px;">
-      <!-- Top Filter & Export Toolbar -->
-      <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;background:var(--bg-surface-alt);padding:10px 12px;border-radius:12px;border:1px solid var(--border-color);">
-        <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
+      <!-- Compact Summary KPI Strip -->
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;">
+        <div style="padding:10px 12px;border-radius:10px;border:1px solid var(--border-color);background:var(--bg-surface-alt);">
+          <div style="font-size:10.5px;color:var(--text-muted);font-weight:700;">MATCHING TASKS</div>
+          <div style="font-size:18px;font-weight:900;margin-top:2px;">${filteredTasks.length}</div>
+        </div>
+        <div style="padding:10px 12px;border-radius:10px;border:1px solid #a7f3d0;background:#ecfdf5;">
+          <div style="font-size:10.5px;color:#059669;font-weight:700;">COMPLETED</div>
+          <div style="font-size:18px;font-weight:900;color:#059669;margin-top:2px;">${doneTasks.length} (${periodPct}%)</div>
+        </div>
+        <div style="padding:10px 12px;border-radius:10px;border:1px solid #fde68a;background:#fffbeb;">
+          <div style="font-size:10.5px;color:#b45309;font-weight:700;">PENDING / REVIEW</div>
+          <div style="font-size:18px;font-weight:900;color:#b45309;margin-top:2px;">${pendingTasks.length + reviewTasks.length}</div>
+        </div>
+        <div style="padding:10px 12px;border-radius:10px;border:1px solid #c7d2fe;background:#eef2ff;">
+          <div style="font-size:10.5px;color:#4f46e5;font-weight:700;">POINTS EARNED</div>
+          <div style="font-size:18px;font-weight:900;color:#4f46e5;margin-top:2px;">⭐ ${totalEarnedPts}</div>
+        </div>
+      </div>
+
+      <!-- Date Preset + Export Toolbar -->
+      <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;background:var(--bg-surface-alt);padding:10px 12px;border-radius:12px;border:1px solid var(--border-color);">
+        <div style="display:flex;flex-wrap:wrap;gap:5px;align-items:center;">
           ${[
             { id: 'this_week', label: 'This Week' },
             { id: 'this_month', label: 'This Month' },
@@ -1579,131 +1689,228 @@ function renderClassroomReportsCenter(activeCls, activeStudents, clsTasks, repor
           ` : ''}
         </div>
         <div style="display:flex;flex-wrap:wrap;gap:6px;">
-          <button type="button" onclick="${teacherReportSubTab === 'tasks' ? 'exportClassroomTaskCsv()' : 'exportClassroomCsv()'}" class="btn btn-secondary" style="font-size:11.5px;padding:5px 10px;">⬇️ Export CSV</button>
+          <button type="button" onclick="exportActiveClassroomReportCsv()" class="btn btn-secondary" style="font-size:11.5px;padding:5px 10px;">⬇️ Export CSV</button>
           <button type="button" onclick="window.print()" class="btn btn-secondary" style="font-size:11.5px;padding:5px 10px;">🖨️ Print / PDF</button>
           <button type="button" onclick="copyClassroomWhatsAppSummary()" class="btn btn-secondary" style="font-size:11.5px;padding:5px 10px;">💬 WhatsApp</button>
         </div>
       </div>
 
-      <!-- 4 Report Sub-Tabs -->
+      <!-- 4 Tabular Report Sub-Tabs -->
       <div style="display:flex;gap:6px;overflow-x:auto;border-bottom:1px solid var(--border-color);padding-bottom:10px;">
-        <button type="button" onclick="teacherReportSubTab='summary';renderApp();" class="btn ${teacherReportSubTab === 'summary' ? 'btn-primary' : 'btn-secondary'}" style="font-size:12px;white-space:nowrap;">📊 Summary</button>
+        <button type="button" onclick="teacherReportSubTab='tasks_log';renderApp();" class="btn ${teacherReportSubTab === 'tasks_log' ? 'btn-primary' : 'btn-secondary'}" style="font-size:12px;white-space:nowrap;">📋 Detailed Tasks Log (${filteredTasks.length})</button>
         <button type="button" onclick="teacherReportSubTab='students';renderApp();" class="btn ${teacherReportSubTab === 'students' ? 'btn-primary' : 'btn-secondary'}" style="font-size:12px;white-space:nowrap;">🎓 Student-wise (${studentRows.length})</button>
-        <button type="button" onclick="teacherReportSubTab='tasks';renderApp();" class="btn ${teacherReportSubTab === 'tasks' ? 'btn-primary' : 'btn-secondary'}" style="font-size:12px;white-space:nowrap;">📝 Task-wise (${taskGroups.length})</button>
+        <button type="button" onclick="teacherReportSubTab='assignments';renderApp();" class="btn ${teacherReportSubTab === 'assignments' ? 'btn-primary' : 'btn-secondary'}" style="font-size:12px;white-space:nowrap;">📝 Assignment Summary (${taskGroups.length})</button>
         <button type="button" onclick="teacherReportSubTab='parent_cards';renderApp();" class="btn ${teacherReportSubTab === 'parent_cards' ? 'btn-primary' : 'btn-secondary'}" style="font-size:12px;white-space:nowrap;">👨‍👩‍👧 Parent Cards (${reports.length})</button>
       </div>
 
-      ${teacherReportSubTab === 'summary' ? `
-        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:10px;">
-          <div style="padding:12px;border-radius:12px;border:1px solid var(--border-color);background:var(--bg-surface-alt);">
-            <div style="font-size:11px;color:var(--text-muted);font-weight:700;">TASKS ASSIGNED</div>
-            <div style="font-size:20px;font-weight:900;margin-top:2px;">${periodTasks.length}</div>
-          </div>
-          <div style="padding:12px;border-radius:12px;border:1px solid #a7f3d0;background:#ecfdf5;">
-            <div style="font-size:11px;color:#059669;font-weight:700;">COMPLETED</div>
-            <div style="font-size:20px;font-weight:900;color:#059669;margin-top:2px;">${doneTasks.length} (${periodPct}%)</div>
-          </div>
-          <div style="padding:12px;border-radius:12px;border:1px solid #fde68a;background:#fffbeb;">
-            <div style="font-size:11px;color:#b45309;font-weight:700;">PENDING / REVIEW</div>
-            <div style="font-size:20px;font-weight:900;color:#b45309;margin-top:2px;">${pendingTasks.length + reviewTasks.length}</div>
-          </div>
-          <div style="padding:12px;border-radius:12px;border:1px solid #c7d2fe;background:#eef2ff;">
-            <div style="font-size:11px;color:#4f46e5;font-weight:700;">AVG POINTS / STUDENT</div>
-            <div style="font-size:20px;font-weight:900;color:#4f46e5;margin-top:2px;">⭐ ${avgPts} pts</div>
-          </div>
+      ${(teacherReportSubTab === 'tasks_log' || teacherReportSubTab === 'assignments') ? `
+        <!-- Quick Filters for Task Reports -->
+        <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+          ${teacherReportSubTab === 'tasks_log' ? `
+            <select onchange="teacherReportStudentFilter=this.value;renderApp();" style="height:32px;padding:0 8px;border:1px solid var(--border-color);border-radius:8px;font-size:12px;font-family:inherit;background:var(--bg-surface);">
+              <option value="">All Students</option>
+              ${activeStudents.map(s => `<option value="${escapeHtml(s.studentId)}" ${teacherReportStudentFilter === s.studentId ? 'selected' : ''}>${escapeHtml(s.studentName)}</option>`).join('')}
+            </select>
+          ` : ''}
+          <select onchange="teacherReportSubjectFilter=this.value;renderApp();" style="height:32px;padding:0 8px;border:1px solid var(--border-color);border-radius:8px;font-size:12px;font-family:inherit;background:var(--bg-surface);">
+            <option value="">All Subjects</option>
+            ${uniqueSubjects.map(sub => `<option value="${escapeHtml(sub)}" ${teacherReportSubjectFilter === sub ? 'selected' : ''}>${escapeHtml(sub)}</option>`).join('')}
+          </select>
+          <select onchange="teacherReportStatusFilter=this.value;renderApp();" style="height:32px;padding:0 8px;border:1px solid var(--border-color);border-radius:8px;font-size:12px;font-family:inherit;background:var(--bg-surface);">
+            <option value="all" ${teacherReportStatusFilter === 'all' ? 'selected' : ''}>All Statuses</option>
+            <option value="pending" ${teacherReportStatusFilter === 'pending' ? 'selected' : ''}>⏳ Pending</option>
+            <option value="submitted" ${teacherReportStatusFilter === 'submitted' ? 'selected' : ''}>🔔 Submitted</option>
+            <option value="completed" ${teacherReportStatusFilter === 'completed' ? 'selected' : ''}>✅ Completed</option>
+          </select>
+          <input type="text" value="${escapeHtml(teacherReportSearch)}" oninput="teacherReportSearch=this.value;renderApp();" placeholder="🔍 Search title or description..." style="flex:1;min-width:160px;height:32px;padding:0 10px;border:1px solid var(--border-color);border-radius:8px;font-size:12px;font-family:inherit;background:var(--bg-surface);">
+          ${teacherReportSubTab === 'tasks_log' ? `
+            <select onchange="teacherReportRowLimit=Number(this.value);renderApp();" style="height:32px;padding:0 8px;border:1px solid var(--border-color);border-radius:8px;font-size:12px;font-family:inherit;background:var(--bg-surface);">
+              <option value="25" ${teacherReportRowLimit === 25 ? 'selected' : ''}>Show 25 rows</option>
+              <option value="50" ${teacherReportRowLimit === 50 ? 'selected' : ''}>Show 50 rows</option>
+              <option value="0" ${teacherReportRowLimit === 0 ? 'selected' : ''}>Show All (${filteredTasks.length})</option>
+            </select>
+          ` : ''}
         </div>
+      ` : ''}
 
-        <div style="border:1px solid var(--border-color);border-radius:12px;padding:14px;">
-          <div style="font-size:13.5px;font-weight:800;margin-bottom:10px;">📚 Subject-wise Completion Breakdown</div>
-          ${subjectBreakdown.length === 0 ? `<div style="font-size:12.5px;color:var(--text-muted);">No tasks in this date range.</div>` : subjectBreakdown.map(sub => {
-            const pct = sub.total > 0 ? Math.round((sub.done / sub.total) * 100) : 0;
-            return `
-              <div style="margin-bottom:10px;">
-                <div style="display:flex;justify-content:space-between;font-size:12.5px;font-weight:700;margin-bottom:4px;">
-                  <span>${sub.icon} ${escapeHtml(sub.name)}</span>
-                  <span>${sub.done}/${sub.total} (${pct}%)</span>
-                </div>
-                <div style="height:8px;background:var(--bg-surface-alt);border-radius:99px;overflow:hidden;">
-                  <div style="height:100%;width:${pct}%;background:#10b981;border-radius:99px;"></div>
-                </div>
-              </div>
-            `;
-          }).join('')}
+      ${teacherReportSubTab === 'tasks_log' ? `
+        <div class="report-table-wrapper">
+          <table class="report-table">
+            <thead>
+              <tr>
+                <th>Due Date</th>
+                <th>Student</th>
+                <th>Subject</th>
+                <th>Task Title &amp; Description</th>
+                <th>Category</th>
+                <th>Points</th>
+                <th>Status &amp; Remarks</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${visibleTasks.length === 0 ? `
+                <tr><td colspan="7" style="text-align:center;padding:20px;color:var(--text-muted);">No tasks found for the selected filters.</td></tr>
+              ` : visibleTasks.map(t => {
+                const st = store.getUserById(t.childId);
+                const statusHtml = t.status === 'completed'
+                  ? '<span style="color:#059669;font-weight:700;">✅ Completed</span>'
+                  : (t.status === 'submitted'
+                      ? '<span style="color:#6d28d9;font-weight:700;">🔔 Submitted</span>'
+                      : '<span style="color:#b45309;font-weight:700;">⏳ Pending</span>');
+                return `
+                  <tr>
+                    <td style="white-space:nowrap;">${escapeHtml(t.date || '')}</td>
+                    <td><strong>${escapeHtml(st ? st.name : 'Student')}</strong></td>
+                    <td style="white-space:nowrap;">${t.subjectIcon || '📚'} ${escapeHtml(t.subjectName || '')}</td>
+                    <td style="min-width:200px;">
+                      <div style="font-weight:700;color:var(--text-main);">${escapeHtml(t.title)}</div>
+                      ${t.description ? `<div style="font-size:11.5px;color:var(--text-muted);margin-top:2px;">${escapeHtml(t.description)}</div>` : ''}
+                    </td>
+                    <td>${escapeHtml(t.taskTypeName || t.category || 'Task')}</td>
+                    <td><strong>⭐ ${t.points || 10}</strong></td>
+                    <td>
+                      <div>${statusHtml}</div>
+                      ${t.teacherRemarks ? `<div style="font-size:11px;color:var(--text-muted);margin-top:2px;">"${escapeHtml(t.teacherRemarks)}"</div>` : ''}
+                    </td>
+                  </tr>
+                `;
+              }).join('')}
+            </tbody>
+          </table>
         </div>
+        ${teacherReportRowLimit > 0 && filteredTasks.length > teacherReportRowLimit ? `
+          <div style="text-align:center;font-size:12px;color:var(--text-muted);">
+            Showing ${visibleTasks.length} of ${filteredTasks.length} tasks.
+            <button type="button" onclick="teacherReportRowLimit=0;renderApp();" style="background:none;border:none;color:var(--primary);font-weight:700;cursor:pointer;text-decoration:underline;">Show All</button>
+          </div>
+        ` : ''}
       ` : teacherReportSubTab === 'students' ? `
-        <div style="display:flex;flex-direction:column;gap:8px;">
-          ${studentRows.length === 0 ? `<div style="font-size:13px;color:var(--text-muted);padding:12px;">No enrolled students yet.</div>` : studentRows.map(s => {
-            const badgeColor = s.pct >= 80 ? '#059669' : (s.pct >= 50 ? '#b45309' : '#dc2626');
-            const badgeBg = s.pct >= 80 ? '#ecfdf5' : (s.pct >= 50 ? '#fffbeb' : '#fef2f2');
-            return `
-              <div style="border:1px solid var(--border-color);border-radius:12px;padding:12px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;background:var(--bg-surface-alt);">
-                <div>
-                  <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-                    <span style="font-size:13.5px;font-weight:800;">${s.meta.avatar} ${escapeHtml(s.studentName)}</span>
-                    ${s.meta.gradeLabel ? `<span style="font-size:10px;font-weight:700;background:#eef2ff;color:#4f46e5;padding:1px 6px;border-radius:99px;">${escapeHtml(s.meta.gradeLabel)}</span>` : ''}
-                    <span style="font-size:11px;font-weight:800;color:${badgeColor};background:${badgeBg};padding:2px 8px;border-radius:99px;">${s.pct}% Done</span>
-                  </div>
-                  <div style="font-size:11.5px;color:var(--text-muted);margin-top:3px;">
-                    Assigned: <strong>${s.assigned}</strong> • Done: <strong style="color:#059669;">${s.done}</strong> • Pending: <strong style="color:#b45309;">${s.pending}</strong> • ⭐ <strong>${s.pts} pts</strong>
-                  </div>
-                </div>
-                <button type="button" onclick="openSendProgressReportModal('${escapeHtml(s.studentId)}')" class="btn btn-primary" style="font-size:11.5px;padding:6px 11px;">
-                  📄 Send Card
-                </button>
-              </div>
-            `;
-          }).join('')}
+        <div class="report-table-wrapper">
+          <table class="report-table">
+            <thead>
+              <tr>
+                <th>Student</th>
+                <th>Class &amp; Syllabus</th>
+                <th>Family / Parent</th>
+                <th>Assigned</th>
+                <th>Completed</th>
+                <th>Review</th>
+                <th>Pending</th>
+                <th>Completion %</th>
+                <th>Points</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${studentRows.length === 0 ? `
+                <tr><td colspan="10" style="text-align:center;padding:20px;color:var(--text-muted);">No enrolled students yet.</td></tr>
+              ` : studentRows.map(s => {
+                const badgeColor = s.pct >= 80 ? '#059669' : (s.pct >= 50 ? '#b45309' : '#dc2626');
+                return `
+                  <tr>
+                    <td><strong>${s.meta.avatar} ${escapeHtml(s.studentName)}</strong></td>
+                    <td>${escapeHtml(s.meta.gradeLabel || '-')}${s.meta.syllabusShort ? ` • ${escapeHtml(s.meta.syllabusShort)}` : ''}</td>
+                    <td>${s.meta.familyName ? `${escapeHtml(s.meta.familyName)} • ` : ''}${escapeHtml(s.meta.parentName)}</td>
+                    <td>${s.assigned}</td>
+                    <td style="color:#059669;font-weight:700;">${s.done}</td>
+                    <td style="color:#6d28d9;font-weight:700;">${s.review}</td>
+                    <td style="color:#b45309;font-weight:700;">${s.pending}</td>
+                    <td><strong style="color:${badgeColor};">${s.pct}%</strong></td>
+                    <td><strong>⭐ ${s.pts}</strong></td>
+                    <td><button type="button" onclick="openSendProgressReportModal('${escapeHtml(s.studentId)}')" class="btn btn-primary" style="font-size:11px;padding:4px 8px;white-space:nowrap;">📄 Send Card</button></td>
+                  </tr>
+                `;
+              }).join('')}
+            </tbody>
+          </table>
         </div>
-      ` : teacherReportSubTab === 'tasks' ? `
-        <div style="display:flex;flex-direction:column;gap:10px;">
-          ${taskGroups.length === 0 ? `<div style="font-size:13px;color:var(--text-muted);padding:12px;">No tasks found in this date range.</div>` : taskGroups.map(g => {
-            const t = g.sample;
-            const pct = g.total > 0 ? Math.round((g.completed / g.total) * 100) : 0;
-            const pendingNames = g.tasks
-              .filter(item => item.status !== 'completed')
-              .map(item => {
-                const st = store.getUserById(item.childId);
-                return st ? st.name : 'Student';
-              });
-            return `
-              <div style="border:1px solid var(--border-color);border-radius:12px;padding:12px;background:var(--bg-surface-alt);display:flex;flex-direction:column;gap:6px;">
-                <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;">
-                  <div>
-                    <div style="font-size:13.5px;font-weight:800;">${t.subjectIcon || '📝'} ${escapeHtml(t.title)}</div>
-                    <div style="font-size:11.5px;color:var(--text-muted);">${escapeHtml(t.subjectName || '')} • Due: ${escapeHtml(t.date || '')}</div>
-                  </div>
-                  <div style="display:flex;align-items:center;gap:8px;">
-                    <span style="font-size:12px;font-weight:800;color:#059669;">${g.completed}/${g.total} (${pct}%)</span>
-                    <button type="button" onclick="openTaskBatchStudentsModal('${escapeHtml(g.key)}')" class="btn btn-secondary" style="font-size:11px;padding:4px 9px;">👥 Details</button>
-                  </div>
-                </div>
-                ${pendingNames.length > 0 ? `
-                  <div style="font-size:11.5px;color:#b45309;background:#fffbeb;border:1px solid #fde68a;border-radius:8px;padding:5px 9px;">
-                    ⏳ Not completed yet (${pendingNames.length}): <strong>${escapeHtml(pendingNames.join(', '))}</strong>
-                  </div>
-                ` : `
-                  <div style="font-size:11.5px;color:#059669;font-weight:700;">🎉 All students completed this task!</div>
-                `}
-              </div>
-            `;
-          }).join('')}
+      ` : teacherReportSubTab === 'assignments' ? `
+        <div class="report-table-wrapper">
+          <table class="report-table">
+            <thead>
+              <tr>
+                <th>Due Date</th>
+                <th>Subject</th>
+                <th>Task Title &amp; Description</th>
+                <th>Scope</th>
+                <th>Done / Total</th>
+                <th>Completion %</th>
+                <th>Not Completed By</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${taskGroups.length === 0 ? `
+                <tr><td colspan="7" style="text-align:center;padding:20px;color:var(--text-muted);">No assignments found for this filter.</td></tr>
+              ` : taskGroups.map(g => {
+                const t = g.sample;
+                const pct = g.total > 0 ? Math.round((g.completed / g.total) * 100) : 0;
+                const pendingNames = g.tasks
+                  .filter(item => item.status !== 'completed')
+                  .map(item => {
+                    const st = store.getUserById(item.childId);
+                    return st ? st.name : 'Student';
+                  });
+                const scopeText = g.total === 1 ? 'Individual' : (t.targetScope === 'all' ? `Whole Class (${g.total})` : `${g.total} Students`);
+                return `
+                  <tr>
+                    <td style="white-space:nowrap;">${escapeHtml(t.date || '')}</td>
+                    <td style="white-space:nowrap;">${t.subjectIcon || '📚'} ${escapeHtml(t.subjectName || '')}</td>
+                    <td style="min-width:190px;">
+                      <div style="font-weight:700;">${escapeHtml(t.title)}</div>
+                      ${t.description ? `<div style="font-size:11.5px;color:var(--text-muted);margin-top:2px;">${escapeHtml(t.description)}</div>` : ''}
+                    </td>
+                    <td>${escapeHtml(scopeText)}</td>
+                    <td><strong>${g.completed} / ${g.total}</strong></td>
+                    <td><strong style="color:${pct >= 80 ? '#059669' : '#b45309'};">${pct}%</strong></td>
+                    <td style="min-width:160px;font-size:12px;">
+                      ${pendingNames.length > 0 ? `<span style="color:#b45309;">${escapeHtml(pendingNames.join(', '))}</span>` : '<span style="color:#059669;font-weight:700;">🎉 All Done</span>'}
+                    </td>
+                  </tr>
+                `;
+              }).join('')}
+            </tbody>
+          </table>
         </div>
       ` : `
         <div style="display:flex;flex-direction:column;gap:10px;">
           <div>
             <button onclick="openSendProgressReportModal()" class="btn btn-primary" style="font-size:12px;">📄 Publish New Progress Card to Parent</button>
           </div>
-          ${reports.length === 0 ? `<div style="font-size:13px;color:var(--text-muted);">No progress cards published yet.</div>` : reports.map(r => `
-            <div style="border:1px solid var(--border-color);border-radius:12px;padding:12px;background:var(--bg-surface-alt);">
-              <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;">
-                <div style="font-size:13.5px;font-weight:800;">${escapeHtml(r.studentName)} — ${escapeHtml(r.periodLabel)}</div>
-                <span style="font-size:11px;font-weight:700;color:${r.acknowledgedByParent ? '#059669' : '#d97706'};">
-                  ${r.acknowledgedByParent ? `✍️ Signed by Parent` : '⏳ Awaiting Parent Sign-off'}
-                </span>
-              </div>
-              <div style="font-size:12px;color:var(--text-muted);margin-top:4px;">"${escapeHtml(r.remarks)}"</div>
-            </div>
-          `).join('')}
+          <div class="report-table-wrapper">
+            <table class="report-table">
+              <thead>
+                <tr>
+                  <th>Sent Date</th>
+                  <th>Student</th>
+                  <th>Period</th>
+                  <th>Score</th>
+                  <th>Teacher Remarks</th>
+                  <th>Parent Sign-Off</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${reports.length === 0 ? `
+                  <tr><td colspan="6" style="text-align:center;padding:20px;color:var(--text-muted);">No progress cards published yet.</td></tr>
+                ` : reports.map(r => {
+                  const st = r.stats || {};
+                  return `
+                    <tr>
+                      <td style="white-space:nowrap;">${r.createdAt ? r.createdAt.slice(0, 10) : ''}</td>
+                      <td><strong>${escapeHtml(r.studentName)}</strong></td>
+                      <td>${escapeHtml(r.periodLabel)}</td>
+                      <td>${st.completedTasks !== undefined ? `${st.completedTasks}/${st.totalTasks} (${st.completionPct}%)` : '-'}</td>
+                      <td style="min-width:200px;">"${escapeHtml(r.remarks)}"</td>
+                      <td>
+                        <span style="font-weight:700;color:${r.acknowledgedByParent ? '#059669' : '#b45309'};">
+                          ${r.acknowledgedByParent ? '✍️ Signed' : '⏳ Awaiting'}
+                        </span>
+                      </td>
+                    </tr>
+                  `;
+                }).join('')}
+              </tbody>
+            </table>
+          </div>
         </div>
       `}
     </div>
