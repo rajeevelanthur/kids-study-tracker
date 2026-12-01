@@ -5,7 +5,8 @@
     "enableTeacherReports": true,
     "enableClassroomNotices": true,
     "enableLeaderboard": true,
-    "enableParentAcknowledgment": true
+    "enableParentAcknowledgment": true,
+    "showTeacherHubInParentSidebar": false
   },
   "rules": {
     "classCodePrefix": "CLS-",
