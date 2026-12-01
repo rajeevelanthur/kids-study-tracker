@@ -645,7 +645,8 @@ function openAssignClassroomTaskModal(preselectedStudentId = null) {
     subjectItems.unshift({ name: cls.subject, icon: FALLBACK_SUBJECT_ICONS[cls.subject] || '📚' });
   }
   const defaultSubject = (cls.subject && cls.subject !== 'All Subjects / General') ? cls.subject : subjectItems[0].name;
-  const assignSpecificDefault = Boolean(preselectedStudentId);
+  const fixedStudent = preselectedStudentId ? activeStudents.find(s => s.studentId === preselectedStudentId) : null;
+  const fixedMeta = fixedStudent ? getEnrollmentDisplayMeta(fixedStudent) : null;
 
   const modal = document.createElement('div');
   modal.id = 'classroom-task-modal';
@@ -712,45 +713,56 @@ function openAssignClassroomTaskModal(preselectedStudentId = null) {
             <input id="ctask-attach" type="url" placeholder="🔗 Optional Google Drive / YouTube worksheet link..." style="width:100%;height:34px;padding:0 10px;border:1px dashed var(--border-color);border-radius:8px;font-size:12px;font-family:inherit;background:var(--bg-surface-alt);color:var(--text-main);box-sizing:border-box;">
           </div>
 
-          <div>
-            <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px;background:var(--bg-surface-alt);padding:3px;border-radius:9px;border:1px solid var(--border-color);">
-              <label style="display:flex;align-items:center;justify-content:center;gap:5px;height:30px;border-radius:7px;font-size:12px;font-weight:700;cursor:pointer;text-align:center;">
-                <input type="radio" name="ctaskTargetMode" value="all" ${!assignSpecificDefault ? 'checked' : ''} onchange="toggleClassroomAssignTarget('all')">
-                <span>👥 All Students (${activeStudents.length})</span>
-              </label>
-              <label style="display:flex;align-items:center;justify-content:center;gap:5px;height:30px;border-radius:7px;font-size:12px;font-weight:700;cursor:pointer;text-align:center;">
-                <input type="radio" name="ctaskTargetMode" value="specific" ${assignSpecificDefault ? 'checked' : ''} onchange="toggleClassroomAssignTarget('specific')">
-                <span>🎯 Specific</span>
-              </label>
-            </div>
-            <div id="ctask-students-wrapper" style="display:${assignSpecificDefault ? 'flex' : 'none'};flex-direction:column;gap:5px;border:1px solid var(--border-color);border-radius:9px;padding:7px;margin-top:6px;background:var(--bg-surface-alt);">
-              <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
-                <input type="text" oninput="filterAssignTaskStudents(this.value)" placeholder="🔍 Search student..." style="flex:1;min-width:100px;height:28px;padding:0 8px;border:1px solid var(--border-color);border-radius:6px;font-size:11.5px;font-family:inherit;background:var(--bg-surface);">
-                <div style="display:flex;align-items:center;gap:5px;font-size:11px;white-space:nowrap;">
-                  <span id="ctask-selected-count" style="font-weight:700;color:var(--primary);">${assignSpecificDefault ? 1 : activeStudents.length} sel</span>
-                  <button type="button" onclick="setAllAssignTaskStudents(true)" style="background:none;border:none;color:var(--primary);font-weight:700;cursor:pointer;padding:2px;">All</button>
-                  <button type="button" onclick="setAllAssignTaskStudents(false)" style="background:none;border:none;color:var(--text-muted);font-weight:700;cursor:pointer;padding:2px;">Clear</button>
+          ${fixedStudent ? `
+            <input type="hidden" id="ctask-fixed-student-id" value="${escapeHtml(fixedStudent.studentId)}">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;border-radius:9px;background:#eef2ff;border:1px solid #c7d2fe;">
+              <div style="display:flex;align-items:center;gap:7px;">
+                <span style="font-size:15px;">${fixedMeta.avatar}</span>
+                <div style="font-size:12px;font-weight:700;color:#3730a3;">
+                  Assigning to: <strong>${escapeHtml(fixedStudent.studentName)}</strong>
+                  ${fixedMeta.gradeLabel ? `<span style="font-weight:600;color:#4f46e5;"> • ${escapeHtml(fixedMeta.gradeLabel)}</span>` : ''}
                 </div>
               </div>
-              <div style="max-height:105px;overflow-y:auto;display:flex;flex-direction:column;gap:3px;">
-                ${activeStudents.map(s => {
-                  const checked = !preselectedStudentId || preselectedStudentId === s.studentId ? 'checked' : '';
-                  return `
+              <span style="font-size:10.5px;font-weight:700;color:#4f46e5;background:#fff;padding:2px 7px;border-radius:99px;">🎯 Individual</span>
+            </div>
+          ` : `
+            <div>
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px;background:var(--bg-surface-alt);padding:3px;border-radius:9px;border:1px solid var(--border-color);">
+                <label style="display:flex;align-items:center;justify-content:center;gap:5px;height:30px;border-radius:7px;font-size:12px;font-weight:700;cursor:pointer;text-align:center;">
+                  <input type="radio" name="ctaskTargetMode" value="all" checked onchange="toggleClassroomAssignTarget('all')">
+                  <span>👥 All Students (${activeStudents.length})</span>
+                </label>
+                <label style="display:flex;align-items:center;justify-content:center;gap:5px;height:30px;border-radius:7px;font-size:12px;font-weight:700;cursor:pointer;text-align:center;">
+                  <input type="radio" name="ctaskTargetMode" value="specific" onchange="toggleClassroomAssignTarget('specific')">
+                  <span>🎯 Specific</span>
+                </label>
+              </div>
+              <div id="ctask-students-wrapper" style="display:none;flex-direction:column;gap:5px;border:1px solid var(--border-color);border-radius:9px;padding:7px;margin-top:6px;background:var(--bg-surface-alt);">
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+                  <input type="text" oninput="filterAssignTaskStudents(this.value)" placeholder="🔍 Search student..." style="flex:1;min-width:100px;height:28px;padding:0 8px;border:1px solid var(--border-color);border-radius:6px;font-size:11.5px;font-family:inherit;background:var(--bg-surface);">
+                  <div style="display:flex;align-items:center;gap:5px;font-size:11px;white-space:nowrap;">
+                    <span id="ctask-selected-count" style="font-weight:700;color:var(--primary);">${activeStudents.length} sel</span>
+                    <button type="button" onclick="setAllAssignTaskStudents(true)" style="background:none;border:none;color:var(--primary);font-weight:700;cursor:pointer;padding:2px;">All</button>
+                    <button type="button" onclick="setAllAssignTaskStudents(false)" style="background:none;border:none;color:var(--text-muted);font-weight:700;cursor:pointer;padding:2px;">Clear</button>
+                  </div>
+                </div>
+                <div style="max-height:105px;overflow-y:auto;display:flex;flex-direction:column;gap:3px;">
+                  ${activeStudents.map(s => `
                     <label class="ctask-student-row" data-name="${escapeHtml(s.studentName)} ${escapeHtml(s.parentName)}" style="display:flex;align-items:center;gap:7px;font-size:12px;cursor:pointer;padding:4px 7px;border-radius:6px;background:var(--bg-surface);border:1px solid var(--border-color);">
-                      <input type="checkbox" class="ctask-student-cb" value="${escapeHtml(s.studentId)}" ${checked} onchange="updateSelectedTaskStudentsCount()">
+                      <input type="checkbox" class="ctask-student-cb" value="${escapeHtml(s.studentId)}" checked onchange="updateSelectedTaskStudentsCount()">
                       <span>${escapeHtml(s.studentName)} <span style="font-size:10.5px;color:var(--text-muted);">(${escapeHtml(s.parentName)})</span></span>
                     </label>
-                  `;
-                }).join('')}
+                  `).join('')}
+                </div>
               </div>
             </div>
-          </div>
+          `}
         </div>
 
         <!-- Clean Footer Bar -->
         <div style="display:flex;justify-content:flex-end;gap:8px;padding:10px 16px;background:var(--bg-surface-alt);border-top:1px solid var(--border-color);border-radius:0 0 16px 16px;">
           <button type="button" onclick="document.getElementById('classroom-task-modal').remove()" class="btn btn-secondary" style="height:36px;padding:0 14px;font-size:12.5px;">Cancel</button>
-          <button type="submit" class="btn btn-primary" style="height:36px;padding:0 16px;font-size:12.5px;font-weight:700;">Assign Task</button>
+          <button type="submit" class="btn btn-primary" style="height:36px;padding:0 16px;font-size:12.5px;font-weight:700;">${fixedStudent ? `Assign to ${escapeHtml(fixedStudent.studentName)}` : 'Assign Task'}</button>
         </div>
       </form>
     </div>
@@ -785,11 +797,15 @@ function handleAssignClassroomTaskSubmit(e) {
   }
 
   const enrollments = store.getClassroomEnrollments(cls.id, 'active');
+  const fixedStudentEl = document.getElementById('ctask-fixed-student-id');
+  const fixedStudentId = fixedStudentEl ? fixedStudentEl.value.trim() : '';
   const targetRadio = document.querySelector('input[name="ctaskTargetMode"]:checked');
-  const targetMode = targetRadio ? targetRadio.value : 'all';
-  const selectedIds = targetMode === 'all'
-    ? enrollments.map(s => s.studentId)
-    : Array.from(document.querySelectorAll('.ctask-student-cb:checked')).map(cb => cb.value);
+  const targetMode = fixedStudentId ? 'individual' : (targetRadio ? targetRadio.value : 'all');
+  const selectedIds = fixedStudentId
+    ? [fixedStudentId]
+    : (targetMode === 'all'
+        ? enrollments.map(s => s.studentId)
+        : Array.from(document.querySelectorAll('.ctask-student-cb:checked')).map(cb => cb.value));
 
   if (selectedIds.length === 0) {
     showToast('Please select at least one student.', 'warning');
@@ -797,7 +813,7 @@ function handleAssignClassroomTaskSubmit(e) {
   }
 
   const batchId = `batch_${Date.now()}_${Math.floor(Math.random() * 1000)}`;
-  const targetScope = targetMode === 'all' ? 'all' : (selectedIds.length === 1 ? 'individual' : 'specific');
+  const targetScope = fixedStudentId ? 'individual' : (targetMode === 'all' ? 'all' : (selectedIds.length === 1 ? 'individual' : 'specific'));
 
   selectedIds.forEach((studentId, idx) => {
     const enr = enrollments.find(item => item.studentId === studentId);
