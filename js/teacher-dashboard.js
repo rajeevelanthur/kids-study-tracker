@@ -7,6 +7,7 @@ var activeTeacherClassroomId = null;
 var activeTeacherTab = 'overview'; // 'overview' | 'students' | 'tasks' | 'notices' | 'reports' | 'analytics'
 var teacherStudentSearch = '';
 var teacherTaskViewMode = 'grouped'; // 'grouped' | 'student'
+var teacherTaskWeekScope = 'active_week'; // 'active_week' | 'due_today' | 'overdue' | 'completed_week' | 'all_history'
 var teacherTaskStudentFilter = '';
 var teacherTaskStatusFilter = 'all'; // 'all' | 'pending' | 'submitted' | 'completed'
 var teacherReportSubTab = 'tasks_log'; // 'tasks_log' | 'students' | 'assignments' | 'parent_cards'
@@ -1454,6 +1455,23 @@ function openJoinRequestDetailsModal(enrollmentId) {
   document.body.appendChild(overlay);
 }
 
+function getClassroomDueBadgeHtml(t) {
+  if (!t) return '';
+  if (t.status === 'completed') {
+    return '<span style="font-size:10.5px;font-weight:800;background:#ecfdf5;color:#059669;padding:2px 7px;border-radius:99px;">✅ Completed</span>';
+  }
+  if (t.date && t.date < TODAY_STR) {
+    return '<span style="font-size:10.5px;font-weight:800;background:#fee2e2;color:#b91c1c;padding:2px 7px;border-radius:99px;">🔴 Overdue</span>';
+  }
+  if (t.date === TODAY_STR) {
+    return '<span style="font-size:10.5px;font-weight:800;background:#fef3c7;color:#b45309;padding:2px 7px;border-radius:99px;">🟡 Due Today</span>';
+  }
+  if (t.date) {
+    return '<span style="font-size:10.5px;font-weight:700;background:#eef2ff;color:#4f46e5;padding:2px 7px;border-radius:99px;">🟢 Upcoming</span>';
+  }
+  return '';
+}
+
 function getClassroomTaskBatchKey(t) {
   return t.batchId || `${t.title || ''}|${t.date || ''}|${t.subjectName || ''}`;
 }
@@ -2183,9 +2201,12 @@ function renderTeacherView(root) {
   const activeStudents = activeCls ? store.getClassroomEnrollments(activeCls.id, 'active') : [];
   const pendingJoins = activeCls ? store.getClassroomEnrollments(activeCls.id, 'pending') : [];
   const clsTasks = activeCls ? store.getTasksForClassroom(activeCls.id) : [];
-  const reviewQueue = clsTasks.filter(t => t.status === 'submitted');
-  const completedTasks = clsTasks.filter(t => t.status === 'completed');
-  const completionPct = clsTasks.length > 0 ? Math.round((completedTasks.length / clsTasks.length) * 100) : 0;
+  const weeklyTaskData = getClassroomWeeklyTaskData(clsTasks);
+  const reviewQueue = weeklyTaskData.submittedTasks;
+  const completedTasks = weeklyTaskData.completedThisWeekTasks;
+  const completionPct = weeklyTaskData.dashboardAllTasks.length > 0
+    ? Math.round((completedTasks.length / weeklyTaskData.dashboardAllTasks.length) * 100)
+    : 0;
   const notices = activeCls ? store.getClassroomNotices(activeCls.id) : [];
   const reports = activeCls ? store.getClassroomReports(activeCls.id) : [];
 
@@ -2198,8 +2219,9 @@ function renderTeacherView(root) {
   // Leaderboard & Needs Attention stats
   const studentStats = activeStudents.map(s => {
     const stTasks = clsTasks.filter(t => t.childId === s.studentId);
+    const stActive = weeklyTaskData.activeTasks.filter(t => t.childId === s.studentId);
     const done = stTasks.filter(t => t.status === 'completed');
-    const pending = stTasks.filter(t => t.status === 'pending' || t.status === 'overdue');
+    const pending = stActive.filter(t => t.status === 'pending' || t.status === 'overdue');
     const pts = done.reduce((sum, t) => sum + Number(t.points || 0), 0);
     return { ...s, total: stTasks.length, doneCount: done.length, pendingCount: pending.length, pts };
   });
@@ -2207,7 +2229,7 @@ function renderTeacherView(root) {
   const needsAttention = [...studentStats].filter(s => s.pendingCount > 0).sort((a, b) => b.pendingCount - a.pendingCount).slice(0, 3);
 
   const currentFamily = store.getCurrentFamily();
-  const groupedAssignmentsCount = getGroupedClassroomAssignments(clsTasks).length;
+  const groupedAssignmentsCount = getGroupedClassroomAssignments(weeklyTaskData.activeTasks).length;
 
   root.innerHTML = `
     <div class="dashboard-layout">
@@ -2556,15 +2578,25 @@ function renderTeacherView(root) {
               </div>
             </div>
           ` : activeTeacherTab === 'tasks' ? (() => {
-            const groupedAssignments = getGroupedClassroomAssignments(clsTasks);
-            const studentFilteredTasks = clsTasks.filter(t => {
+            const scopedTasks = teacherTaskWeekScope === 'due_today'
+              ? weeklyTaskData.dueTodayTasks
+              : teacherTaskWeekScope === 'overdue'
+                ? weeklyTaskData.overdueTasks
+                : teacherTaskWeekScope === 'completed_week'
+                  ? weeklyTaskData.completedThisWeekTasks
+                  : teacherTaskWeekScope === 'all_history'
+                    ? clsTasks
+                    : weeklyTaskData.activeTasks;
+
+            const groupedAssignments = getGroupedClassroomAssignments(scopedTasks);
+            const studentFilteredTasks = scopedTasks.filter(t => {
               if (teacherTaskStudentFilter && t.childId !== teacherTaskStudentFilter) return false;
               if (teacherTaskStatusFilter === 'completed' && t.status !== 'completed') return false;
               if (teacherTaskStatusFilter === 'submitted' && t.status !== 'submitted') return false;
               if (teacherTaskStatusFilter === 'pending' && (t.status === 'completed' || t.status === 'submitted')) return false;
               return true;
             });
-            const selStudentTasks = teacherTaskStudentFilter ? clsTasks.filter(t => t.childId === teacherTaskStudentFilter) : clsTasks;
+            const selStudentTasks = teacherTaskStudentFilter ? scopedTasks.filter(t => t.childId === teacherTaskStudentFilter) : scopedTasks;
             const stDone = selStudentTasks.filter(t => t.status === 'completed').length;
             const stRev = selStudentTasks.filter(t => t.status === 'submitted').length;
             const stPend = selStudentTasks.filter(t => t.status !== 'completed' && t.status !== 'submitted').length;
@@ -2586,13 +2618,34 @@ function renderTeacherView(root) {
                 </button>
               </div>
 
+              <!-- Weekly Cycle & Daily Due Date Filter Bar -->
+              <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;border-radius:10px;background:var(--bg-surface-alt);border:1px solid var(--border-color);">
+                <div style="display:flex;flex-wrap:wrap;gap:5px;">
+                  ${[
+                    { id: 'active_week', label: `📅 Active Week (${weeklyTaskData.activeTasks.length})` },
+                    { id: 'due_today', label: `🟡 Due Today (${weeklyTaskData.dueTodayTasks.length})` },
+                    { id: 'overdue', label: `🔴 Overdue (${weeklyTaskData.overdueTasks.length})` },
+                    { id: 'completed_week', label: `✅ Done This Week (${weeklyTaskData.completedThisWeekTasks.length})` },
+                    { id: 'all_history', label: `🗂️ All History (${clsTasks.length})` }
+                  ].map(w => `
+                    <button type="button" onclick="teacherTaskWeekScope='${w.id}';renderApp();" class="btn ${teacherTaskWeekScope === w.id ? 'btn-primary' : 'btn-secondary'}" style="font-size:11.5px;padding:5px 10px;">
+                      ${w.label}
+                    </button>
+                  `).join('')}
+                </div>
+                <div style="font-size:11px;font-weight:700;color:var(--text-muted);">
+                  Week: ${escapeHtml(weeklyTaskData.currentWeek.mondayStr)} → ${escapeHtml(weeklyTaskData.currentWeek.sundayStr)}
+                </div>
+              </div>
+
               ${teacherTaskViewMode === 'grouped' ? `
-                ${groupedAssignments.length === 0 ? `<div style="font-size:13px;color:var(--text-muted);padding:16px;">No tasks assigned yet. Click "Assign Task" above.</div>` : groupedAssignments.map(g => {
+                ${groupedAssignments.length === 0 ? `<div style="font-size:13px;color:var(--text-muted);padding:16px;">No tasks found in this view.</div>` : groupedAssignments.map(g => {
                   const t = g.sample;
                   const firstSt = store.getUserById(t.childId);
                   const scopeLabel = g.total === 1
                     ? `👤 ${escapeHtml(firstSt ? firstSt.name : '1 Student')} only`
                     : (t.targetScope === 'all' ? `👥 Whole Class (${g.total})` : `🎯 ${g.total} Students`);
+                  const dueBadge = getClassroomDueBadgeHtml({ ...t, status: g.completed === g.total ? 'completed' : 'pending' });
                   return `
                     <div style="border:1px solid var(--border-color);border-radius:12px;padding:12px 14px;background:var(--bg-surface-alt);display:flex;flex-direction:column;gap:8px;">
                       <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:8px;">
@@ -2600,6 +2653,7 @@ function renderTeacherView(root) {
                           <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
                             <span style="font-size:14px;font-weight:800;color:var(--text-main);">${t.subjectIcon || '📝'} ${escapeHtml(t.title)}</span>
                             <span style="font-size:10.5px;font-weight:700;background:#eef2ff;color:#4f46e5;padding:2px 8px;border-radius:99px;">${scopeLabel}</span>
+                            ${dueBadge}
                             <span style="font-size:11px;font-weight:700;color:#d97706;">⭐ +${t.points || 10} pts</span>
                           </div>
                           ${t.description ? `<div style="font-size:12px;color:var(--text-muted);margin-top:3px;">${escapeHtml(t.description)}</div>` : ''}
@@ -2675,7 +2729,11 @@ function renderTeacherView(root) {
                   return `
                     <div style="border:1px solid var(--border-color);border-radius:12px;padding:10px 12px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;">
                       <div>
-                        <div style="font-size:13.5px;font-weight:800;">${t.subjectIcon || '📝'} ${escapeHtml(t.title)} <span style="font-size:11px;color:#d97706;">(⭐ +${t.points || 10} pts)</span></div>
+                        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:13.5px;font-weight:800;">
+                          <span>${t.subjectIcon || '📝'} ${escapeHtml(t.title)}</span>
+                          ${getClassroomDueBadgeHtml(t)}
+                          <span style="font-size:11px;color:#d97706;">(⭐ +${t.points || 10} pts)</span>
+                        </div>
                         ${t.description ? `<div style="font-size:11.5px;color:var(--text-muted);margin-top:2px;">${escapeHtml(t.description)}</div>` : ''}
                         <div style="font-size:11.5px;color:var(--text-muted);margin-top:2px;">
                           Student: <strong>${escapeHtml(st ? st.name : 'Student')}</strong> • Due: ${escapeHtml(t.date || '')} • Status: <strong>${escapeHtml(t.status)}</strong>

@@ -131,11 +131,11 @@ function getCurrentStudyWeek(refDate = new Date()) {
   };
 }
 
-function getChildWeeklyTaskData(childId) {
+function partitionTasksByStudyWeek(tasks) {
   const currentWeek = getCurrentStudyWeek();
-  const allTasks = store.getTasksForChild(childId);
+  const allTasks = Array.isArray(tasks) ? tasks : [];
 
-  // 1. Current Week Tasks (Assigned between Monday and Sunday of this week)
+  // 1. Current Week Tasks (Assigned/Due between Monday and Sunday of this week)
   const currentWeekTasks = allTasks.filter(t => t.date >= currentWeek.mondayStr && t.date <= currentWeek.sundayStr);
 
   // 2. Carried-Over Unfinished Tasks from previous weeks (date < this Monday and status != 'completed')
@@ -152,6 +152,8 @@ function getChildWeeklyTaskData(childId) {
 
   const submittedTasks = activeTasks.filter(t => t.status === 'submitted');
   const pendingTasks = activeTasks.filter(t => t.status === 'pending');
+  const dueTodayTasks = activeTasks.filter(t => t.date === TODAY_STR);
+  const overdueTasks = activeTasks.filter(t => t.date && t.date < TODAY_STR);
 
   return {
     currentWeek,
@@ -162,8 +164,18 @@ function getChildWeeklyTaskData(childId) {
     completedThisWeekTasks,
     dashboardAllTasks,
     submittedTasks,
-    pendingTasks
+    pendingTasks,
+    dueTodayTasks,
+    overdueTasks
   };
+}
+
+function getChildWeeklyTaskData(childId) {
+  return partitionTasksByStudyWeek(store.getTasksForChild(childId));
+}
+
+function getClassroomWeeklyTaskData(clsTasks) {
+  return partitionTasksByStudyWeek(clsTasks);
 }
 
 // ==========================================
