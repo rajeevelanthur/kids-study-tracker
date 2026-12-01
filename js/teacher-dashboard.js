@@ -192,29 +192,41 @@ function switchTeacherHubTab(tab) {
   renderApp();
 }
 
+function copyTextWithFallback(text, successMsg, dialogOpts) {
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(() => {
+      if (typeof showToast === 'function') showToast(successMsg, 'success');
+    }).catch(() => showClassroomDialog(dialogOpts));
+  } else {
+    showClassroomDialog(dialogOpts);
+  }
+}
+
+function copyClassroomCode(code) {
+  copyTextWithFallback(
+    code,
+    `📋 Class code ${code} copied!`,
+    {
+      icon: '🏷️',
+      title: 'Copy Class Code',
+      message: 'Share this Class Code with your students or parents:',
+      inputLabel: 'Class Code',
+      inputDefault: code,
+      confirmText: 'Done',
+      showCancel: false
+    }
+  );
+}
+
 function copyClassroomJoinLink(code) {
   const baseUrl = window.location.origin + window.location.pathname;
   const isLocalhost = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
   const envSuffix = (isLocalhost && typeof CURRENT_ENV_KEY !== 'undefined' && CURRENT_ENV_KEY === 'demo') ? '&env=demo' : '';
   const joinUrl = `${baseUrl}?join=${encodeURIComponent(code)}${envSuffix}`;
-  if (navigator.clipboard && navigator.clipboard.writeText) {
-    navigator.clipboard.writeText(joinUrl).then(() => {
-      if (typeof showToast === 'function') {
-        showToast(`📋 Join link copied! Share code ${code} with your students.`, 'success');
-      }
-    }).catch(() => {
-      showClassroomDialog({
-        icon: '🔗',
-        title: 'Share Classroom Join Link',
-        message: `Share this link or Class Code (${code}) with your students:`,
-        inputLabel: 'Join Link',
-        inputDefault: joinUrl,
-        confirmText: 'Done',
-        showCancel: false
-      });
-    });
-  } else {
-    showClassroomDialog({
+  copyTextWithFallback(
+    joinUrl,
+    `🔗 Join link copied! Share code ${code} with your students.`,
+    {
       icon: '🔗',
       title: 'Share Classroom Join Link',
       message: `Share this link or Class Code (${code}) with your students:`,
@@ -222,8 +234,8 @@ function copyClassroomJoinLink(code) {
       inputDefault: joinUrl,
       confirmText: 'Done',
       showCancel: false
-    });
-  }
+    }
+  );
 }
 
 function isAllowedAttachmentDomain(url) {
@@ -2335,9 +2347,14 @@ function renderTeacherView(root) {
                       <div style="font-size:10px;text-transform:uppercase;opacity:0.85;line-height:1.2;">Class Code</div>
                       <div style="font-size:16px;font-weight:900;letter-spacing:1.5px;line-height:1.25;">${escapeHtml(activeCls.code)}</div>
                     </div>
-                    <button onclick="copyClassroomJoinLink('${escapeHtml(activeCls.code)}')" class="btn" style="background:#fff;color:#065f46;font-size:11.5px;font-weight:800;padding:6px 12px;display:inline-flex;align-items:center;gap:4px;">
-                      📋 Copy Link
-                    </button>
+                    <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
+                      <button type="button" onclick="copyClassroomCode('${escapeHtml(activeCls.code)}')" class="btn" title="Copy Class Code" style="background:#fff;color:#065f46;font-size:11.5px;font-weight:800;padding:6px 10px;display:inline-flex;align-items:center;gap:4px;">
+                        📋 Code
+                      </button>
+                      <button type="button" onclick="copyClassroomJoinLink('${escapeHtml(activeCls.code)}')" class="btn" title="Copy Join Link" style="background:#fff;color:#065f46;font-size:11.5px;font-weight:800;padding:6px 10px;display:inline-flex;align-items:center;gap:4px;">
+                        🔗 Link
+                      </button>
+                    </div>
                   </div>
                   <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;">
                     <button onclick="openCreateClassroomModal('${escapeHtml(activeCls.id)}')" class="btn" style="background:rgba(255,255,255,0.18);color:#fff;font-size:11px;font-weight:700;padding:5px 8px;border:1px solid rgba(255,255,255,0.28);display:inline-flex;align-items:center;justify-content:center;gap:4px;">✏️ Edit</button>
