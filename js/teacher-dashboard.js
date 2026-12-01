@@ -1371,6 +1371,32 @@ function handleDeleteSingleClassroomTask(taskId, title) {
   });
 }
 
+function toggleTeacherStudentDropdown(forceState = null) {
+  const menu = document.getElementById('teacher-student-dropdown-menu');
+  if (!menu) return;
+  const shouldOpen = forceState !== null ? forceState : menu.style.display === 'none';
+  menu.style.display = shouldOpen ? 'flex' : 'none';
+  if (shouldOpen) {
+    const inp = document.getElementById('teacher-student-dropdown-search');
+    if (inp) setTimeout(() => inp.focus(), 30);
+  }
+}
+
+function filterTeacherStudentDropdown(query) {
+  const q = (query || '').trim().toLowerCase();
+  document.querySelectorAll('.teacher-student-dd-item').forEach(el => {
+    const label = (el.dataset.label || '').toLowerCase();
+    el.style.display = !q || label.includes(q) ? 'flex' : 'none';
+  });
+}
+
+function selectTeacherStudentFromDropdown(studentId) {
+  teacherTaskStudentFilter = studentId || '';
+  const menu = document.getElementById('teacher-student-dropdown-menu');
+  if (menu) menu.style.display = 'none';
+  renderApp();
+}
+
 function renderTeacherView(root) {
   const currentUser = store.getCurrentUser();
   if (!currentUser) return;
@@ -1722,12 +1748,32 @@ function renderTeacherView(root) {
                   `;
                 }).join('')}
               ` : `
-                <!-- Student-Centric Filter Bar -->
+                <!-- Student-Centric Filter Bar with Searchable Student Dropdown -->
                 <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;background:var(--bg-surface-alt);padding:10px;border-radius:12px;border:1px solid var(--border-color);">
-                  <select onchange="teacherTaskStudentFilter=this.value;renderApp();" style="flex:1;min-width:190px;height:34px;padding:0 10px;border:1px solid var(--border-color);border-radius:8px;font-size:12.5px;font-family:inherit;background:var(--bg-surface);">
-                    <option value="" ${!teacherTaskStudentFilter ? 'selected' : ''}>👥 All Enrolled Students (${activeStudents.length})</option>
-                    ${activeStudents.map(s => `<option value="${escapeHtml(s.studentId)}" ${teacherTaskStudentFilter === s.studentId ? 'selected' : ''}>🎓 ${escapeHtml(s.studentName)}</option>`).join('')}
-                  </select>
+                  <div style="position:relative;flex:1;min-width:200px;">
+                    <button type="button" onclick="toggleTeacherStudentDropdown()" style="width:100%;height:34px;padding:0 10px;border:1px solid var(--border-color);border-radius:8px;font-size:12.5px;font-family:inherit;background:var(--bg-surface);color:var(--text-main);display:flex;align-items:center;justify-content:space-between;cursor:pointer;font-weight:700;">
+                      <span>${teacherTaskStudentFilter ? `🎓 ${escapeHtml((activeStudents.find(s => s.studentId === teacherTaskStudentFilter) || {}).studentName || 'Student')}` : `👥 All Enrolled Students (${activeStudents.length})`}</span>
+                      <span style="font-size:11px;color:var(--text-muted);">▾</span>
+                    </button>
+                    <div id="teacher-student-dropdown-menu" style="display:none;position:absolute;top:38px;left:0;right:0;z-index:50;background:var(--bg-surface);border:1px solid var(--border-color);border-radius:10px;box-shadow:0 12px 28px rgba(15,23,42,0.16);padding:6px;flex-direction:column;gap:4px;">
+                      <input id="teacher-student-dropdown-search" type="text" oninput="filterTeacherStudentDropdown(this.value)" placeholder="🔍 Search student name..." style="width:100%;height:32px;padding:0 9px;border:1px solid var(--border-color);border-radius:7px;font-size:12px;font-family:inherit;background:var(--bg-surface-alt);box-sizing:border-box;">
+                      <div style="max-height:170px;overflow-y:auto;display:flex;flex-direction:column;gap:2px;">
+                        <button type="button" class="teacher-student-dd-item" data-label="all enrolled students" onclick="selectTeacherStudentFromDropdown('')" style="width:100%;text-align:left;padding:7px 9px;border:none;border-radius:7px;font-size:12px;font-family:inherit;cursor:pointer;display:flex;justify-content:space-between;align-items:center;background:${!teacherTaskStudentFilter ? '#eef2ff' : 'transparent'};color:${!teacherTaskStudentFilter ? '#4f46e5' : 'var(--text-main)'};font-weight:${!teacherTaskStudentFilter ? '800' : '600'};">
+                          <span>👥 All Enrolled Students (${activeStudents.length})</span>
+                          ${!teacherTaskStudentFilter ? '<span>✓</span>' : ''}
+                        </button>
+                        ${activeStudents.map(s => {
+                          const isSel = teacherTaskStudentFilter === s.studentId;
+                          return `
+                            <button type="button" class="teacher-student-dd-item" data-label="${escapeHtml(s.studentName)} ${escapeHtml(s.parentName)}" onclick="selectTeacherStudentFromDropdown('${escapeHtml(s.studentId)}')" style="width:100%;text-align:left;padding:7px 9px;border:none;border-radius:7px;font-size:12px;font-family:inherit;cursor:pointer;display:flex;justify-content:space-between;align-items:center;background:${isSel ? '#eef2ff' : 'transparent'};color:${isSel ? '#4f46e5' : 'var(--text-main)'};font-weight:${isSel ? '800' : '600'};">
+                              <span>🎓 ${escapeHtml(s.studentName)} <span style="font-size:10.5px;color:var(--text-muted);font-weight:500;">(${escapeHtml(s.parentName)})</span></span>
+                              ${isSel ? '<span>✓</span>' : ''}
+                            </button>
+                          `;
+                        }).join('')}
+                      </div>
+                    </div>
+                  </div>
                   <div style="display:flex;gap:4px;flex-wrap:wrap;">
                     ${[
                       { id: 'all', label: 'All' },
