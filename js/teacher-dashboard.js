@@ -6,6 +6,9 @@
 var activeTeacherClassroomId = null;
 var activeTeacherTab = 'overview'; // 'overview' | 'students' | 'tasks' | 'notices' | 'reports'
 var teacherStudentSearch = '';
+var teacherTaskViewMode = 'grouped'; // 'grouped' | 'student'
+var teacherTaskStudentFilter = '';
+var teacherTaskStatusFilter = 'all'; // 'all' | 'pending' | 'submitted' | 'completed'
 
 function showClassroomDialog({
   icon = 'ℹ️',
@@ -770,10 +773,15 @@ function handleAssignClassroomTaskSubmit(e) {
     return;
   }
 
+  const batchId = `batch_${Date.now()}_${Math.floor(Math.random() * 1000)}`;
+  const targetScope = targetMode === 'all' ? 'all' : (selectedIds.length === 1 ? 'individual' : 'specific');
+
   selectedIds.forEach((studentId, idx) => {
     const enr = enrollments.find(item => item.studentId === studentId);
     store.addTask({
       id: `task_cls_${Date.now()}_${idx}_${Math.floor(Math.random() * 1000)}`,
+      batchId,
+      targetScope,
       childId: studentId,
       familyId: enr ? enr.familyId : '',
       title,
@@ -1245,6 +1253,124 @@ function openJoinRequestDetailsModal(enrollmentId) {
   document.body.appendChild(overlay);
 }
 
+function getClassroomTaskBatchKey(t) {
+  return t.batchId || `${t.title || ''}|${t.date || ''}|${t.subjectName || ''}`;
+}
+
+function getGroupedClassroomAssignments(clsTasks) {
+  const map = new Map();
+  clsTasks.forEach(t => {
+    const key = getClassroomTaskBatchKey(t);
+    if (!map.has(key)) {
+      map.set(key, { key, sample: t, tasks: [] });
+    }
+    map.get(key).tasks.push(t);
+  });
+  return Array.from(map.values()).map(group => {
+    const completed = group.tasks.filter(t => t.status === 'completed').length;
+    const submitted = group.tasks.filter(t => t.status === 'submitted').length;
+    const pending = group.tasks.filter(t => t.status !== 'completed' && t.status !== 'submitted').length;
+    return { ...group, completed, submitted, pending, total: group.tasks.length };
+  });
+}
+
+function openTaskBatchStudentsModal(batchKey) {
+  const cls = store.getClassroomById(activeTeacherClassroomId);
+  if (!cls) return;
+  const clsTasks = store.getTasksForClassroom(cls.id);
+  const batchTasks = clsTasks.filter(t => getClassroomTaskBatchKey(t) === batchKey);
+  if (batchTasks.length === 0) return;
+
+  const sample = batchTasks[0];
+  const existing = document.getElementById('task-batch-students-modal');
+  if (existing) existing.remove();
+
+  const overlay = document.createElement('div');
+  overlay.id = 'task-batch-students-modal';
+  overlay.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,0.58);backdrop-filter:blur(3px);z-index:10040;display:flex;align-items:center;justify-content:center;padding:12px;';
+  overlay.onclick = (e) => { if (e.target === overlay) overlay.remove(); };
+  overlay.innerHTML = `
+    <div class="card" style="width:100%;max-width:520px;padding:0;border-radius:16px;background:var(--bg-surface);max-height:88vh;display:flex;flex-direction:column;box-shadow:0 24px 48px rgba(15,23,42,0.26);border:1px solid var(--border-color);font-family:inherit;overflow:hidden;" onclick="event.stopPropagation()">
+      <div style="display:flex;justify-content:space-between;align-items:center;padding:12px 16px;border-bottom:1px solid var(--border-color);">
+        <div>
+          <h3 style="margin:0;font-size:14.5px;font-weight:800;color:var(--text-main);">${sample.subjectIcon || '📝'} ${escapeHtml(sample.title)}</h3>
+          <div style="font-size:11px;color:var(--text-muted);margin-top:2px;">
+            ${escapeHtml(sample.subjectName || '')} • Due: ${escapeHtml(sample.date || '')} • ${batchTasks.length} Student(s)
+          </div>
+        </div>
+        <button type="button" onclick="document.getElementById('task-batch-students-modal').remove()" style="width:28px;height:28px;border-radius:50%;border:1px solid var(--border-color);background:var(--bg-surface-alt);color:var(--text-muted);font-size:12px;font-weight:700;cursor:pointer;display:flex;align-items:center;justify-content:center;">✕</button>
+      </div>
+      <div style="padding:12px 16px;overflow-y:auto;display:flex;flex-direction:column;gap:8px;">
+        ${batchTasks.map(t => {
+          const st = store.getUserById(t.childId);
+          const enr = store.getClassroomEnrollments(cls.id).find(e => e.studentId === t.childId);
+          const stName = (st && st.name) || (enr && enr.studentName) || 'Student';
+          const statusBadge = t.status === 'completed'
+            ? '<span style="font-size:10.5px;font-weight:700;color:#059669;background:#ecfdf5;padding:2px 8px;border-radius:99px;">✅ Done</span>'
+            : (t.status === 'submitted'
+                ? '<span style="font-size:10.5px;font-weight:700;color:#6d28d9;background:#f5f3ff;padding:2px 8px;border-radius:99px;">🔔 Review</span>'
+                : '<span style="font-size:10.5px;font-weight:700;color:#b45309;background:#fffbeb;padding:2px 8px;border-radius:99px;">⏳ Pending</span>');
+          return `
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 10px;border-radius:10px;border:1px solid var(--border-color);background:var(--bg-surface-alt);">
+              <div>
+                <div style="font-size:13px;font-weight:700;color:var(--text-main);">${escapeHtml(stName)}</div>
+                <div style="margin-top:2px;">${statusBadge}</div>
+              </div>
+              <div style="display:flex;gap:6px;align-items:center;">
+                ${t.status === 'submitted' ? `
+                  <button onclick="document.getElementById('task-batch-students-modal').remove(); handleTeacherApproveTask('${escapeHtml(t.id)}');" class="btn btn-primary" style="padding:4px 10px;font-size:11px;">✓ Approve</button>
+                  <button onclick="document.getElementById('task-batch-students-modal').remove(); handleTeacherRevisionTask('${escapeHtml(t.id)}');" class="btn btn-secondary" style="padding:4px 8px;font-size:11px;">↩️</button>
+                ` : ''}
+              </div>
+            </div>
+          `;
+        }).join('')}
+      </div>
+    </div>
+  `;
+  document.body.appendChild(overlay);
+}
+
+function handleDeleteTaskBatch(batchKey) {
+  const cls = store.getClassroomById(activeTeacherClassroomId);
+  if (!cls) return;
+  const clsTasks = store.getTasksForClassroom(cls.id).filter(t => getClassroomTaskBatchKey(t) === batchKey);
+  const unfinished = clsTasks.filter(t => t.status !== 'completed');
+  if (unfinished.length === 0) {
+    showToast('All tasks in this assignment are already completed.', 'info');
+    return;
+  }
+  showClassroomDialog({
+    icon: '🗑️',
+    iconBg: '#fef2f2',
+    title: 'Delete Unfinished Assignment?',
+    message: `Remove ${unfinished.length} pending/submitted task(s) for "${clsTasks[0].title}"? Completed student points remain safe.`,
+    confirmText: 'Delete Assignment',
+    danger: true,
+    onConfirm: () => {
+      unfinished.forEach(t => store.deleteTask(t.id));
+      if (typeof showToast === 'function') showToast(`🗑️ Removed ${unfinished.length} unfinished task(s).`, 'success');
+      renderApp();
+    }
+  });
+}
+
+function handleDeleteSingleClassroomTask(taskId, title) {
+  showClassroomDialog({
+    icon: '🗑️',
+    iconBg: '#fef2f2',
+    title: 'Remove Task?',
+    message: `Delete "${title}" for this student?`,
+    confirmText: 'Delete Task',
+    danger: true,
+    onConfirm: () => {
+      store.deleteTask(taskId);
+      if (typeof showToast === 'function') showToast('🗑️ Task deleted.', 'success');
+      renderApp();
+    }
+  });
+}
+
 function renderTeacherView(root) {
   const currentUser = store.getCurrentUser();
   if (!currentUser) return;
@@ -1527,25 +1653,126 @@ function renderTeacherView(root) {
                 }).join('')}
               </div>
             </div>
-          ` : activeTeacherTab === 'tasks' ? `
-            <div style="display:flex;flex-direction:column;gap:10px;">
-              ${clsTasks.length === 0 ? `<div style="font-size:13px;color:var(--text-muted);padding:16px;">No tasks assigned yet. Click "Assign Task" above.</div>` : clsTasks.map(t => {
-                const st = store.getUserById(t.childId);
-                return `
-                  <div style="border:1px solid var(--border-color);border-radius:12px;padding:12px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;">
-                    <div>
-                      <div style="font-size:13.5px;font-weight:800;">${escapeHtml(t.title)} <span style="font-size:11px;color:#d97706;">(⭐ +${t.points || 10} pts)</span></div>
-                      <div style="font-size:11.5px;color:var(--text-muted);margin-top:2px;">
-                        Student: ${escapeHtml(st ? st.name : 'Student')} • Due: ${escapeHtml(t.date || '')} • Status: <strong>${escapeHtml(t.status)}</strong>
+          ` : activeTeacherTab === 'tasks' ? (() => {
+            const groupedAssignments = getGroupedClassroomAssignments(clsTasks);
+            const studentFilteredTasks = clsTasks.filter(t => {
+              if (teacherTaskStudentFilter && t.childId !== teacherTaskStudentFilter) return false;
+              if (teacherTaskStatusFilter === 'completed' && t.status !== 'completed') return false;
+              if (teacherTaskStatusFilter === 'submitted' && t.status !== 'submitted') return false;
+              if (teacherTaskStatusFilter === 'pending' && (t.status === 'completed' || t.status === 'submitted')) return false;
+              return true;
+            });
+            const selStudentTasks = teacherTaskStudentFilter ? clsTasks.filter(t => t.childId === teacherTaskStudentFilter) : clsTasks;
+            const stDone = selStudentTasks.filter(t => t.status === 'completed').length;
+            const stRev = selStudentTasks.filter(t => t.status === 'submitted').length;
+            const stPend = selStudentTasks.filter(t => t.status !== 'completed' && t.status !== 'submitted').length;
+
+            return `
+            <div style="display:flex;flex-direction:column;gap:12px;">
+              <!-- 2-Way Task Manager Header -->
+              <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;">
+                <div style="display:inline-flex;background:var(--bg-surface-alt);padding:3px;border-radius:10px;border:1px solid var(--border-color);gap:4px;">
+                  <button type="button" onclick="teacherTaskViewMode='grouped';renderApp();" class="btn ${teacherTaskViewMode === 'grouped' ? 'btn-primary' : 'btn-secondary'}" style="font-size:12px;padding:6px 12px;">
+                    📚 Assignments (${groupedAssignments.length})
+                  </button>
+                  <button type="button" onclick="teacherTaskViewMode='student';renderApp();" class="btn ${teacherTaskViewMode === 'student' ? 'btn-primary' : 'btn-secondary'}" style="font-size:12px;padding:6px 12px;">
+                    🎓 By Student
+                  </button>
+                </div>
+                <button type="button" onclick="openAssignClassroomTaskModal(teacherTaskViewMode==='student' && teacherTaskStudentFilter ? teacherTaskStudentFilter : null)" class="btn btn-primary" style="font-size:12px;padding:6px 12px;">
+                  ➕ Assign Task
+                </button>
+              </div>
+
+              ${teacherTaskViewMode === 'grouped' ? `
+                ${groupedAssignments.length === 0 ? `<div style="font-size:13px;color:var(--text-muted);padding:16px;">No tasks assigned yet. Click "Assign Task" above.</div>` : groupedAssignments.map(g => {
+                  const t = g.sample;
+                  const firstSt = store.getUserById(t.childId);
+                  const scopeLabel = g.total === 1
+                    ? `👤 ${escapeHtml(firstSt ? firstSt.name : '1 Student')} only`
+                    : (t.targetScope === 'all' ? `👥 Whole Class (${g.total})` : `🎯 ${g.total} Students`);
+                  return `
+                    <div style="border:1px solid var(--border-color);border-radius:12px;padding:12px 14px;background:var(--bg-surface-alt);display:flex;flex-direction:column;gap:8px;">
+                      <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:8px;">
+                        <div>
+                          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                            <span style="font-size:14px;font-weight:800;color:var(--text-main);">${t.subjectIcon || '📝'} ${escapeHtml(t.title)}</span>
+                            <span style="font-size:10.5px;font-weight:700;background:#eef2ff;color:#4f46e5;padding:2px 8px;border-radius:99px;">${scopeLabel}</span>
+                            <span style="font-size:11px;font-weight:700;color:#d97706;">⭐ +${t.points || 10} pts</span>
+                          </div>
+                          ${t.description ? `<div style="font-size:12px;color:var(--text-muted);margin-top:3px;">${escapeHtml(t.description)}</div>` : ''}
+                          <div style="font-size:11.5px;color:var(--text-muted);margin-top:4px;">
+                            ${escapeHtml(t.subjectName || '')} • ${escapeHtml(t.taskTypeName || t.category || 'Task')} • Due: ${escapeHtml(t.date || '')}
+                          </div>
+                          ${t.attachmentUrl ? `<a href="${escapeHtml(t.attachmentUrl)}" target="_blank" rel="noopener noreferrer" style="font-size:11.5px;color:#4f46e5;font-weight:700;display:inline-block;margin-top:4px;">📎 Open Worksheet Link</a>` : ''}
+                        </div>
+                        <div style="display:flex;gap:6px;align-items:center;">
+                          <button onclick="openTaskBatchStudentsModal('${escapeHtml(g.key)}')" class="btn btn-primary" style="font-size:11.5px;padding:6px 10px;">
+                            👥 Track &amp; Review (${g.total})
+                          </button>
+                          <button onclick="handleDeleteTaskBatch('${escapeHtml(g.key)}')" class="btn btn-secondary" style="font-size:11.5px;padding:6px 8px;color:#dc2626;" title="Delete Unfinished Tasks">🗑️</button>
+                        </div>
                       </div>
-                      ${t.attachmentUrl ? `<a href="${escapeHtml(t.attachmentUrl)}" target="_blank" rel="noopener noreferrer" style="font-size:11.5px;color:#4f46e5;font-weight:700;display:inline-block;margin-top:4px;">📎 Open Worksheet Link</a>` : ''}
+                      <div style="display:flex;flex-wrap:wrap;gap:8px;font-size:11.5px;font-weight:700;padding-top:6px;border-top:1px solid var(--border-color);">
+                        <span style="color:#059669;">✅ ${g.completed} Done</span>
+                        <span style="color:#6d28d9;">🔔 ${g.submitted} Review</span>
+                        <span style="color:#b45309;">⏳ ${g.pending} Pending</span>
+                      </div>
                     </div>
-                    ${t.status === 'submitted' ? `<button onclick="handleTeacherApproveTask('${escapeHtml(t.id)}')" class="btn btn-primary" style="font-size:11.5px;">✓ Approve</button>` : ''}
+                  `;
+                }).join('')}
+              ` : `
+                <!-- Student-Centric Filter Bar -->
+                <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;background:var(--bg-surface-alt);padding:10px;border-radius:12px;border:1px solid var(--border-color);">
+                  <select onchange="teacherTaskStudentFilter=this.value;renderApp();" style="flex:1;min-width:190px;height:34px;padding:0 10px;border:1px solid var(--border-color);border-radius:8px;font-size:12.5px;font-family:inherit;background:var(--bg-surface);">
+                    <option value="" ${!teacherTaskStudentFilter ? 'selected' : ''}>👥 All Enrolled Students (${activeStudents.length})</option>
+                    ${activeStudents.map(s => `<option value="${escapeHtml(s.studentId)}" ${teacherTaskStudentFilter === s.studentId ? 'selected' : ''}>🎓 ${escapeHtml(s.studentName)}</option>`).join('')}
+                  </select>
+                  <div style="display:flex;gap:4px;flex-wrap:wrap;">
+                    ${[
+                      { id: 'all', label: 'All' },
+                      { id: 'pending', label: '⏳ Pending' },
+                      { id: 'submitted', label: '🔔 Review' },
+                      { id: 'completed', label: '✅ Done' }
+                    ].map(f => `
+                      <button type="button" onclick="teacherTaskStatusFilter='${f.id}';renderApp();" class="btn ${teacherTaskStatusFilter === f.id ? 'btn-primary' : 'btn-secondary'}" style="font-size:11px;padding:5px 9px;">${f.label}</button>
+                    `).join('')}
                   </div>
-                `;
-              }).join('')}
+                </div>
+
+                <!-- Summary Strip -->
+                <div style="display:flex;flex-wrap:wrap;gap:10px;font-size:12px;font-weight:700;padding:8px 12px;border-radius:10px;background:#eef2ff;color:#3730a3;">
+                  <span>${teacherTaskStudentFilter ? `🎓 ${escapeHtml((activeStudents.find(s => s.studentId === teacherTaskStudentFilter) || {}).studentName || 'Student')}` : '👥 Entire Class'}:</span>
+                  <span style="color:#059669;">✅ ${stDone} Completed</span>
+                  <span style="color:#6d28d9;">🔔 ${stRev} Awaiting Review</span>
+                  <span style="color:#b45309;">⏳ ${stPend} Pending</span>
+                </div>
+
+                ${studentFilteredTasks.length === 0 ? `<div style="font-size:13px;color:var(--text-muted);padding:16px;">No matching tasks found for this filter.</div>` : studentFilteredTasks.map(t => {
+                  const st = store.getUserById(t.childId);
+                  return `
+                    <div style="border:1px solid var(--border-color);border-radius:12px;padding:10px 12px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;">
+                      <div>
+                        <div style="font-size:13.5px;font-weight:800;">${t.subjectIcon || '📝'} ${escapeHtml(t.title)} <span style="font-size:11px;color:#d97706;">(⭐ +${t.points || 10} pts)</span></div>
+                        ${t.description ? `<div style="font-size:11.5px;color:var(--text-muted);margin-top:2px;">${escapeHtml(t.description)}</div>` : ''}
+                        <div style="font-size:11.5px;color:var(--text-muted);margin-top:2px;">
+                          Student: <strong>${escapeHtml(st ? st.name : 'Student')}</strong> • Due: ${escapeHtml(t.date || '')} • Status: <strong>${escapeHtml(t.status)}</strong>
+                        </div>
+                      </div>
+                      <div style="display:flex;gap:6px;align-items:center;">
+                        ${t.status === 'submitted' ? `
+                          <button onclick="handleTeacherApproveTask('${escapeHtml(t.id)}')" class="btn btn-primary" style="font-size:11.5px;padding:5px 10px;">✓ Approve</button>
+                          <button onclick="handleTeacherRevisionTask('${escapeHtml(t.id)}')" class="btn btn-secondary" style="font-size:11.5px;padding:5px 8px;">↩️</button>
+                        ` : ''}
+                        ${t.status !== 'completed' ? `<button onclick="handleDeleteSingleClassroomTask('${escapeHtml(t.id)}','${escapeHtml(t.title)}')" class="btn btn-secondary" style="font-size:11.5px;padding:5px 8px;color:#dc2626;" title="Delete Task">🗑️</button>` : ''}
+                      </div>
+                    </div>
+                  `;
+                }).join('')}
+              `}
             </div>
-          ` : activeTeacherTab === 'notices' ? `
+            `;
+          })() : activeTeacherTab === 'notices' ? `
             <div style="display:flex;flex-direction:column;gap:10px;">
               ${notices.length === 0 ? `<div style="font-size:13px;color:var(--text-muted);">No notices posted yet.</div>` : notices.map(n => `
                 <div style="border:1px solid #fde68a;background:#fffbeb;border-radius:12px;padding:12px;">
