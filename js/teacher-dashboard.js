@@ -1845,88 +1845,96 @@ function renderClassroomReportsCenter(activeCls, activeStudents, clsTasks, repor
   // Assignment-wise rows
   const taskGroups = getGroupedClassroomAssignments(filteredTasks);
 
+  const controlStyle = 'height:36px;min-height:36px;box-sizing:border-box;padding:6px 12px;line-height:1.35;border:1px solid var(--border-color);border-radius:8px;font-size:12.5px;font-family:inherit;background:var(--bg-surface);color:var(--text-main);vertical-align:middle;';
+  const hasActiveFilter = Boolean(teacherReportStudentFilter || teacherReportSubjectFilter || teacherReportStatusFilter !== 'all' || teacherReportSearch.trim());
+
   return `
-    <div style="display:flex;flex-direction:column;gap:14px;">
-      <!-- Compact Summary KPI Strip -->
-      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;">
-        <div style="padding:10px 12px;border-radius:10px;border:1px solid var(--border-color);background:var(--bg-surface-alt);">
-          <div style="font-size:10.5px;color:var(--text-muted);font-weight:700;">MATCHING TASKS</div>
-          <div style="font-size:18px;font-weight:900;margin-top:2px;">${filteredTasks.length}</div>
+    <div style="display:flex;flex-direction:column;gap:16px;">
+      <!-- Summary KPI Strip -->
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;">
+        <div style="padding:14px 16px;border-radius:12px;border:1px solid var(--border-color);background:var(--bg-surface-alt);">
+          <div style="font-size:10.5px;color:var(--text-muted);font-weight:800;letter-spacing:0.4px;">MATCHING TASKS</div>
+          <div style="font-size:20px;font-weight:900;color:var(--text-main);margin-top:4px;">${filteredTasks.length}</div>
         </div>
-        <div style="padding:10px 12px;border-radius:10px;border:1px solid #a7f3d0;background:#ecfdf5;">
-          <div style="font-size:10.5px;color:#059669;font-weight:700;">COMPLETED</div>
-          <div style="font-size:18px;font-weight:900;color:#059669;margin-top:2px;">${doneTasks.length} (${periodPct}%)</div>
+        <div style="padding:14px 16px;border-radius:12px;border:1px solid #a7f3d0;background:#ecfdf5;">
+          <div style="font-size:10.5px;color:#059669;font-weight:800;letter-spacing:0.4px;">COMPLETED</div>
+          <div style="font-size:20px;font-weight:900;color:#059669;margin-top:4px;">${doneTasks.length} <span style="font-size:13px;font-weight:700;">(${periodPct}%)</span></div>
         </div>
-        <div style="padding:10px 12px;border-radius:10px;border:1px solid #fde68a;background:#fffbeb;">
-          <div style="font-size:10.5px;color:#b45309;font-weight:700;">PENDING / REVIEW</div>
-          <div style="font-size:18px;font-weight:900;color:#b45309;margin-top:2px;">${pendingTasks.length + reviewTasks.length}</div>
+        <div style="padding:14px 16px;border-radius:12px;border:1px solid #fde68a;background:#fffbeb;">
+          <div style="font-size:10.5px;color:#b45309;font-weight:800;letter-spacing:0.4px;">PENDING / REVIEW</div>
+          <div style="font-size:20px;font-weight:900;color:#b45309;margin-top:4px;">${pendingTasks.length + reviewTasks.length}</div>
         </div>
-        <div style="padding:10px 12px;border-radius:10px;border:1px solid #c7d2fe;background:#eef2ff;">
-          <div style="font-size:10.5px;color:#4f46e5;font-weight:700;">POINTS EARNED</div>
-          <div style="font-size:18px;font-weight:900;color:#4f46e5;margin-top:2px;">⭐ ${totalEarnedPts}</div>
+        <div style="padding:14px 16px;border-radius:12px;border:1px solid #c7d2fe;background:#eef2ff;">
+          <div style="font-size:10.5px;color:#4f46e5;font-weight:800;letter-spacing:0.4px;">POINTS EARNED</div>
+          <div style="font-size:20px;font-weight:900;color:#4f46e5;margin-top:4px;">⭐ ${totalEarnedPts}</div>
         </div>
       </div>
 
       <!-- Date Preset + Export Toolbar -->
-      <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;background:var(--bg-surface-alt);padding:10px 12px;border-radius:12px;border:1px solid var(--border-color);">
-        <div style="display:flex;flex-wrap:wrap;gap:5px;align-items:center;">
-          ${[
-            { id: 'this_week', label: 'This Week' },
-            { id: 'this_month', label: 'This Month' },
-            { id: 'all_time', label: 'All Time' },
-            { id: 'custom', label: 'Custom' }
-          ].map(p => `
-            <button type="button" onclick="teacherReportDatePreset='${p.id}';renderApp();" class="btn ${teacherReportDatePreset === p.id ? 'btn-primary' : 'btn-secondary'}" style="font-size:11.5px;padding:5px 10px;">
-              ${p.label}
-            </button>
-          `).join('')}
+      <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;background:var(--bg-surface-alt);padding:10px 14px;border-radius:12px;border:1px solid var(--border-color);">
+        <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
+          <div style="display:inline-flex;flex-wrap:wrap;background:var(--bg-surface);padding:3px;border-radius:9px;border:1px solid var(--border-color);gap:3px;">
+            ${[
+              { id: 'this_week', label: 'This Week' },
+              { id: 'this_month', label: 'This Month' },
+              { id: 'all_time', label: 'All Time' },
+              { id: 'custom', label: 'Custom' }
+            ].map(p => `
+              <button type="button" onclick="teacherReportDatePreset='${p.id}';renderApp();" class="btn ${teacherReportDatePreset === p.id ? 'btn-primary' : 'btn-secondary'}" style="height:30px;padding:0 11px;font-size:11.5px;font-weight:700;display:inline-flex;align-items:center;">
+                ${p.label}
+              </button>
+            `).join('')}
+          </div>
           ${teacherReportDatePreset === 'custom' ? `
-            <input type="date" value="${escapeHtml(teacherReportStartDate)}" onchange="teacherReportStartDate=this.value;renderApp();" style="height:30px;padding:0 8px;border:1px solid var(--border-color);border-radius:7px;font-size:11.5px;font-family:inherit;">
-            <span style="font-size:11px;color:var(--text-muted);">to</span>
-            <input type="date" value="${escapeHtml(teacherReportEndDate)}" onchange="teacherReportEndDate=this.value;renderApp();" style="height:30px;padding:0 8px;border:1px solid var(--border-color);border-radius:7px;font-size:11.5px;font-family:inherit;">
+            <input type="date" value="${escapeHtml(teacherReportStartDate)}" onchange="teacherReportStartDate=this.value;renderApp();" style="${controlStyle}width:auto;">
+            <span style="font-size:11.5px;font-weight:700;color:var(--text-muted);">to</span>
+            <input type="date" value="${escapeHtml(teacherReportEndDate)}" onchange="teacherReportEndDate=this.value;renderApp();" style="${controlStyle}width:auto;">
           ` : ''}
         </div>
-        <div style="display:flex;flex-wrap:wrap;gap:6px;">
-          <button type="button" onclick="exportActiveClassroomReportCsv()" class="btn btn-secondary" style="font-size:11.5px;padding:5px 10px;">⬇️ Export CSV</button>
-          <button type="button" onclick="window.print()" class="btn btn-secondary" style="font-size:11.5px;padding:5px 10px;">🖨️ Print / PDF</button>
-          <button type="button" onclick="copyClassroomWhatsAppSummary()" class="btn btn-secondary" style="font-size:11.5px;padding:5px 10px;">💬 WhatsApp</button>
+        <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
+          <button type="button" onclick="exportActiveClassroomReportCsv()" class="btn btn-secondary" style="height:34px;padding:0 12px;font-size:12px;font-weight:700;display:inline-flex;align-items:center;gap:5px;">⬇️ Export CSV</button>
+          <button type="button" onclick="window.print()" class="btn btn-secondary" style="height:34px;padding:0 12px;font-size:12px;font-weight:700;display:inline-flex;align-items:center;gap:5px;">🖨️ Print / PDF</button>
+          <button type="button" onclick="copyClassroomWhatsAppSummary()" class="btn btn-secondary" style="height:34px;padding:0 12px;font-size:12px;font-weight:700;display:inline-flex;align-items:center;gap:5px;">💬 WhatsApp</button>
         </div>
       </div>
 
       <!-- 4 Tabular Report Sub-Tabs -->
-      <div style="display:flex;gap:6px;overflow-x:auto;border-bottom:1px solid var(--border-color);padding-bottom:10px;">
-        <button type="button" onclick="teacherReportSubTab='tasks_log';renderApp();" class="btn ${teacherReportSubTab === 'tasks_log' ? 'btn-primary' : 'btn-secondary'}" style="font-size:12px;white-space:nowrap;">📋 Detailed Tasks Log (${filteredTasks.length})</button>
-        <button type="button" onclick="teacherReportSubTab='students';renderApp();" class="btn ${teacherReportSubTab === 'students' ? 'btn-primary' : 'btn-secondary'}" style="font-size:12px;white-space:nowrap;">🎓 Student-wise (${studentRows.length})</button>
-        <button type="button" onclick="teacherReportSubTab='assignments';renderApp();" class="btn ${teacherReportSubTab === 'assignments' ? 'btn-primary' : 'btn-secondary'}" style="font-size:12px;white-space:nowrap;">📝 Assignment Summary (${taskGroups.length})</button>
-        <button type="button" onclick="teacherReportSubTab='parent_cards';renderApp();" class="btn ${teacherReportSubTab === 'parent_cards' ? 'btn-primary' : 'btn-secondary'}" style="font-size:12px;white-space:nowrap;">👨‍👩‍👧 Parent Cards (${reports.length})</button>
+      <div style="display:flex;flex-wrap:wrap;gap:6px;background:var(--bg-surface-alt);padding:5px;border-radius:12px;border:1px solid var(--border-color);">
+        <button type="button" onclick="teacherReportSubTab='tasks_log';renderApp();" class="btn ${teacherReportSubTab === 'tasks_log' ? 'btn-primary' : 'btn-secondary'}" style="height:34px;padding:0 13px;font-size:12px;font-weight:700;white-space:nowrap;display:inline-flex;align-items:center;gap:5px;">📋 Detailed Tasks Log (${filteredTasks.length})</button>
+        <button type="button" onclick="teacherReportSubTab='students';renderApp();" class="btn ${teacherReportSubTab === 'students' ? 'btn-primary' : 'btn-secondary'}" style="height:34px;padding:0 13px;font-size:12px;font-weight:700;white-space:nowrap;display:inline-flex;align-items:center;gap:5px;">🎓 Student-wise (${studentRows.length})</button>
+        <button type="button" onclick="teacherReportSubTab='assignments';renderApp();" class="btn ${teacherReportSubTab === 'assignments' ? 'btn-primary' : 'btn-secondary'}" style="height:34px;padding:0 13px;font-size:12px;font-weight:700;white-space:nowrap;display:inline-flex;align-items:center;gap:5px;">📝 Assignment Summary (${taskGroups.length})</button>
+        <button type="button" onclick="teacherReportSubTab='parent_cards';renderApp();" class="btn ${teacherReportSubTab === 'parent_cards' ? 'btn-primary' : 'btn-secondary'}" style="height:34px;padding:0 13px;font-size:12px;font-weight:700;white-space:nowrap;display:inline-flex;align-items:center;gap:5px;">👨‍👩‍👧 Parent Cards (${reports.length})</button>
       </div>
 
       ${(teacherReportSubTab === 'tasks_log' || teacherReportSubTab === 'assignments') ? `
         <!-- Quick Filters for Task Reports -->
-        <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+        <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:var(--bg-surface-alt);padding:10px 12px;border-radius:12px;border:1px solid var(--border-color);">
           ${teacherReportSubTab === 'tasks_log' ? `
-            <select onchange="teacherReportStudentFilter=this.value;renderApp();" style="height:32px;padding:0 8px;border:1px solid var(--border-color);border-radius:8px;font-size:12px;font-family:inherit;background:var(--bg-surface);">
+            <select onchange="teacherReportStudentFilter=this.value;renderApp();" style="${controlStyle}min-width:140px;">
               <option value="">All Students</option>
               ${activeStudents.map(s => `<option value="${escapeHtml(s.studentId)}" ${teacherReportStudentFilter === s.studentId ? 'selected' : ''}>${escapeHtml(s.studentName)}</option>`).join('')}
             </select>
           ` : ''}
-          <select onchange="teacherReportSubjectFilter=this.value;renderApp();" style="height:32px;padding:0 8px;border:1px solid var(--border-color);border-radius:8px;font-size:12px;font-family:inherit;background:var(--bg-surface);">
+          <select onchange="teacherReportSubjectFilter=this.value;renderApp();" style="${controlStyle}min-width:135px;">
             <option value="">All Subjects</option>
             ${uniqueSubjects.map(sub => `<option value="${escapeHtml(sub)}" ${teacherReportSubjectFilter === sub ? 'selected' : ''}>${escapeHtml(sub)}</option>`).join('')}
           </select>
-          <select onchange="teacherReportStatusFilter=this.value;renderApp();" style="height:32px;padding:0 8px;border:1px solid var(--border-color);border-radius:8px;font-size:12px;font-family:inherit;background:var(--bg-surface);">
+          <select onchange="teacherReportStatusFilter=this.value;renderApp();" style="${controlStyle}min-width:135px;">
             <option value="all" ${teacherReportStatusFilter === 'all' ? 'selected' : ''}>All Statuses</option>
             <option value="pending" ${teacherReportStatusFilter === 'pending' ? 'selected' : ''}>⏳ Pending</option>
             <option value="submitted" ${teacherReportStatusFilter === 'submitted' ? 'selected' : ''}>🔔 Submitted</option>
             <option value="completed" ${teacherReportStatusFilter === 'completed' ? 'selected' : ''}>✅ Completed</option>
           </select>
-          <input type="text" value="${escapeHtml(teacherReportSearch)}" oninput="teacherReportSearch=this.value;renderApp();" placeholder="🔍 Search title or description..." style="flex:1;min-width:160px;height:32px;padding:0 10px;border:1px solid var(--border-color);border-radius:8px;font-size:12px;font-family:inherit;background:var(--bg-surface);">
+          <input type="text" value="${escapeHtml(teacherReportSearch)}" oninput="teacherReportSearch=this.value;renderApp();" placeholder="🔍 Search title or description..." style="${controlStyle}flex:1;min-width:180px;">
           ${teacherReportSubTab === 'tasks_log' ? `
-            <select onchange="teacherReportRowLimit=Number(this.value);renderApp();" style="height:32px;padding:0 8px;border:1px solid var(--border-color);border-radius:8px;font-size:12px;font-family:inherit;background:var(--bg-surface);">
+            <select onchange="teacherReportRowLimit=Number(this.value);renderApp();" style="${controlStyle}min-width:135px;">
               <option value="25" ${teacherReportRowLimit === 25 ? 'selected' : ''}>Show 25 rows</option>
               <option value="50" ${teacherReportRowLimit === 50 ? 'selected' : ''}>Show 50 rows</option>
               <option value="0" ${teacherReportRowLimit === 0 ? 'selected' : ''}>Show All (${filteredTasks.length})</option>
             </select>
+          ` : ''}
+          ${hasActiveFilter ? `
+            <button type="button" onclick="teacherReportStudentFilter='';teacherReportSubjectFilter='';teacherReportStatusFilter='all';teacherReportSearch='';renderApp();" class="btn btn-secondary" style="height:36px;padding:0 12px;font-size:12px;font-weight:700;display:inline-flex;align-items:center;">✕ Clear</button>
           ` : ''}
         </div>
       ` : ''}
