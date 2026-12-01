@@ -1469,8 +1469,23 @@ function renderTeacherView(root) {
           </div>
         </div>
 
+        ${activeCls ? `
+          <div style="padding:10px 12px 4px;">
+            <button type="button" onclick="if(typeof toggleMobileSidebar==='function')toggleMobileSidebar(false); openClassroomSwitcherSheet();" title="Switch Classroom" style="width:100%;text-align:left;padding:9px 11px;border-radius:12px;border:1.5px solid #10b981;background:#ecfdf5;cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:8px;font-family:inherit;transition:all 0.15s;">
+              <div style="display:flex;align-items:center;gap:8px;min-width:0;">
+                <span style="font-size:18px;flex-shrink:0;">🏫</span>
+                <div style="min-width:0;">
+                  <div style="font-size:12.5px;font-weight:800;color:#065f46;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(activeCls.name)}</div>
+                  <div style="font-size:10.5px;font-weight:700;color:#047857;">${escapeHtml(activeCls.code)} • ${activeStudents.length} Student${activeStudents.length === 1 ? '' : 's'}</div>
+                </div>
+              </div>
+              <span style="font-size:11px;font-weight:800;color:#059669;flex-shrink:0;">▾</span>
+            </button>
+          </div>
+        ` : ''}
+
         <nav class="sidebar-nav">
-          <div class="sidebar-section-title">Overview &amp; Class</div>
+          <div class="sidebar-section-title">This Classroom</div>
 
           <button class="nav-item ${activeTeacherTab === 'overview' ? 'active' : ''}" onclick="switchTeacherHubTab('overview')">
             <span class="nav-item-icon">📊</span>
@@ -1497,14 +1512,7 @@ function renderTeacherView(root) {
             <span>Reports (${reports.length})</span>
           </button>
 
-          <div class="sidebar-section-title" style="margin-top: 14px;">Classroom Actions</div>
-
-          ${activeCls ? `
-          <button class="nav-item" onclick="if(typeof toggleMobileSidebar==='function')toggleMobileSidebar(false); openAssignClassroomTaskModal();">
-            <span class="nav-item-icon">➕</span>
-            <span>Assign Task</span>
-          </button>
-          ` : ''}
+          <div class="sidebar-section-title" style="margin-top: 14px;">Teacher Account</div>
 
           <button class="nav-item" onclick="if(typeof toggleMobileSidebar==='function')toggleMobileSidebar(false); openCreateClassroomModal();">
             <span class="nav-item-icon">🏫</span>
@@ -1543,9 +1551,9 @@ function renderTeacherView(root) {
 
       <!-- Main Wrapper -->
       <div class="main-wrapper">
-        <!-- Topbar -->
+        <!-- Minimal Topbar (Option 1: Classroom Switcher lives in Sidebar) -->
         <header class="topbar">
-          <div class="topbar-upper">
+          <div class="topbar-upper" style="justify-content:space-between;">
             <div class="topbar-left">
               <button class="mobile-menu-btn" onclick="toggleMobileSidebar(true)" title="Open Menu">
                 ☰
@@ -1553,8 +1561,12 @@ function renderTeacherView(root) {
               <div class="topbar-heading-group">
                 <h2 class="page-heading">${getTeacherPageHeading(activeTeacherTab)}</h2>
                 <div class="topbar-meta-row">
+                  ${activeCls ? `
+                    <button type="button" onclick="openClassroomSwitcherSheet()" style="background:#ecfdf5;color:#065f46;border:1px solid #a7f3d0;border-radius:99px;padding:2px 9px;font-size:11px;font-weight:700;cursor:pointer;font-family:inherit;" title="Switch Classroom">
+                      🏫 ${escapeHtml(activeCls.name)} (${escapeHtml(activeCls.code)}) ▾
+                    </button>
+                  ` : ''}
                   <span class="topbar-parent-greeting">👋 ${escapeHtml(currentUser.name)}</span>
-                  ${currentFamily ? `<span class="family-code-badge">${escapeHtml(currentFamily.code)}</span>` : ''}
                   ${typeof CURRENT_ENV_CONFIG !== 'undefined' ? `
                     <span class="topbar-env-badge" style="color: ${CURRENT_ENV_CONFIG.color}; background: ${CURRENT_ENV_CONFIG.bgColor}; border: 1px solid ${CURRENT_ENV_CONFIG.borderColor};">
                       ${CURRENT_ENV_CONFIG.badge}
@@ -1563,30 +1575,13 @@ function renderTeacherView(root) {
                 </div>
               </div>
             </div>
-          </div>
 
-          ${activeCls ? `
-            <div class="child-switcher-bar">
-              <button type="button" class="btn-child-switcher-pill" onclick="openClassroomSwitcherSheet()" title="Switch Classroom">
-                <div class="child-switcher-pill-left">
-                  <span class="child-switcher-pill-avatar">🏫</span>
-                  <div class="child-switcher-pill-info">
-                    <div class="child-switcher-pill-name">
-                      <span>${escapeHtml(activeCls.name)}</span>
-                      <span class="child-switcher-pill-grade">(${escapeHtml(activeCls.code)})</span>
-                      <span class="child-switcher-pill-dot" title="Active"></span>
-                    </div>
-                    <div class="child-switcher-pill-sub">${classrooms.length > 1 ? `Switch between ${classrooms.length} classrooms` : 'Active Classroom'} • ${activeStudents.length} Student${activeStudents.length === 1 ? '' : 's'}</div>
-                  </div>
-                </div>
-                <span class="child-switcher-pill-arrow">Switch ▾</span>
-              </button>
-
-              <button type="button" class="btn-add-child-header" onclick="openAssignClassroomTaskModal()" title="Assign Task">
+            ${activeCls ? `
+              <button type="button" class="btn-add-child-header" onclick="openAssignClassroomTaskModal()" title="Assign Task" style="flex-shrink:0;">
                 <span>➕</span> <span>Assign Task</span>
               </button>
-            </div>
-          ` : ''}
+            ` : ''}
+          </div>
         </header>
 
         <!-- Main Content Area -->
