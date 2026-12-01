@@ -2053,24 +2053,27 @@ function renderClassroomReportsCenter(activeCls, activeStudents, clsTasks, repor
 
 function renderTeacherClassroomsDirectory(classrooms, activeCls) {
   return `
-    <div style="display:flex;flex-direction:column;gap:14px;">
-      <div class="card" style="padding:14px 16px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;">
-        <div>
-          <div style="font-size:15px;font-weight:900;color:var(--text-main);">🏫 Active Classrooms (${classrooms.length})</div>
-          <div style="font-size:12px;color:var(--text-muted);margin-top:2px;">View all your active classrooms, edit classroom details, copy invite links, or open a classroom to manage it.</div>
+    <div style="display:flex;flex-direction:column;gap:18px;">
+      <div class="card" style="padding:18px 20px;border-radius:16px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:14px;">
+        <div style="display:flex;align-items:center;gap:12px;min-width:0;">
+          <div style="width:42px;height:42px;border-radius:12px;background:#ecfdf5;border:1px solid #a7f3d0;display:flex;align-items:center;justify-content:center;font-size:20px;flex-shrink:0;">🏫</div>
+          <div style="min-width:0;">
+            <div style="font-size:16px;font-weight:900;color:var(--text-main);letter-spacing:-0.2px;">Active Classrooms (${classrooms.length})</div>
+            <div style="font-size:12.5px;color:var(--text-muted);margin-top:2px;line-height:1.4;">Manage your active classrooms, update details, share invite links, or switch into a classroom.</div>
+          </div>
         </div>
-        <button type="button" onclick="openCreateClassroomModal()" class="btn btn-primary" style="font-size:12.5px;font-weight:700;padding:8px 14px;">➕ New Classroom</button>
+        <button type="button" onclick="openCreateClassroomModal()" class="btn btn-primary" style="height:38px;padding:0 16px;font-size:13px;font-weight:700;display:inline-flex;align-items:center;gap:6px;flex-shrink:0;">➕ New Classroom</button>
       </div>
 
       ${classrooms.length === 0 ? `
-        <div class="card" style="padding:36px 20px;text-align:center;">
-          <div style="font-size:38px;margin-bottom:8px;">🏫</div>
-          <div style="font-size:16px;font-weight:800;margin-bottom:6px;">No Active Classrooms Yet</div>
-          <div style="font-size:13px;color:var(--text-muted);max-width:420px;margin:0 auto 14px;">Create your first classroom to get a shareable Class Code, approve students, and assign tasks.</div>
-          <button type="button" onclick="openCreateClassroomModal()" class="btn btn-primary">➕ Create Classroom</button>
+        <div class="card" style="padding:44px 24px;border-radius:16px;text-align:center;">
+          <div style="font-size:42px;margin-bottom:10px;">🏫</div>
+          <div style="font-size:17px;font-weight:800;margin-bottom:6px;color:var(--text-main);">No Active Classrooms Yet</div>
+          <div style="font-size:13.5px;color:var(--text-muted);max-width:440px;margin:0 auto 18px;line-height:1.5;">Create your first classroom to get a shareable Class Code, approve students, and assign tasks.</div>
+          <button type="button" onclick="openCreateClassroomModal()" class="btn btn-primary" style="height:38px;padding:0 18px;font-size:13px;font-weight:700;">➕ Create Classroom</button>
         </div>
       ` : `
-        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px;">
+        <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:16px;align-items:stretch;">
           ${classrooms.map(cls => {
             const isCurrent = activeCls && activeCls.id === cls.id;
             const clsStudents = store.getClassroomEnrollments(cls.id, 'active');
@@ -2084,34 +2087,43 @@ function renderTeacherClassroomsDirectory(classrooms, activeCls) {
             ].filter(Boolean).join(' • ');
 
             return `
-              <div class="card" style="padding:14px;display:flex;flex-direction:column;justify-content:space-between;gap:12px;border:${isCurrent ? '2px solid #10b981' : '1px solid var(--border-color)'};background:${isCurrent ? '#f0fdf4' : 'var(--bg-surface)'};">
-                <div>
-                  <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">
-                    <div style="min-width:0;">
-                      <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-                        <h3 style="margin:0;font-size:15px;font-weight:900;color:var(--text-main);">${escapeHtml(cls.name)}</h3>
-                        ${isCurrent ? `<span style="font-size:10px;font-weight:800;background:#10b981;color:#fff;padding:2px 7px;border-radius:99px;">ACTIVE</span>` : ''}
-                      </div>
-                      <div style="font-size:11.5px;color:var(--text-muted);margin-top:3px;font-weight:600;">${escapeHtml(metaLine)}</div>
+              <div class="card" style="padding:0;border-radius:16px;overflow:hidden;display:flex;flex-direction:column;justify-content:space-between;border:${isCurrent ? '2px solid #10b981' : '1px solid var(--border-color)'};background:${isCurrent ? '#f0fdf4' : 'var(--bg-surface)'};box-shadow:${isCurrent ? '0 8px 24px rgba(16,185,129,0.10)' : 'var(--shadow-sm, 0 2px 8px rgba(15,23,42,0.04))'};">
+                <div style="padding:18px 20px 16px;display:flex;flex-direction:column;gap:12px;">
+                  <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+                    <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.45px;color:var(--text-muted);min-width:0;">${escapeHtml(metaLine)}</div>
+                    <div style="display:inline-flex;align-items:center;gap:6px;flex-shrink:0;">
+                      ${isCurrent ? `<span style="font-size:10px;font-weight:800;background:#10b981;color:#fff;padding:3px 8px;border-radius:99px;letter-spacing:0.4px;">ACTIVE</span>` : ''}
+                      <span style="font-size:11.5px;font-weight:800;background:#ecfdf5;color:#065f46;border:1px solid #a7f3d0;padding:3px 9px;border-radius:8px;letter-spacing:0.6px;">${escapeHtml(cls.code)}</span>
                     </div>
-                    <span style="font-size:11.5px;font-weight:800;background:#ecfdf5;color:#065f46;border:1px solid #a7f3d0;padding:3px 9px;border-radius:8px;letter-spacing:0.6px;flex-shrink:0;">${escapeHtml(cls.code)}</span>
                   </div>
 
-                  ${cls.description ? `<div style="font-size:12px;color:var(--text-muted);margin-top:8px;line-height:1.4;">${escapeHtml(cls.description)}</div>` : ''}
+                  <div>
+                    <h3 style="margin:0;font-size:17px;font-weight:900;color:var(--text-main);line-height:1.3;">${escapeHtml(cls.name)}</h3>
+                    ${cls.description ? `<div style="font-size:12.5px;color:var(--text-muted);margin-top:5px;line-height:1.45;">${escapeHtml(cls.description)}</div>` : ''}
+                  </div>
 
-                  <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;">
-                    <span style="font-size:11.5px;font-weight:700;background:var(--bg-surface-alt);border:1px solid var(--border-color);padding:3px 9px;border-radius:99px;">🎓 ${clsStudents.length} Student${clsStudents.length === 1 ? '' : 's'}</span>
-                    <span style="font-size:11.5px;font-weight:700;background:var(--bg-surface-alt);border:1px solid var(--border-color);padding:3px 9px;border-radius:99px;">📝 ${clsTaskCount} Task${clsTaskCount === 1 ? '' : 's'}</span>
-                    ${clsPending.length > 0 ? `<span style="font-size:11.5px;font-weight:700;background:#fef3c7;color:#92400e;border:1px solid #fde68a;padding:3px 9px;border-radius:99px;">⏳ ${clsPending.length} Pending</span>` : ''}
+                  <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:2px;">
+                    <div style="background:${isCurrent ? '#ffffff' : 'var(--bg-surface-alt)'};border:1px solid ${isCurrent ? '#bbf7d0' : 'var(--border-color)'};border-radius:10px;padding:8px 10px;text-align:center;">
+                      <div style="font-size:10.5px;font-weight:700;color:var(--text-muted);">🎓 Students</div>
+                      <div style="font-size:15px;font-weight:900;color:var(--text-main);margin-top:2px;">${clsStudents.length}</div>
+                    </div>
+                    <div style="background:${isCurrent ? '#ffffff' : 'var(--bg-surface-alt)'};border:1px solid ${isCurrent ? '#bbf7d0' : 'var(--border-color)'};border-radius:10px;padding:8px 10px;text-align:center;">
+                      <div style="font-size:10.5px;font-weight:700;color:var(--text-muted);">📝 Tasks</div>
+                      <div style="font-size:15px;font-weight:900;color:var(--text-main);margin-top:2px;">${clsTaskCount}</div>
+                    </div>
+                    <div style="background:${clsPending.length > 0 ? '#fffbeb' : (isCurrent ? '#ffffff' : 'var(--bg-surface-alt)')};border:1px solid ${clsPending.length > 0 ? '#fde68a' : (isCurrent ? '#bbf7d0' : 'var(--border-color)')};border-radius:10px;padding:8px 10px;text-align:center;">
+                      <div style="font-size:10.5px;font-weight:700;color:${clsPending.length > 0 ? '#92400e' : 'var(--text-muted)'};">${clsPending.length > 0 ? '⏳ Pending' : '✅ Requests'}</div>
+                      <div style="font-size:15px;font-weight:900;color:${clsPending.length > 0 ? '#b45309' : '#059669'};margin-top:2px;">${clsPending.length}</div>
+                    </div>
                   </div>
                 </div>
 
-                <div style="display:flex;flex-wrap:wrap;gap:6px;padding-top:10px;border-top:1px solid var(--border-color);">
-                  <button type="button" onclick="selectTeacherClassroom('${escapeHtml(cls.id)}'); switchTeacherHubTab('overview');" class="btn btn-primary" style="flex:1;min-width:110px;font-size:12px;padding:6px 10px;font-weight:700;">📂 Manage</button>
-                  <button type="button" onclick="openCreateClassroomModal('${escapeHtml(cls.id)}')" class="btn btn-secondary" style="font-size:12px;padding:6px 10px;font-weight:700;" title="Edit Classroom">✏️ Edit</button>
-                  <button type="button" onclick="copyClassroomJoinLink('${escapeHtml(cls.code)}')" class="btn btn-secondary" style="font-size:12px;padding:6px 10px;font-weight:700;" title="Copy Invite Link">📋 Link</button>
-                  <button type="button" onclick="handleArchiveClassroom('${escapeHtml(cls.id)}')" class="btn btn-secondary" style="font-size:12px;padding:6px 9px;" title="Archive Classroom">📦</button>
-                  <button type="button" onclick="handleDeleteClassroom('${escapeHtml(cls.id)}')" class="btn btn-secondary" style="font-size:12px;padding:6px 9px;color:#dc2626;" title="Delete Classroom">🗑️</button>
+                <div style="display:flex;align-items:center;gap:8px;padding:12px 20px;background:${isCurrent ? '#dcfce7' : 'var(--bg-surface-alt)'};border-top:1px solid ${isCurrent ? '#a7f3d0' : 'var(--border-color)'};flex-wrap:wrap;">
+                  <button type="button" onclick="selectTeacherClassroom('${escapeHtml(cls.id)}'); switchTeacherHubTab('overview');" class="btn btn-primary" style="flex:1;min-width:125px;height:36px;padding:0 12px;font-size:12.5px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;gap:6px;">📂 Manage</button>
+                  <button type="button" onclick="openCreateClassroomModal('${escapeHtml(cls.id)}')" class="btn btn-secondary" style="height:36px;padding:0 12px;font-size:12px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;gap:5px;" title="Edit Classroom">✏️ Edit</button>
+                  <button type="button" onclick="copyClassroomJoinLink('${escapeHtml(cls.code)}')" class="btn btn-secondary" style="height:36px;padding:0 12px;font-size:12px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;gap:5px;" title="Copy Invite Link">📋 Link</button>
+                  <button type="button" onclick="handleArchiveClassroom('${escapeHtml(cls.id)}')" class="btn btn-secondary" style="width:36px;height:36px;padding:0;font-size:13px;display:inline-flex;align-items:center;justify-content:center;" title="Archive Classroom">📦</button>
+                  <button type="button" onclick="handleDeleteClassroom('${escapeHtml(cls.id)}')" class="btn btn-secondary" style="width:36px;height:36px;padding:0;font-size:13px;color:#dc2626;display:inline-flex;align-items:center;justify-content:center;" title="Delete Classroom">🗑️</button>
                 </div>
               </div>
             `;
