@@ -158,7 +158,7 @@ function openCreateClassroomModal() {
   document.body.appendChild(modal);
 }
 
-function handleCreateClassroomSubmit(e) {
+async function handleCreateClassroomSubmit(e) {
   e.preventDefault();
   const currentUser = store.getCurrentUser();
   if (!currentUser) return;
@@ -177,6 +177,12 @@ function handleCreateClassroomSubmit(e) {
     return;
   }
 
+  const submitBtn = e.target.querySelector('button[type="submit"]');
+  if (submitBtn) {
+    submitBtn.disabled = true;
+    submitBtn.textContent = '⏳ Creating & Syncing...';
+  }
+
   const created = store.createClassroom({
     teacherId: currentUser.id,
     teacherName: currentUser.name,
@@ -188,6 +194,15 @@ function handleCreateClassroomSubmit(e) {
     subject,
     attachmentUrl
   });
+
+  // Ensure cloud sync completes before showing the shareable CLS-XXX code
+  if (typeof CloudSync !== 'undefined' && CloudSync.isReady()) {
+    await Promise.race([
+      CloudSync.setDoc('classrooms', created.id, created),
+      new Promise(resolve => setTimeout(resolve, 4000))
+    ]);
+  }
+
   activeTeacherClassroomId = created.id;
   const modal = document.getElementById('classroom-create-modal');
   if (modal) modal.remove();

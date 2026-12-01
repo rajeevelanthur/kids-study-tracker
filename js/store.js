@@ -67,12 +67,17 @@ const CloudSync = {
   },
 
   setDoc(collectionName, id, data) {
-    if (!this.isReady() || !id) return;
+    if (!this.isReady() || !id) return Promise.resolve(false);
     try {
-      firestoreDb.collection(collectionName).doc(String(id)).set(data, { merge: true })
-        .catch(err => console.warn(`[CloudSync] setDoc error [${collectionName}/${id}]:`, err));
+      return firestoreDb.collection(collectionName).doc(String(id)).set(data, { merge: true })
+        .then(() => true)
+        .catch(err => {
+          console.warn(`[CloudSync] setDoc error [${collectionName}/${id}]:`, err);
+          return false;
+        });
     } catch (e) {
       console.warn(`[CloudSync] setDoc exception [${collectionName}/${id}]:`, e);
+      return Promise.resolve(false);
     }
   },
 
