@@ -163,8 +163,21 @@ function openClassroomSwitcherSheet() {
   document.body.appendChild(wrapper.firstElementChild);
 }
 
+function getTeacherPageHeading(tab) {
+  switch (tab) {
+    case 'students': return 'Students Directory';
+    case 'tasks': return 'Task Manager';
+    case 'notices': return 'Notices & Materials';
+    case 'reports': return 'Progress Reports';
+    default: return 'Dashboard & Widgets';
+  }
+}
+
 function switchTeacherHubTab(tab) {
   activeTeacherTab = tab;
+  if (typeof toggleMobileSidebar === 'function') {
+    toggleMobileSidebar(false);
+  }
   renderApp();
 }
 
@@ -1438,114 +1451,210 @@ function renderTeacherView(root) {
   const topPerformers = [...studentStats].sort((a, b) => b.pts - a.pts).slice(0, 3);
   const needsAttention = [...studentStats].filter(s => s.pendingCount > 0).sort((a, b) => b.pendingCount - a.pendingCount).slice(0, 3);
 
+  const currentFamily = store.getCurrentFamily();
+  const groupedAssignmentsCount = getGroupedClassroomAssignments(clsTasks).length;
+
   root.innerHTML = `
-    <div style="max-width:1100px;margin:0 auto;padding:16px;display:flex;flex-direction:column;gap:16px;">
-      <!-- Top Bar -->
-      <div class="card" style="padding:14px 18px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;">
-        <div style="display:flex;align-items:center;gap:12px;">
-          <div style="width:42px;height:42px;border-radius:12px;background:#eef2ff;display:flex;align-items:center;justify-content:center;font-size:22px;">🧑‍🏫</div>
+    <div class="dashboard-layout">
+      <!-- Mobile Backdrop -->
+      <div class="sidebar-backdrop" id="sidebar-backdrop" onclick="toggleMobileSidebar(false)"></div>
+
+      <!-- Left Sidebar Navigation (matching Parent Dashboard) -->
+      <aside class="sidebar" id="sidebar">
+        <div class="sidebar-header">
+          <span class="sidebar-logo-icon">🧑‍🏫</span>
           <div>
-            <div style="font-size:16px;font-weight:800;color:var(--text-main);">${escapeHtml(currentUser.name)} — Teacher Hub</div>
-            <div style="font-size:12px;color:var(--text-muted);">${classrooms.length} Active Classroom${classrooms.length === 1 ? '' : 's'}</div>
+            <div class="sidebar-brand-name">Teacher Hub</div>
+            <div class="sidebar-brand-sub">${escapeHtml((currentUser.institution) || (currentFamily && currentFamily.name) || 'Classroom Portal')}</div>
           </div>
         </div>
-        <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;">
-          ${activeCls ? `<button onclick="openAssignClassroomTaskModal()" class="btn btn-primary" style="font-size:12.5px;">➕ Assign Task</button>` : ''}
-          <button onclick="openCreateClassroomModal()" class="btn btn-secondary" style="font-size:12.5px;">🏫 New Class</button>
-          ${archivedClassrooms.length > 0 ? `<button onclick="openArchivedClassroomsModal()" class="btn btn-secondary" style="font-size:12.5px;">📦 Archived (${archivedClassrooms.length})</button>` : ''}
-          ${currentUser.role === 'parent' ? `<button onclick="exitTeacherMode()" class="btn btn-secondary" style="font-size:12.5px;">🏡 Parent View</button>` : ''}
-          <button onclick="handleSignOut()" class="btn btn-secondary" style="font-size:12.5px;">Sign Out</button>
-        </div>
-      </div>
 
-      ${!activeCls ? `
-        <div class="card" style="padding:40px 20px;text-align:center;">
-          <div style="font-size:42px;margin-bottom:10px;">🏫</div>
-          <h2 style="margin:0 0 8px;font-size:18px;font-weight:800;">Create Your First Classroom</h2>
-          <p style="color:var(--text-muted);font-size:13.5px;max-width:440px;margin:0 auto 18px;">
-            Set up a classroom with your syllabus, get a shareable Class Code (CLS-XXX), approve students, and assign homework with Google Drive links.
-          </p>
-          <button onclick="openCreateClassroomModal()" class="btn btn-primary">➕ Create Classroom</button>
-        </div>
-      ` : `
-        <!-- Classroom Switcher (Bottom Sheet Pill matching Parent Dashboard) -->
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
-          <button type="button" class="btn-child-switcher-pill" onclick="openClassroomSwitcherSheet()" title="Switch Classroom" style="flex:1;min-width:240px;">
-            <div class="child-switcher-pill-left">
-              <span class="child-switcher-pill-avatar">🏫</span>
-              <div class="child-switcher-pill-info">
-                <div class="child-switcher-pill-name">
-                  <span>${escapeHtml(activeCls.name)}</span>
-                  <span class="child-switcher-pill-grade">(${escapeHtml(activeCls.code)})</span>
-                  <span class="child-switcher-pill-dot" title="Active"></span>
-                </div>
-                <div class="child-switcher-pill-sub">${classrooms.length > 1 ? `Switch between ${classrooms.length} classrooms` : 'Active Classroom'} • ${activeStudents.length} Student${activeStudents.length === 1 ? '' : 's'}</div>
-              </div>
+        <nav class="sidebar-nav">
+          <div class="sidebar-section-title">Overview &amp; Class</div>
+
+          <button class="nav-item ${activeTeacherTab === 'overview' ? 'active' : ''}" onclick="switchTeacherHubTab('overview')">
+            <span class="nav-item-icon">📊</span>
+            <span>Dashboard &amp; Widgets</span>
+          </button>
+
+          <button class="nav-item ${activeTeacherTab === 'students' ? 'active' : ''}" onclick="switchTeacherHubTab('students')">
+            <span class="nav-item-icon">🎓</span>
+            <span>Students (${activeStudents.length})</span>
+          </button>
+
+          <button class="nav-item ${activeTeacherTab === 'tasks' ? 'active' : ''}" onclick="switchTeacherHubTab('tasks')">
+            <span class="nav-item-icon">📝</span>
+            <span>Tasks (${groupedAssignmentsCount})</span>
+          </button>
+
+          <button class="nav-item ${activeTeacherTab === 'notices' ? 'active' : ''}" onclick="switchTeacherHubTab('notices')">
+            <span class="nav-item-icon">📢</span>
+            <span>Notices (${notices.length})</span>
+          </button>
+
+          <button class="nav-item ${activeTeacherTab === 'reports' ? 'active' : ''}" onclick="switchTeacherHubTab('reports')">
+            <span class="nav-item-icon">📄</span>
+            <span>Reports (${reports.length})</span>
+          </button>
+
+          <div class="sidebar-section-title" style="margin-top: 14px;">Classroom Actions</div>
+
+          ${activeCls ? `
+          <button class="nav-item" onclick="if(typeof toggleMobileSidebar==='function')toggleMobileSidebar(false); openAssignClassroomTaskModal();">
+            <span class="nav-item-icon">➕</span>
+            <span>Assign Task</span>
+          </button>
+          ` : ''}
+
+          <button class="nav-item" onclick="if(typeof toggleMobileSidebar==='function')toggleMobileSidebar(false); openCreateClassroomModal();">
+            <span class="nav-item-icon">🏫</span>
+            <span>New Classroom</span>
+          </button>
+
+          ${archivedClassrooms.length > 0 ? `
+          <button class="nav-item" onclick="if(typeof toggleMobileSidebar==='function')toggleMobileSidebar(false); openArchivedClassroomsModal();">
+            <span class="nav-item-icon">📦</span>
+            <span>Archived (${archivedClassrooms.length})</span>
+          </button>
+          ` : ''}
+
+          ${currentUser.role === 'parent' ? `
+          <button class="nav-item" onclick="if(typeof toggleMobileSidebar==='function')toggleMobileSidebar(false); exitTeacherMode();">
+            <span class="nav-item-icon">🏡</span>
+            <span>Back to Parent View</span>
+          </button>
+          ` : ''}
+        </nav>
+
+        <!-- Sidebar Footer -->
+        <div class="sidebar-footer">
+          <div class="sidebar-user-info">
+            <span class="sidebar-avatar">${currentUser.avatar || '🧑‍🏫'}</span>
+            <div>
+              <div class="sidebar-user-name">${escapeHtml(currentUser.name)}</div>
+              <div class="sidebar-user-role">${currentFamily ? escapeHtml(currentFamily.code) : 'Teacher'}</div>
             </div>
-            <span class="child-switcher-pill-arrow">Switch ▾</span>
+          </div>
+          <button class="btn-sidebar-signout" onclick="handleSignOut()" title="Sign Out">
+            🚪 Exit
           </button>
         </div>
+      </aside>
 
-        <!-- Hero Card -->
-        <div style="background:linear-gradient(135deg,#059669,#0f766e);color:#fff;border-radius:16px;padding:18px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:14px;">
-          <div>
-            <div style="font-size:11px;text-transform:uppercase;letter-spacing:0.6px;opacity:0.85;font-weight:700;">
-              ${escapeHtml(activeCls.institution || 'Classroom')} • ${escapeHtml(activeCls.syllabus || 'General')}${activeCls.grade && activeCls.grade !== 'general' ? ` • Class ${escapeHtml(activeCls.grade)}` : ''}${activeCls.subject ? ` • ${escapeHtml(activeCls.subject)}` : ''}
-            </div>
-            <h2 style="margin:4px 0;font-size:20px;font-weight:900;">${escapeHtml(activeCls.name)}</h2>
-            ${activeCls.description ? `<div style="font-size:12.5px;opacity:0.9;">${escapeHtml(activeCls.description)}</div>` : ''}
-          </div>
-          <div style="display:flex;flex-direction:column;align-items:flex-end;gap:8px;">
-            <div style="display:flex;align-items:center;gap:10px;background:rgba(255,255,255,0.14);padding:10px 14px;border-radius:12px;">
-              <div>
-                <div style="font-size:10px;text-transform:uppercase;opacity:0.85;">Class Code</div>
-                <div style="font-size:17px;font-weight:900;letter-spacing:1.5px;">${escapeHtml(activeCls.code)}</div>
+      <!-- Main Wrapper -->
+      <div class="main-wrapper">
+        <!-- Topbar -->
+        <header class="topbar">
+          <div class="topbar-upper">
+            <div class="topbar-left">
+              <button class="mobile-menu-btn" onclick="toggleMobileSidebar(true)" title="Open Menu">
+                ☰
+              </button>
+              <div class="topbar-heading-group">
+                <h2 class="page-heading">${getTeacherPageHeading(activeTeacherTab)}</h2>
+                <div class="topbar-meta-row">
+                  <span class="topbar-parent-greeting">👋 ${escapeHtml(currentUser.name)}</span>
+                  ${currentFamily ? `<span class="family-code-badge">${escapeHtml(currentFamily.code)}</span>` : ''}
+                  ${typeof CURRENT_ENV_CONFIG !== 'undefined' ? `
+                    <span class="topbar-env-badge" style="color: ${CURRENT_ENV_CONFIG.color}; background: ${CURRENT_ENV_CONFIG.bgColor}; border: 1px solid ${CURRENT_ENV_CONFIG.borderColor};">
+                      ${CURRENT_ENV_CONFIG.badge}
+                    </span>
+                  ` : ''}
+                </div>
               </div>
-              <button onclick="copyClassroomJoinLink('${escapeHtml(activeCls.code)}')" class="btn" style="background:#fff;color:#065f46;font-size:12px;font-weight:800;padding:7px 12px;">
-                📋 Copy Link
+            </div>
+          </div>
+
+          ${activeCls ? `
+            <div class="child-switcher-bar">
+              <button type="button" class="btn-child-switcher-pill" onclick="openClassroomSwitcherSheet()" title="Switch Classroom">
+                <div class="child-switcher-pill-left">
+                  <span class="child-switcher-pill-avatar">🏫</span>
+                  <div class="child-switcher-pill-info">
+                    <div class="child-switcher-pill-name">
+                      <span>${escapeHtml(activeCls.name)}</span>
+                      <span class="child-switcher-pill-grade">(${escapeHtml(activeCls.code)})</span>
+                      <span class="child-switcher-pill-dot" title="Active"></span>
+                    </div>
+                    <div class="child-switcher-pill-sub">${classrooms.length > 1 ? `Switch between ${classrooms.length} classrooms` : 'Active Classroom'} • ${activeStudents.length} Student${activeStudents.length === 1 ? '' : 's'}</div>
+                  </div>
+                </div>
+                <span class="child-switcher-pill-arrow">Switch ▾</span>
+              </button>
+
+              <button type="button" class="btn-add-child-header" onclick="openAssignClassroomTaskModal()" title="Assign Task">
+                <span>➕</span> <span>Assign Task</span>
               </button>
             </div>
-            <div style="display:flex;gap:6px;">
-              <button onclick="openCreateClassroomModal('${escapeHtml(activeCls.id)}')" class="btn" style="background:rgba(255,255,255,0.18);color:#fff;font-size:11px;font-weight:700;padding:4px 10px;border:1px solid rgba(255,255,255,0.28);">✏️ Edit</button>
-              <button onclick="handleArchiveClassroom('${escapeHtml(activeCls.id)}')" class="btn" style="background:rgba(255,255,255,0.18);color:#fff;font-size:11px;font-weight:700;padding:4px 10px;border:1px solid rgba(255,255,255,0.28);">📦 Archive</button>
-              <button onclick="handleDeleteClassroom('${escapeHtml(activeCls.id)}')" class="btn" style="background:rgba(225,29,72,0.85);color:#fff;font-size:11px;font-weight:700;padding:4px 10px;border:1px solid rgba(255,255,255,0.2);">🗑️ Delete</button>
+          ` : ''}
+        </header>
+
+        <!-- Main Content Area -->
+        <main class="dashboard-content">
+          ${!activeCls ? `
+            <div class="card" style="padding:40px 20px;text-align:center;">
+              <div style="font-size:42px;margin-bottom:10px;">🏫</div>
+              <h2 style="margin:0 0 8px;font-size:18px;font-weight:800;">Create Your First Classroom</h2>
+              <p style="color:var(--text-muted);font-size:13.5px;max-width:440px;margin:0 auto 18px;">
+                Set up a classroom with your syllabus, get a shareable Class Code (CLS-XXX), approve students, and assign tasks with Google Drive links.
+              </p>
+              <button onclick="openCreateClassroomModal()" class="btn btn-primary">➕ Create Classroom</button>
             </div>
-          </div>
-        </div>
+          ` : `
+            ${activeTeacherTab === 'overview' ? `
+              <!-- Slim Class Info Bar (Dashboard only) -->
+              <div style="background:linear-gradient(135deg,#059669,#0f766e);color:#fff;border-radius:16px;padding:16px 18px;margin-bottom:16px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;">
+                <div>
+                  <div style="font-size:11px;text-transform:uppercase;letter-spacing:0.6px;opacity:0.85;font-weight:700;">
+                    ${escapeHtml(activeCls.institution || 'Classroom')} • ${escapeHtml(activeCls.syllabus || 'General')}${activeCls.grade && activeCls.grade !== 'general' ? ` • Class ${escapeHtml(activeCls.grade)}` : ''}${activeCls.subject ? ` • ${escapeHtml(activeCls.subject)}` : ''}
+                  </div>
+                  <h2 style="margin:4px 0;font-size:19px;font-weight:900;">${escapeHtml(activeCls.name)}</h2>
+                  ${activeCls.description ? `<div style="font-size:12.5px;opacity:0.9;">${escapeHtml(activeCls.description)}</div>` : ''}
+                </div>
+                <div style="display:flex;flex-direction:column;align-items:flex-end;gap:8px;">
+                  <div style="display:flex;align-items:center;gap:10px;background:rgba(255,255,255,0.14);padding:8px 12px;border-radius:12px;">
+                    <div>
+                      <div style="font-size:10px;text-transform:uppercase;opacity:0.85;">Class Code</div>
+                      <div style="font-size:16px;font-weight:900;letter-spacing:1.5px;">${escapeHtml(activeCls.code)}</div>
+                    </div>
+                    <button onclick="copyClassroomJoinLink('${escapeHtml(activeCls.code)}')" class="btn" style="background:#fff;color:#065f46;font-size:11.5px;font-weight:800;padding:6px 11px;">
+                      📋 Copy Link
+                    </button>
+                  </div>
+                  <div style="display:flex;gap:6px;">
+                    <button onclick="openCreateClassroomModal('${escapeHtml(activeCls.id)}')" class="btn" style="background:rgba(255,255,255,0.18);color:#fff;font-size:11px;font-weight:700;padding:4px 10px;border:1px solid rgba(255,255,255,0.28);">✏️ Edit</button>
+                    <button onclick="handleArchiveClassroom('${escapeHtml(activeCls.id)}')" class="btn" style="background:rgba(255,255,255,0.18);color:#fff;font-size:11px;font-weight:700;padding:4px 10px;border:1px solid rgba(255,255,255,0.28);">📦 Archive</button>
+                    <button onclick="handleDeleteClassroom('${escapeHtml(activeCls.id)}')" class="btn" style="background:rgba(225,29,72,0.85);color:#fff;font-size:11px;font-weight:700;padding:4px 10px;border:1px solid rgba(255,255,255,0.2);">🗑️ Delete</button>
+                  </div>
+                </div>
+              </div>
 
-        <!-- KPI Summary -->
-        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:10px;">
-          <div class="card" onclick="switchTeacherHubTab('students')" style="padding:12px;cursor:pointer;">
-            <div style="font-size:11px;color:var(--text-muted);font-weight:700;">JOINED STUDENTS</div>
-            <div style="font-size:20px;font-weight:900;margin-top:2px;">${activeStudents.length} Active</div>
-          </div>
-          <div class="card" style="padding:12px;border-left:3px solid #d97706;">
-            <div style="font-size:11px;color:#b45309;font-weight:700;">JOIN REQUESTS</div>
-            <div style="font-size:20px;font-weight:900;color:#b45309;margin-top:2px;">${pendingJoins.length} Waiting</div>
-          </div>
-          <div class="card" onclick="switchTeacherHubTab('tasks')" style="padding:12px;cursor:pointer;">
-            <div style="font-size:11px;color:var(--text-muted);font-weight:700;">HOMEWORK TASKS</div>
-            <div style="font-size:20px;font-weight:900;margin-top:2px;">${clsTasks.length} Tasks</div>
-          </div>
-          <div class="card" style="padding:12px;">
-            <div style="font-size:11px;color:#059669;font-weight:700;">COMPLETION RATE</div>
-            <div style="font-size:20px;font-weight:900;color:#059669;margin-top:2px;">${completionPct}%</div>
-          </div>
-          <div class="card" style="padding:12px;border-left:3px solid #7c3aed;">
-            <div style="font-size:11px;color:#6d28d9;font-weight:700;">REVIEW QUEUE</div>
-            <div style="font-size:20px;font-weight:900;color:#6d28d9;margin-top:2px;">${reviewQueue.length} Awaiting</div>
-          </div>
-        </div>
+              <!-- KPI Summary -->
+              <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:10px;margin-bottom:16px;">
+                <div class="card" onclick="switchTeacherHubTab('students')" style="padding:12px;cursor:pointer;">
+                  <div style="font-size:11px;color:var(--text-muted);font-weight:700;">JOINED STUDENTS</div>
+                  <div style="font-size:20px;font-weight:900;margin-top:2px;">${activeStudents.length} Active</div>
+                </div>
+                <div class="card" style="padding:12px;border-left:3px solid #d97706;">
+                  <div style="font-size:11px;color:#b45309;font-weight:700;">JOIN REQUESTS</div>
+                  <div style="font-size:20px;font-weight:900;color:#b45309;margin-top:2px;">${pendingJoins.length} Waiting</div>
+                </div>
+                <div class="card" onclick="switchTeacherHubTab('tasks')" style="padding:12px;cursor:pointer;">
+                  <div style="font-size:11px;color:var(--text-muted);font-weight:700;">ASSIGNMENTS</div>
+                  <div style="font-size:20px;font-weight:900;margin-top:2px;">${groupedAssignmentsCount} Active</div>
+                </div>
+                <div class="card" style="padding:12px;">
+                  <div style="font-size:11px;color:#059669;font-weight:700;">COMPLETION RATE</div>
+                  <div style="font-size:20px;font-weight:900;color:#059669;margin-top:2px;">${completionPct}%</div>
+                </div>
+                <div class="card" style="padding:12px;border-left:3px solid #7c3aed;">
+                  <div style="font-size:11px;color:#6d28d9;font-weight:700;">REVIEW QUEUE</div>
+                  <div style="font-size:20px;font-weight:900;color:#6d28d9;margin-top:2px;">${reviewQueue.length} Awaiting</div>
+                </div>
+              </div>
+            ` : ''}
 
-        <!-- Sub-Tabs -->
-        <div class="card" style="padding:16px;">
-          <div style="display:flex;gap:8px;overflow-x:auto;border-bottom:1px solid var(--border-color);padding-bottom:10px;margin-bottom:16px;">
-            <button onclick="switchTeacherHubTab('overview')" class="btn ${activeTeacherTab === 'overview' ? 'btn-primary' : 'btn-secondary'}" style="font-size:12px;">📊 Widgets</button>
-            <button onclick="switchTeacherHubTab('students')" class="btn ${activeTeacherTab === 'students' ? 'btn-primary' : 'btn-secondary'}" style="font-size:12px;">🎓 Students (${activeStudents.length})</button>
-            <button onclick="switchTeacherHubTab('tasks')" class="btn ${activeTeacherTab === 'tasks' ? 'btn-primary' : 'btn-secondary'}" style="font-size:12px;">📝 Tasks (${clsTasks.length})</button>
-            <button onclick="switchTeacherHubTab('notices')" class="btn ${activeTeacherTab === 'notices' ? 'btn-primary' : 'btn-secondary'}" style="font-size:12px;">📢 Notices (${notices.length})</button>
-            <button onclick="switchTeacherHubTab('reports')" class="btn ${activeTeacherTab === 'reports' ? 'btn-primary' : 'btn-secondary'}" style="font-size:12px;">📄 Reports (${reports.length})</button>
-          </div>
+            <div class="card" style="padding:16px;">
 
           ${activeTeacherTab === 'overview' ? `
             <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:14px;">
@@ -1847,8 +1956,10 @@ function renderTeacherView(root) {
               `).join('')}
             </div>
           `}
-        </div>
-      `}
+            </div>
+          `}
+        </main>
+      </div>
     </div>
   `;
 }
