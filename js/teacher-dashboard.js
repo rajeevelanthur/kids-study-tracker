@@ -873,36 +873,148 @@ function handleTeacherRemoveEnrollment(enrollmentId, studentName) {
 }
 
 function handleTeacherApproveTask(taskId) {
-  showClassroomDialog({
-    icon: '✅',
-    iconBg: '#ecfdf5',
-    title: 'Approve Student Task',
-    message: 'Award points and mark this task as completed.',
-    inputLabel: 'Teacher Remarks (Optional)',
-    inputPlaceholder: 'e.g. Great effort! Well done!',
-    confirmText: 'Approve & Award Points',
-    onConfirm: (remarksInput) => {
-      const remarks = remarksInput || 'Well done!';
-      store.updateTask(taskId, {
-        status: 'completed',
-        teacherRemarks: remarks,
-        approvedAt: new Date().toISOString()
-      });
-      const task = store.getTaskById(taskId);
-      if (task && task.childId) {
-        const child = store.getUserById(task.childId);
-        if (child) {
-          const pts = Number(task.points || 10);
-          store.updateUser(child.id, {
-            weeklyPoints: Number(child.weeklyPoints || 0) + pts,
-            totalPoints: Number(child.totalPoints || 0) + pts
-          });
-        }
-      }
-      if (typeof showToast === 'function') showToast('🎉 Task approved and points awarded!', 'success');
-      renderApp();
-    }
+  const task = store.getTaskById(taskId);
+  if (!task) return;
+  const child = store.getUserById(task.childId) || { name: 'Student' };
+  const stickers = (typeof ENCOURAGEMENT_STICKERS !== 'undefined' && Array.isArray(ENCOURAGEMENT_STICKERS))
+    ? ENCOURAGEMENT_STICKERS
+    : [
+        { icon: '⭐', label: 'Star Student!' },
+        { icon: '🏆', label: 'Awesome!' },
+        { icon: '💯', label: '100% Effort!' },
+        { icon: '🚀', label: 'Super Fast!' },
+        { icon: '🧠', label: 'Smart Thinker!' },
+        { icon: '👏', label: 'Well Done!' }
+      ];
+  const quickChips = (typeof QUICK_REMARK_TEMPLATES !== 'undefined' && Array.isArray(QUICK_REMARK_TEMPLATES))
+    ? QUICK_REMARK_TEMPLATES
+    : ['Excellent work!', 'Neat handwriting!', 'Great effort!', 'Keep it up!'];
+
+  const existing = document.getElementById('teacher-approve-modal');
+  if (existing) existing.remove();
+
+  const overlay = document.createElement('div');
+  overlay.id = 'teacher-approve-modal';
+  overlay.className = 'modal-overlay';
+  overlay.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,0.58);backdrop-filter:blur(3px);z-index:10050;display:flex;align-items:center;justify-content:center;padding:12px;';
+  overlay.onclick = (e) => { if (e.target === overlay) overlay.remove(); };
+
+  overlay.innerHTML = `
+    <div class="modal-card" style="max-width:480px;width:100%;padding:0;border-radius:16px;background:var(--bg-surface);max-height:92vh;overflow-y:auto;box-shadow:0 24px 48px rgba(15,23,42,0.26);border:1px solid var(--border-color);font-family:inherit;" onclick="event.stopPropagation()">
+      <div style="display:flex;justify-content:space-between;align-items:center;padding:12px 16px;border-bottom:1px solid var(--border-color);">
+        <div style="display:flex;align-items:center;gap:9px;">
+          <span style="font-size:24px;">⭐</span>
+          <div>
+            <h3 style="margin:0;font-size:15px;font-weight:800;color:var(--text-main);">Approve Task &amp; Send Sticker</h3>
+            <span style="font-size:11.5px;color:var(--text-muted);font-weight:600;">For ${escapeHtml(child.name)}</span>
+          </div>
+        </div>
+        <button type="button" onclick="document.getElementById('teacher-approve-modal').remove()" style="width:28px;height:28px;border-radius:50%;border:1px solid var(--border-color);background:var(--bg-surface-alt);color:var(--text-muted);font-size:12px;font-weight:700;cursor:pointer;display:flex;align-items:center;justify-content:center;">✕</button>
+      </div>
+
+      <form onsubmit="handleSaveTeacherTaskApproval(event, '${escapeHtml(task.id)}')" style="margin:0;">
+        <div style="padding:12px 16px;display:flex;flex-direction:column;gap:10px;">
+          <!-- Task Summary Box -->
+          <div style="background:var(--bg-surface-alt);border:1px solid var(--border-color);border-radius:10px;padding:10px 12px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:3px;">
+              <span style="font-size:11.5px;font-weight:700;color:var(--primary);">${task.subjectIcon || '📚'} ${escapeHtml(task.subjectName || 'Tuition')}</span>
+              <span class="task-points-pill" style="font-size:11.5px;font-weight:800;">+${task.points || 10} Points</span>
+            </div>
+            <div style="font-size:13.5px;font-weight:800;color:var(--text-main);">${escapeHtml(task.title)}</div>
+          </div>
+
+          <!-- 1. Choose Digital Sticker -->
+          <div>
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+              <span style="font-size:12px;font-weight:700;color:var(--text-main);">1. Choose a Reward Sticker 🎨</span>
+              <span id="teacher-sticker-badge" style="font-size:11px;font-weight:700;color:#047857;background:#ecfdf5;border:1px solid #a7f3d0;padding:2px 8px;border-radius:99px;">
+                ${stickers[0].icon} ${escapeHtml(stickers[0].label)}
+              </span>
+            </div>
+            <input type="hidden" id="teacher-approve-sticker" value="${escapeHtml(stickers[0].icon)}" />
+            <input type="hidden" id="teacher-approve-sticker-text" value="${escapeHtml(stickers[0].label)}" />
+            <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;">
+              ${stickers.map((s, idx) => `
+                <div class="teacher-sticker-opt"
+                     id="t-sticker-opt-${idx}"
+                     onclick="selectTeacherApprovalSticker('${escapeHtml(s.icon)}', '${escapeHtml(s.label)}', ${idx})"
+                     style="cursor:pointer;border:2px solid ${idx === 0 ? 'var(--primary)' : 'var(--border-color)'};background:${idx === 0 ? 'rgba(79,70,229,0.08)' : 'var(--bg-surface)'};border-radius:9px;padding:7px 4px;text-align:center;transition:all 0.15s;">
+                  <div style="font-size:22px;line-height:1;margin-bottom:3px;">${s.icon}</div>
+                  <div style="font-size:10.5px;font-weight:700;color:var(--text-main);line-height:1.15;">${escapeHtml(s.label)}</div>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+
+          <!-- 2. Teacher Remarks + Quick Chips -->
+          <div>
+            <label style="font-size:12px;font-weight:700;color:var(--text-main);display:block;margin-bottom:4px;">2. Teacher Remarks for ${escapeHtml(child.name)} 💬</label>
+            <input type="text" id="teacher-approve-remark-input" value="Excellent work! Well done! ⭐" placeholder="e.g. Great effort! Neat work!" maxlength="150" style="width:100%;height:36px;padding:0 10px;border:1px solid var(--border-color);border-radius:8px;font-size:12.5px;font-family:inherit;background:var(--bg-surface);color:var(--text-main);box-sizing:border-box;" />
+            <div style="display:flex;flex-wrap:wrap;gap:5px;margin-top:7px;">
+              ${quickChips.map(tmpl => `
+                <button type="button" onclick="document.getElementById('teacher-approve-remark-input').value='${escapeHtml(tmpl)}'" style="background:var(--bg-surface-alt);border:1px solid var(--border-color);border-radius:99px;padding:3px 9px;font-size:11px;color:var(--text-muted);cursor:pointer;font-family:inherit;">
+                  + ${escapeHtml(tmpl)}
+                </button>
+              `).join('')}
+            </div>
+          </div>
+        </div>
+
+        <div style="display:flex;justify-content:flex-end;gap:8px;padding:10px 16px;background:var(--bg-surface-alt);border-top:1px solid var(--border-color);">
+          <button type="button" onclick="document.getElementById('teacher-approve-modal').remove()" class="btn btn-secondary" style="height:36px;padding:0 14px;font-size:12.5px;">Cancel</button>
+          <button type="submit" class="btn btn-primary" style="height:36px;padding:0 16px;font-size:12.5px;font-weight:700;">✓ Approve &amp; Award +${task.points || 10} Pts</button>
+        </div>
+      </form>
+    </div>
+  `;
+  document.body.appendChild(overlay);
+}
+
+function selectTeacherApprovalSticker(icon, label, idx) {
+  const iconEl = document.getElementById('teacher-approve-sticker');
+  const textEl = document.getElementById('teacher-approve-sticker-text');
+  const badgeEl = document.getElementById('teacher-sticker-badge');
+  if (iconEl) iconEl.value = icon;
+  if (textEl) textEl.value = label;
+  if (badgeEl) badgeEl.textContent = `${icon} ${label}`;
+
+  document.querySelectorAll('.teacher-sticker-opt').forEach((card, i) => {
+    card.style.borderColor = i === idx ? 'var(--primary)' : 'var(--border-color)';
+    card.style.background = i === idx ? 'rgba(79,70,229,0.08)' : 'var(--bg-surface)';
   });
+}
+
+function handleSaveTeacherTaskApproval(e, taskId) {
+  e.preventDefault();
+  const sticker = document.getElementById('teacher-approve-sticker')?.value || '⭐';
+  const stickerText = document.getElementById('teacher-approve-sticker-text')?.value || 'Star Student!';
+  const remarks = document.getElementById('teacher-approve-remark-input')?.value.trim() || 'Well done!';
+
+  store.updateTask(taskId, {
+    status: 'completed',
+    teacherRemarks: remarks,
+    praiseSticker: sticker,
+    praiseStickerText: stickerText,
+    praiseNote: remarks,
+    approvedAt: new Date().toISOString()
+  });
+
+  const task = store.getTaskById(taskId);
+  if (task && task.childId) {
+    const child = store.getUserById(task.childId);
+    if (child) {
+      const pts = Number(task.points || 10);
+      store.updateUser(child.id, {
+        weeklyPoints: Number(child.weeklyPoints || 0) + pts,
+        totalPoints: Number(child.totalPoints || 0) + pts
+      });
+    }
+  }
+
+  const modal = document.getElementById('teacher-approve-modal');
+  if (modal) modal.remove();
+  if (typeof showToast === 'function') showToast(`🎉 Task approved & ${sticker} sticker sent!`, 'success');
+  renderApp();
 }
 
 function handleTeacherRevisionTask(taskId) {
