@@ -66,18 +66,87 @@ const CloudSync = {
     return typeof firestoreDb !== 'undefined' && firestoreDb !== null && isFirebaseActive;
   },
 
+  getProjectId() {
+    return (typeof CURRENT_ENV_CONFIG !== 'undefined' && CURRENT_ENV_CONFIG.projectId)
+      ? CURRENT_ENV_CONFIG.projectId
+      : 'kids-study-tracker';
+  },
+
+  toRestFields(obj) {
+    const fields = {};
+    Object.keys(obj || {}).forEach(k => {
+      const v = obj[k];
+      if (v === undefined || v === null) return;
+      if (typeof v === 'boolean') fields[k] = { booleanValue: v };
+      else if (typeof v === 'number') fields[k] = Number.isInteger(v) ? { integerValue: String(v) } : { doubleValue: v };
+      else if (typeof v === 'object') fields[k] = { stringValue: JSON.stringify(v) };
+      else fields[k] = { stringValue: String(v) };
+    });
+    return fields;
+  },
+
+  fromRestDoc(doc) {
+    const id = (doc.name || '').split('/').pop();
+    const out = { id };
+    const fields = doc.fields || {};
+    Object.keys(fields).forEach(k => {
+      const val = fields[k];
+      if ('stringValue' in val) {
+        const s = val.stringValue;
+        if ((s.startsWith('{') && s.endsWith('}')) || (s.startsWith('[') && s.endsWith(']'))) {
+          try { out[k] = JSON.parse(s); return; } catch (e) {}
+        }
+        out[k] = s;
+      } else if ('booleanValue' in val) out[k] = val.booleanValue;
+      else if ('integerValue' in val) out[k] = Number(val.integerValue);
+      else if ('doubleValue' in val) out[k] = Number(val.doubleValue);
+    });
+    return out;
+  },
+
+  async restSetDoc(collectionName, id, data) {
+    try {
+      const url = `https://firestore.googleapis.com/v1/projects/${this.getProjectId()}/databases/(default)/documents/${collectionName}/${encodeURIComponent(String(id))}`;
+      const res = await fetch(url, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ fields: this.toRestFields(data) })
+      });
+      return res.ok;
+    } catch (e) {
+      console.warn(`[CloudSync] restSetDoc error [${collectionName}/${id}]:`, e);
+      return false;
+    }
+  },
+
+  async restListCollection(collectionName) {
+    try {
+      const url = `https://firestore.googleapis.com/v1/projects/${this.getProjectId()}/databases/(default)/documents/${collectionName}?pageSize=200`;
+      const res = await fetch(url);
+      if (!res.ok) return [];
+      const json = await res.json();
+      return (json.documents || []).map(d => this.fromRestDoc(d));
+    } catch (e) {
+      console.warn(`[CloudSync] restListCollection error [${collectionName}]:`, e);
+      return [];
+    }
+  },
+
   setDoc(collectionName, id, data) {
-    if (!this.isReady() || !id) return Promise.resolve(false);
+    if (!id) return Promise.resolve(false);
+    if (!this.isReady()) {
+      return this.restSetDoc(collectionName, id, data);
+    }
     try {
       return firestoreDb.collection(collectionName).doc(String(id)).set(data, { merge: true })
         .then(() => true)
         .catch(err => {
-          console.warn(`[CloudSync] setDoc error [${collectionName}/${id}]:`, err);
-          return false;
+          console.warn(`[CloudSync] setDoc error [${collectionName}/${id}], trying REST fallback:`, err);
+          return this.restSetDoc(collectionName, id, data);
         });
     } catch (e) {
-      console.warn(`[CloudSync] setDoc exception [${collectionName}/${id}]:`, e);
-      return Promise.resolve(false);
+      console.warn(`[CloudSync] setDoc exception [${collectionName}/${id}], trying REST fallback:`, e);
+      return this.restSetDoc(collectionName, id, data);
     }
   },
 
@@ -325,26 +394,34 @@ class DataStore {
   async fetchFamilyByCodeFromCloud(code) {
     const localMatch = this.getFamilyByCode(code);
     if (localMatch) return localMatch;
-    if (!CloudSync.isReady() || !code) return null;
+    if (!code) return null;
     try {
       const normalize = str => (str || '').toString().replace(/[-\s_]/g, '').trim().toUpperCase();
       const clean = normalize(code);
-      const snap = await firestoreDb.collection('families').get();
-      let matched = null;
-      const cloudFamilies = [];
-      snap.forEach(doc => {
-        const data = { ...doc.data(), id: doc.id };
-        cloudFamilies.push(data);
-        if (normalize(data.code) === clean) matched = data;
-      });
+      let cloudFamilies = [];
+      if (CloudSync.isReady()) {
+        const snap = await firestoreDb.collection('families').get();
+        snap.forEach(doc => cloudFamilies.push({ ...doc.data(), id: doc.id }));
+      }
+      if (cloudFamilies.length === 0) {
+        cloudFamilies = await CloudSync.restListCollection('families');
+      }
+      const matched = cloudFamilies.find(f => normalize(f.code) === clean) || null;
       if (cloudFamilies.length > 0) {
         this.save(STORAGE_KEYS.FAMILIES, cloudFamilies);
       }
       if (matched) {
-        const usersSnap = await firestoreDb.collection('users').where('familyId', '==', matched.id).get();
+        let cloudUsers = [];
+        if (CloudSync.isReady()) {
+          const usersSnap = await firestoreDb.collection('users').where('familyId', '==', matched.id).get();
+          usersSnap.forEach(doc => cloudUsers.push({ ...doc.data(), id: doc.id }));
+        }
+        if (cloudUsers.length === 0) {
+          const allUsers = await CloudSync.restListCollection('users');
+          cloudUsers = allUsers.filter(u => u.familyId === matched.id);
+        }
         const existingUsers = this.getUsers();
-        usersSnap.forEach(doc => {
-          const u = { ...doc.data(), id: doc.id };
+        cloudUsers.forEach(u => {
           if (!existingUsers.some(ex => ex.id === u.id)) existingUsers.push(u);
         });
         this.save(STORAGE_KEYS.USERS, existingUsers);
@@ -1298,18 +1375,19 @@ class DataStore {
   async fetchClassroomByCodeFromCloud(code) {
     const localMatch = this.getClassroomByCode(code);
     if (localMatch) return localMatch;
-    if (!CloudSync.isReady() || !code) return null;
+    if (!code) return null;
     try {
       const normalize = str => (str || '').toString().replace(/[-\s_]/g, '').trim().toUpperCase();
       const clean = normalize(code);
-      const snap = await firestoreDb.collection('classrooms').get();
-      let matched = null;
-      const cloudClassrooms = [];
-      snap.forEach(doc => {
-        const data = { ...doc.data(), id: doc.id };
-        cloudClassrooms.push(data);
-        if (normalize(data.code) === clean && data.status !== 'deleted') matched = data;
-      });
+      let cloudClassrooms = [];
+      if (CloudSync.isReady()) {
+        const snap = await firestoreDb.collection('classrooms').get();
+        snap.forEach(doc => cloudClassrooms.push({ ...doc.data(), id: doc.id }));
+      }
+      if (cloudClassrooms.length === 0) {
+        cloudClassrooms = await CloudSync.restListCollection('classrooms');
+      }
+      const matched = cloudClassrooms.find(c => normalize(c.code) === clean && c.status !== 'deleted') || null;
       if (cloudClassrooms.length > 0) {
         this.save(STORAGE_KEYS.CLASSROOMS, cloudClassrooms);
       }

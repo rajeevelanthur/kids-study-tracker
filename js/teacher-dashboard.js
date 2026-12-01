@@ -195,12 +195,18 @@ async function handleCreateClassroomSubmit(e) {
     attachmentUrl
   });
 
-  // Ensure cloud sync completes before showing the shareable CLS-XXX code
-  if (typeof CloudSync !== 'undefined' && CloudSync.isReady()) {
-    await Promise.race([
+  // Ensure cloud sync completes (SDK or REST fallback) before showing the shareable CLS-XXX code
+  let synced = false;
+  if (typeof CloudSync !== 'undefined') {
+    synced = await Promise.race([
       CloudSync.setDoc('classrooms', created.id, created),
-      new Promise(resolve => setTimeout(resolve, 4000))
+      new Promise(resolve => setTimeout(() => resolve(false), 5000))
     ]);
+  }
+  if (!synced && typeof showToast === 'function') {
+    showToast('⚠️ Saved locally, but cloud sync had a delay. Check your internet connection.', 'warning');
+  } else if (synced && typeof showToast === 'function') {
+    showToast(`☁️ Classroom "${created.name}" (${created.code}) synced to cloud!`, 'success');
   }
 
   activeTeacherClassroomId = created.id;
