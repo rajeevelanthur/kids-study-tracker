@@ -49,6 +49,11 @@ function getActiveEnvironment() {
     const urlParams = new URLSearchParams(window.location.search);
     const envParam = urlParams.get('env') || (urlParams.has('demo') ? 'demo' : null);
     if (envParam === 'demo') {
+      try {
+        if (!hostname || hostname === 'localhost' || hostname === '127.0.0.1') {
+          localStorage.setItem('kst_selected_env', 'demo');
+        }
+      } catch (e) {}
       return 'demo';
     }
     if (envParam === 'production') {

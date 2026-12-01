@@ -167,7 +167,9 @@ function switchTeacherHubTab(tab) {
 
 function copyClassroomJoinLink(code) {
   const baseUrl = window.location.origin + window.location.pathname;
-  const joinUrl = `${baseUrl}?join=${encodeURIComponent(code)}`;
+  const isLocalhost = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
+  const envSuffix = (isLocalhost && typeof CURRENT_ENV_KEY !== 'undefined' && CURRENT_ENV_KEY === 'demo') ? '&env=demo' : '';
+  const joinUrl = `${baseUrl}?join=${encodeURIComponent(code)}${envSuffix}`;
   if (navigator.clipboard && navigator.clipboard.writeText) {
     navigator.clipboard.writeText(joinUrl).then(() => {
       if (typeof showToast === 'function') {
