@@ -10,6 +10,8 @@ var teacherTaskViewMode = 'grouped'; // 'grouped' | 'student'
 var teacherTaskWeekScope = 'active_week'; // 'active_week' | 'due_today' | 'overdue' | 'completed_week' | 'all_history'
 var teacherTaskStudentFilter = '';
 var teacherTaskStatusFilter = 'all'; // 'all' | 'pending' | 'submitted' | 'completed'
+var teacherActivityChartMode = 'this_week'; // 'this_week' | 'last_7_days'
+var teacherActivitySelectedDay = '';
 var teacherReportSubTab = 'tasks_log'; // 'tasks_log' | 'students' | 'assignments' | 'parent_cards'
 var teacherReportDatePreset = 'this_month'; // 'this_week' | 'this_month' | 'all_time' | 'custom'
 var teacherReportStartDate = '';
@@ -2113,6 +2115,253 @@ function renderClassroomReportsCenter(activeCls, activeStudents, clsTasks, repor
   `;
 }
 
+function highlightTeacherDonutSlice(label, count, pct, color) {
+  const valEl = document.getElementById('teacher-donut-center-val');
+  const lblEl = document.getElementById('teacher-donut-center-lbl');
+  if (valEl) {
+    valEl.textContent = `${count} (${pct}%)`;
+    valEl.style.color = color;
+  }
+  if (lblEl) lblEl.textContent = label;
+}
+
+function resetTeacherDonutCenter(defaultPct) {
+  const valEl = document.getElementById('teacher-donut-center-val');
+  const lblEl = document.getElementById('teacher-donut-center-lbl');
+  if (valEl) {
+    valEl.textContent = `${defaultPct}%`;
+    valEl.style.color = 'var(--text-main)';
+  }
+  if (lblEl) lblEl.textContent = 'Weekly Done';
+}
+
+function openTeacherTasksWithFilter(weekScope, statusFilter = 'all') {
+  teacherTaskWeekScope = weekScope || 'active_week';
+  teacherTaskStatusFilter = statusFilter || 'all';
+  teacherTaskViewMode = 'student';
+  teacherTaskStudentFilter = '';
+  switchTeacherHubTab('tasks');
+}
+
+function openTeacherStudentTasks(studentId) {
+  teacherTaskViewMode = 'student';
+  teacherTaskWeekScope = 'active_week';
+  teacherTaskStatusFilter = 'all';
+  teacherTaskStudentFilter = studentId || '';
+  switchTeacherHubTab('tasks');
+}
+
+function toggleTeacherActivityDay(dateStr) {
+  teacherActivitySelectedDay = (teacherActivitySelectedDay === dateStr) ? '' : dateStr;
+  renderApp();
+}
+
+function renderTeacherInteractiveWidgets(activeCls, activeStudents, clsTasks, weeklyTaskData) {
+  if (!activeCls) return '';
+
+  // 1. Weekly Task Status Donut Data
+  const weekAll = weeklyTaskData.dashboardAllTasks;
+  const doneCount = weeklyTaskData.completedThisWeekTasks.length;
+  const revCount = weeklyTaskData.submittedTasks.length;
+  const dueTodayCount = weeklyTaskData.activeTasks.filter(t => t.date === TODAY_STR && t.status !== 'submitted').length;
+  const overdueCount = weeklyTaskData.activeTasks.filter(t => t.date && t.date < TODAY_STR && t.status !== 'submitted').length;
+  const upcomingCount = weeklyTaskData.activeTasks.filter(t => (!t.date || t.date > TODAY_STR) && t.status !== 'submitted').length;
+  const totalWeek = weekAll.length;
+  const overallPct = totalWeek > 0 ? Math.round((doneCount / totalWeek) * 100) : 0;
+
+  const slices = [
+    { id: 'completed', label: 'Completed', count: doneCount, color: '#10b981', weekScope: 'completed_week', statusFilter: 'completed' },
+    { id: 'review', label: 'Awaiting Review', count: revCount, color: '#8b5cf6', weekScope: 'active_week', statusFilter: 'submitted' },
+    { id: 'due_today', label: 'Due Today', count: dueTodayCount, color: '#f59e0b', weekScope: 'due_today', statusFilter: 'all' },
+    { id: 'overdue', label: 'Overdue', count: overdueCount, color: '#ef4444', weekScope: 'overdue', statusFilter: 'all' },
+    { id: 'upcoming', label: 'Upcoming', count: upcomingCount, color: '#3b82f6', weekScope: 'active_week', statusFilter: 'pending' }
+  ];
+
+  const radius = 50;
+  const circ = 2 * Math.PI * radius;
+  let accLen = 0;
+  const svgSlices = totalWeek > 0
+    ? slices.filter(s => s.count > 0).map(s => {
+        const len = (s.count / totalWeek) * circ;
+        const offset = -accLen;
+        accLen += len;
+        const pct = Math.round((s.count / totalWeek) * 100);
+        return `<circle cx="68" cy="68" r="${radius}" fill="transparent" stroke="${s.color}" stroke-width="18"
+          stroke-dasharray="${len.toFixed(2)} ${circ.toFixed(2)}" stroke-dashoffset="${offset.toFixed(2)}"
+          style="cursor:pointer;transition:stroke-width 0.15s ease;"
+          onmouseenter="this.setAttribute('stroke-width','21'); highlightTeacherDonutSlice('${escapeHtml(s.label)}', ${s.count}, ${pct}, '${s.color}');"
+          onmouseleave="this.setAttribute('stroke-width','18'); resetTeacherDonutCenter(${overallPct});"
+          onclick="openTeacherTasksWithFilter('${s.weekScope}', '${s.statusFilter}')" />`;
+      }).join('')
+    : `<circle cx="68" cy="68" r="${radius}" fill="transparent" stroke="#e2e8f0" stroke-width="18" />`;
+
+  // 2. 7-Day Activity Trend Data
+  const daySlots = [];
+  const baseDate = new Date((teacherActivityChartMode === 'this_week' ? weeklyTaskData.currentWeek.mondayStr : TODAY_STR) + 'T00:00:00');
+  if (teacherActivityChartMode === 'last_7_days') baseDate.setDate(baseDate.getDate() - 6);
+  const shortDays = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  for (let i = 0; i < 7; i++) {
+    const d = new Date(baseDate);
+    d.setDate(baseDate.getDate() + i);
+    const yyyy = d.getFullYear();
+    const mm = String(d.getMonth() + 1).padStart(2, '0');
+    const dd = String(d.getDate()).padStart(2, '0');
+    const dateStr = `${yyyy}-${mm}-${dd}`;
+    const dayTasks = clsTasks.filter(t => t.date === dateStr || (t.approvedAt && t.approvedAt.slice(0, 10) === dateStr));
+    const completed = dayTasks.filter(t => t.status === 'completed').length;
+    const submitted = dayTasks.filter(t => t.status === 'submitted').length;
+    const pending = dayTasks.filter(t => t.status !== 'completed' && t.status !== 'submitted').length;
+    daySlots.push({
+      dateStr,
+      dayLabel: shortDays[d.getDay()],
+      shortNum: dd,
+      completed,
+      submitted,
+      pending,
+      total: completed + submitted + pending,
+      isToday: dateStr === TODAY_STR
+    });
+  }
+  const maxDayTotal = Math.max(1, ...daySlots.map(d => d.total));
+  const selectedDayObj = teacherActivitySelectedDay ? daySlots.find(d => d.dateStr === teacherActivitySelectedDay) : null;
+
+  // 3. Student Progress Rings Data
+  const ringCirc = 2 * Math.PI * 15;
+  const studentRings = activeStudents.map(s => {
+    const stWeek = weekAll.filter(t => t.childId === s.studentId);
+    const stDone = stWeek.filter(t => t.status === 'completed').length;
+    const stOverdue = stWeek.filter(t => t.status !== 'completed' && t.date && t.date < TODAY_STR).length;
+    const stDueToday = stWeek.filter(t => t.status !== 'completed' && t.date === TODAY_STR).length;
+    const stPct = stWeek.length > 0 ? Math.round((stDone / stWeek.length) * 100) : 0;
+    const stColor = stOverdue > 0 ? '#ef4444' : (stDueToday > 0 ? '#f59e0b' : '#10b981');
+    const stBadge = stOverdue > 0
+      ? `🔴 ${stOverdue} Overdue`
+      : (stDueToday > 0 ? `🟡 ${stDueToday} Due Today` : (stWeek.length > 0 && stDone === stWeek.length ? '✅ All Done' : '🟢 On Track'));
+    return { ...s, stDone, stTotal: stWeek.length, stPct, stColor, stBadge };
+  }).sort((a, b) => a.stPct - b.stPct);
+
+  return `
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:14px;margin-bottom:14px;">
+      <!-- Widget 1: Interactive Task Status Donut Chart -->
+      <div style="border:1px solid var(--border-color);background:var(--bg-surface-alt);border-radius:14px;padding:14px;display:flex;flex-direction:column;justify-content:space-between;gap:10px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+          <div>
+            <div style="font-size:13.5px;font-weight:800;color:var(--text-main);">🍩 Weekly Task Status</div>
+            <div style="font-size:11px;color:var(--text-muted);">Hover to inspect • Click slice to filter</div>
+          </div>
+          <span style="font-size:11px;font-weight:800;background:#eef2ff;color:#4f46e5;padding:3px 8px;border-radius:99px;">${totalWeek} Total</span>
+        </div>
+        <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;justify-content:center;">
+          <div style="position:relative;width:136px;height:136px;flex-shrink:0;">
+            <svg viewBox="0 0 136 136" style="width:136px;height:136px;transform:rotate(-90deg);">
+              ${svgSlices}
+            </svg>
+            <div style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:none;text-align:center;padding:8px;">
+              <div id="teacher-donut-center-val" style="font-size:18px;font-weight:900;color:var(--text-main);line-height:1.1;">${overallPct}%</div>
+              <div id="teacher-donut-center-lbl" style="font-size:10px;font-weight:700;color:var(--text-muted);margin-top:2px;">Weekly Done</div>
+            </div>
+          </div>
+          <div style="flex:1;min-width:135px;display:flex;flex-direction:column;gap:5px;">
+            ${slices.map(s => {
+              const pct = totalWeek > 0 ? Math.round((s.count / totalWeek) * 100) : 0;
+              return `
+                <button type="button" onclick="openTeacherTasksWithFilter('${s.weekScope}', '${s.statusFilter}')"
+                  onmouseenter="highlightTeacherDonutSlice('${escapeHtml(s.label)}', ${s.count}, ${pct}, '${s.color}')"
+                  onmouseleave="resetTeacherDonutCenter(${overallPct})"
+                  style="display:flex;align-items:center;justify-content:space-between;gap:6px;padding:4px 8px;border-radius:8px;border:1px solid var(--border-color);background:var(--bg-surface);cursor:pointer;font-family:inherit;font-size:11.5px;">
+                  <span style="display:inline-flex;align-items:center;gap:6px;font-weight:700;color:var(--text-main);">
+                    <span style="width:9px;height:9px;border-radius:50%;background:${s.color};display:inline-block;"></span>
+                    ${s.label}
+                  </span>
+                  <strong style="color:${s.color};">${s.count}</strong>
+                </button>
+              `;
+            }).join('')}
+          </div>
+        </div>
+      </div>
+
+      <!-- Widget 3: Interactive 7-Day Activity Bar Chart -->
+      <div style="border:1px solid var(--border-color);background:var(--bg-surface-alt);border-radius:14px;padding:14px;display:flex;flex-direction:column;justify-content:space-between;gap:10px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+          <div>
+            <div style="font-size:13.5px;font-weight:800;color:var(--text-main);">📈 7-Day Activity Trend</div>
+            <div style="font-size:11px;color:var(--text-muted);">Click a day bar for breakdown</div>
+          </div>
+          <div style="display:inline-flex;background:var(--bg-surface);border:1px solid var(--border-color);border-radius:8px;padding:2px;gap:2px;">
+            <button type="button" onclick="teacherActivityChartMode='this_week';teacherActivitySelectedDay='';renderApp();" style="border:none;border-radius:6px;padding:3px 8px;font-size:10.5px;font-weight:700;cursor:pointer;font-family:inherit;background:${teacherActivityChartMode === 'this_week' ? '#4f46e5' : 'transparent'};color:${teacherActivityChartMode === 'this_week' ? '#fff' : 'var(--text-muted)'};">This Week</button>
+            <button type="button" onclick="teacherActivityChartMode='last_7_days';teacherActivitySelectedDay='';renderApp();" style="border:none;border-radius:6px;padding:3px 8px;font-size:10.5px;font-weight:700;cursor:pointer;font-family:inherit;background:${teacherActivityChartMode === 'last_7_days' ? '#4f46e5' : 'transparent'};color:${teacherActivityChartMode === 'last_7_days' ? '#fff' : 'var(--text-muted)'};">Last 7d</button>
+          </div>
+        </div>
+
+        <div style="display:grid;grid-template-columns:repeat(7,1fr);gap:6px;align-items:end;height:122px;padding:8px 6px 4px;background:var(--bg-surface);border:1px solid var(--border-color);border-radius:10px;">
+          ${daySlots.map(d => {
+            const doneH = d.total > 0 ? Math.round((d.completed / maxDayTotal) * 76) : 0;
+            const revH = d.total > 0 ? Math.round((d.submitted / maxDayTotal) * 76) : 0;
+            const pendH = d.total > 0 ? Math.round((d.pending / maxDayTotal) * 76) : 0;
+            const isSel = teacherActivitySelectedDay === d.dateStr;
+            return `
+              <button type="button" onclick="toggleTeacherActivityDay('${d.dateStr}')" title="${d.dayLabel} (${d.dateStr}): ${d.completed} done, ${d.submitted} review, ${d.pending} pending"
+                style="border:${isSel ? '1.5px solid #4f46e5' : '1px solid transparent'};background:${isSel ? '#eef2ff' : 'transparent'};border-radius:8px;padding:4px 2px;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;font-family:inherit;">
+                <div style="font-size:10px;font-weight:800;color:var(--text-muted);margin-bottom:3px;">${d.total > 0 ? d.total : ''}</div>
+                <div style="width:18px;display:flex;flex-direction:column-reverse;border-radius:5px;overflow:hidden;background:#f1f5f9;min-height:4px;">
+                  ${doneH > 0 ? `<div style="height:${doneH}px;background:#10b981;"></div>` : ''}
+                  ${revH > 0 ? `<div style="height:${revH}px;background:#8b5cf6;"></div>` : ''}
+                  ${pendH > 0 ? `<div style="height:${pendH}px;background:#f59e0b;"></div>` : ''}
+                </div>
+                <div style="font-size:10px;font-weight:${d.isToday ? '900' : '700'};color:${d.isToday ? '#4f46e5' : 'var(--text-muted)'};margin-top:4px;">${d.dayLabel}</div>
+              </button>
+            `;
+          }).join('')}
+        </div>
+
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;font-size:11px;">
+          ${selectedDayObj ? `
+            <span style="font-weight:700;color:var(--text-main);">📅 ${selectedDayObj.dayLabel} (${selectedDayObj.dateStr}): ✅ ${selectedDayObj.completed} • 🔔 ${selectedDayObj.submitted} • ⏳ ${selectedDayObj.pending}</span>
+          ` : `
+            <span style="color:var(--text-muted);font-weight:600;">🟢 Done &nbsp; 🟣 Review &nbsp; 🟡 Pending</span>
+          `}
+        </div>
+      </div>
+
+      <!-- Widget 4: Interactive Student Progress Rings -->
+      <div style="border:1px solid var(--border-color);background:var(--bg-surface-alt);border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:10px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+          <div>
+            <div style="font-size:13.5px;font-weight:800;color:var(--text-main);">🎯 Student Progress Rings</div>
+            <div style="font-size:11px;color:var(--text-muted);">Click student to view tasks • ➕ to assign</div>
+          </div>
+          <span style="font-size:11px;font-weight:800;background:#ecfdf5;color:#059669;padding:3px 8px;border-radius:99px;">${activeStudents.length} Students</span>
+        </div>
+
+        <div style="display:flex;flex-direction:column;gap:6px;max-height:178px;overflow-y:auto;padding-right:2px;">
+          ${studentRings.length === 0 ? `<div style="font-size:12px;color:var(--text-muted);padding:12px 0;">No active students enrolled yet.</div>` : studentRings.map(sr => {
+            const offset = ringCirc - (sr.stPct / 100) * ringCirc;
+            return `
+              <div onclick="openTeacherStudentTasks('${escapeHtml(sr.studentId)}')" style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 9px;background:var(--bg-surface);border:1px solid var(--border-color);border-radius:10px;cursor:pointer;">
+                <div style="display:flex;align-items:center;gap:9px;min-width:0;flex:1;">
+                  <div style="position:relative;width:36px;height:36px;flex-shrink:0;">
+                    <svg viewBox="0 0 36 36" style="width:36px;height:36px;transform:rotate(-90deg);">
+                      <circle cx="18" cy="18" r="15" fill="transparent" stroke="#e2e8f0" stroke-width="4" />
+                      <circle cx="18" cy="18" r="15" fill="transparent" stroke="${sr.stColor}" stroke-width="4" stroke-linecap="round" stroke-dasharray="${ringCirc.toFixed(2)}" stroke-dashoffset="${offset.toFixed(2)}" />
+                    </svg>
+                    <div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:9px;font-weight:900;color:var(--text-main);">${sr.stPct}%</div>
+                  </div>
+                  <div style="min-width:0;">
+                    <div style="font-size:12.5px;font-weight:800;color:var(--text-main);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(sr.studentName)}</div>
+                    <div style="font-size:10.5px;color:var(--text-muted);font-weight:600;">${sr.stDone}/${sr.stTotal} done • ${sr.stBadge}</div>
+                  </div>
+                </div>
+                <button type="button" onclick="event.stopPropagation(); openAssignClassroomTaskModal('${escapeHtml(sr.studentId)}');" class="btn btn-secondary" style="height:28px;padding:0 8px;font-size:11px;font-weight:700;flex-shrink:0;" title="Assign Task to ${escapeHtml(sr.studentName)}">➕</button>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      </div>
+    </div>
+  `;
+}
+
 function renderTeacherClassroomsDirectory(classrooms, activeCls) {
   return `
     <div style="display:flex;flex-direction:column;gap:12px;">
@@ -2446,6 +2695,7 @@ function renderTeacherView(root) {
             <div class="card" style="padding:16px;">
 
           ${activeTeacherTab === 'overview' ? `
+            ${renderTeacherInteractiveWidgets(activeCls, activeStudents, clsTasks, weeklyTaskData)}
             <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:14px;">
               <!-- Pending Join Requests -->
               <div style="border:1px solid #fde68a;background:#fffbeb;border-radius:12px;padding:14px;">
