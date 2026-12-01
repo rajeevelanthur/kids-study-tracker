@@ -2675,27 +2675,27 @@ function renderTeacherView(root) {
                 </div>
               </div>
 
-              <!-- KPI Summary -->
-              <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:10px;margin-bottom:16px;">
-                <div class="card" onclick="switchTeacherHubTab('students')" style="padding:12px;cursor:pointer;">
-                  <div style="font-size:11px;color:var(--text-muted);font-weight:700;">JOINED STUDENTS</div>
-                  <div style="font-size:20px;font-weight:900;margin-top:2px;">${activeStudents.length} Active</div>
+              <!-- Slim Single-Row KPI Summary -->
+              <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:8px;margin-bottom:12px;">
+                <div class="card" onclick="switchTeacherHubTab('students')" style="padding:8px 12px;border-radius:10px;cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:6px;">
+                  <span style="font-size:11px;color:var(--text-muted);font-weight:700;white-space:nowrap;">🎓 Students</span>
+                  <strong style="font-size:15px;font-weight:900;color:var(--text-main);">${activeStudents.length}</strong>
                 </div>
-                <div class="card" style="padding:12px;border-left:3px solid #d97706;">
-                  <div style="font-size:11px;color:#b45309;font-weight:700;">JOIN REQUESTS</div>
-                  <div style="font-size:20px;font-weight:900;color:#b45309;margin-top:2px;">${pendingJoins.length} Waiting</div>
+                <div class="card" style="padding:8px 12px;border-radius:10px;border-left:3px solid #d97706;display:flex;align-items:center;justify-content:space-between;gap:6px;">
+                  <span style="font-size:11px;color:#b45309;font-weight:700;white-space:nowrap;">🚪 Requests</span>
+                  <strong style="font-size:15px;font-weight:900;color:#b45309;">${pendingJoins.length}</strong>
                 </div>
-                <div class="card" onclick="switchTeacherHubTab('tasks')" style="padding:12px;cursor:pointer;">
-                  <div style="font-size:11px;color:var(--text-muted);font-weight:700;">ASSIGNMENTS</div>
-                  <div style="font-size:20px;font-weight:900;margin-top:2px;">${groupedAssignmentsCount} Active</div>
+                <div class="card" onclick="switchTeacherHubTab('tasks')" style="padding:8px 12px;border-radius:10px;cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:6px;">
+                  <span style="font-size:11px;color:var(--text-muted);font-weight:700;white-space:nowrap;">📝 Tasks</span>
+                  <strong style="font-size:15px;font-weight:900;color:var(--text-main);">${groupedAssignmentsCount}</strong>
                 </div>
-                <div class="card" style="padding:12px;">
-                  <div style="font-size:11px;color:#059669;font-weight:700;">COMPLETION RATE</div>
-                  <div style="font-size:20px;font-weight:900;color:#059669;margin-top:2px;">${completionPct}%</div>
+                <div class="card" style="padding:8px 12px;border-radius:10px;display:flex;align-items:center;justify-content:space-between;gap:6px;">
+                  <span style="font-size:11px;color:#059669;font-weight:700;white-space:nowrap;">📈 Done</span>
+                  <strong style="font-size:15px;font-weight:900;color:#059669;">${completionPct}%</strong>
                 </div>
-                <div class="card" style="padding:12px;border-left:3px solid #7c3aed;">
-                  <div style="font-size:11px;color:#6d28d9;font-weight:700;">REVIEW QUEUE</div>
-                  <div style="font-size:20px;font-weight:900;color:#6d28d9;margin-top:2px;">${reviewQueue.length} Awaiting</div>
+                <div class="card" onclick="openTeacherTasksWithFilter('active_week','submitted')" style="padding:8px 12px;border-radius:10px;border-left:3px solid #7c3aed;cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:6px;">
+                  <span style="font-size:11px;color:#6d28d9;font-weight:700;white-space:nowrap;">🔔 Review</span>
+                  <strong style="font-size:15px;font-weight:900;color:#6d28d9;">${reviewQueue.length}</strong>
                 </div>
               </div>
             ` : ''}
