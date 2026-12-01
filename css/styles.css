@@ -3625,3 +3625,27 @@ body {
     display: none;
   }
 }
+
+@media (max-width: 768px) {
+  .mobile-menu-btn {
+    min-width: 38px !important;
+    min-height: 38px !important;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .dashboard-layout .btn,
+  .dashboard-layout button.btn-secondary,
+  .dashboard-layout button.btn-primary {
+    min-height: 36px !important;
+    min-width: 36px;
+  }
+
+  .dashboard-layout select,
+  .dashboard-layout input[type="text"],
+  .dashboard-layout input[type="url"],
+  .dashboard-layout input[type="date"] {
+    min-height: 36px;
+  }
+}

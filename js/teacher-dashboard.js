@@ -2276,7 +2276,7 @@ function renderTeacherInteractiveWidgets(activeCls, activeStudents, clsTasks, we
                 <button type="button" onclick="openTeacherTasksWithFilter('${s.weekScope}', '${s.statusFilter}')"
                   onmouseenter="highlightTeacherDonutSlice('${escapeHtml(s.label)}', ${s.count}, ${pct}, '${s.color}')"
                   onmouseleave="resetTeacherDonutCenter(${overallPct})"
-                  style="display:flex;align-items:center;justify-content:space-between;gap:6px;padding:4px 8px;border-radius:8px;border:1px solid var(--border-color);background:var(--bg-surface);cursor:pointer;font-family:inherit;font-size:11.5px;">
+                  style="display:flex;align-items:center;justify-content:space-between;gap:6px;min-height:34px;padding:6px 10px;border-radius:8px;border:1px solid var(--border-color);background:var(--bg-surface);cursor:pointer;font-family:inherit;font-size:11.5px;">
                   <span style="display:inline-flex;align-items:center;gap:6px;font-weight:700;color:var(--text-main);">
                     <span style="width:9px;height:9px;border-radius:50%;background:${s.color};display:inline-block;"></span>
                     ${s.label}
@@ -2297,8 +2297,8 @@ function renderTeacherInteractiveWidgets(activeCls, activeStudents, clsTasks, we
             <div style="font-size:11px;color:var(--text-muted);">Click a day bar for breakdown</div>
           </div>
           <div style="display:inline-flex;background:var(--bg-surface);border:1px solid var(--border-color);border-radius:8px;padding:2px;gap:2px;">
-            <button type="button" onclick="teacherActivityChartMode='this_week';teacherActivitySelectedDay='';renderApp();" style="border:none;border-radius:6px;padding:3px 8px;font-size:10.5px;font-weight:700;cursor:pointer;font-family:inherit;background:${teacherActivityChartMode === 'this_week' ? '#4f46e5' : 'transparent'};color:${teacherActivityChartMode === 'this_week' ? '#fff' : 'var(--text-muted)'};">This Week</button>
-            <button type="button" onclick="teacherActivityChartMode='last_7_days';teacherActivitySelectedDay='';renderApp();" style="border:none;border-radius:6px;padding:3px 8px;font-size:10.5px;font-weight:700;cursor:pointer;font-family:inherit;background:${teacherActivityChartMode === 'last_7_days' ? '#4f46e5' : 'transparent'};color:${teacherActivityChartMode === 'last_7_days' ? '#fff' : 'var(--text-muted)'};">Last 7d</button>
+            <button type="button" onclick="teacherActivityChartMode='this_week';teacherActivitySelectedDay='';renderApp();" style="border:none;border-radius:6px;min-height:30px;padding:5px 10px;font-size:11px;font-weight:700;cursor:pointer;font-family:inherit;background:${teacherActivityChartMode === 'this_week' ? '#4f46e5' : 'transparent'};color:${teacherActivityChartMode === 'this_week' ? '#fff' : 'var(--text-muted)'};">This Week</button>
+            <button type="button" onclick="teacherActivityChartMode='last_7_days';teacherActivitySelectedDay='';renderApp();" style="border:none;border-radius:6px;min-height:30px;padding:5px 10px;font-size:11px;font-weight:700;cursor:pointer;font-family:inherit;background:${teacherActivityChartMode === 'last_7_days' ? '#4f46e5' : 'transparent'};color:${teacherActivityChartMode === 'last_7_days' ? '#fff' : 'var(--text-muted)'};">Last 7d</button>
           </div>
         </div>
 
@@ -2360,7 +2360,7 @@ function renderTeacherInteractiveWidgets(activeCls, activeStudents, clsTasks, we
                     <div style="font-size:10.5px;color:var(--text-muted);font-weight:600;">${sr.stDone}/${sr.stTotal} done • ${sr.stBadge}</div>
                   </div>
                 </div>
-                <button type="button" onclick="event.stopPropagation(); openAssignClassroomTaskModal('${escapeHtml(sr.studentId)}');" class="btn btn-secondary" style="height:28px;padding:0 8px;font-size:11px;font-weight:700;flex-shrink:0;" title="Assign Task to ${escapeHtml(sr.studentName)}">➕</button>
+                <button type="button" onclick="event.stopPropagation(); openAssignClassroomTaskModal('${escapeHtml(sr.studentId)}');" class="btn btn-secondary" style="min-width:34px;height:34px;padding:0;font-size:12px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;" title="Assign Task to ${escapeHtml(sr.studentName)}">➕</button>
               </div>
             `;
           }).join('')}
@@ -2392,7 +2392,7 @@ function renderTeacherClassroomsDirectory(classrooms, activeCls) {
           <button type="button" onclick="openCreateClassroomModal()" class="btn btn-primary" style="height:34px;padding:0 16px;font-size:12.5px;font-weight:700;">➕ Create Classroom</button>
         </div>
       ` : `
-        <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(360px,1fr));gap:12px;align-items:start;">
+        <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:12px;align-items:start;">
           ${classrooms.map(cls => {
             const isCurrent = activeCls && activeCls.id === cls.id;
             const clsStudents = store.getClassroomEnrollments(cls.id, 'active');
@@ -2425,10 +2425,10 @@ function renderTeacherClassroomsDirectory(classrooms, activeCls) {
                     ${clsPending.length > 0 ? `<span style="font-size:11px;font-weight:700;background:#fef3c7;color:#92400e;border:1px solid #fde68a;padding:3px 8px;border-radius:99px;">⏳ ${clsPending.length} Pending</span>` : ''}
                   </div>
                   <div style="display:flex;align-items:center;gap:5px;flex-shrink:0;">
-                    <button type="button" onclick="openCreateClassroomModal('${escapeHtml(cls.id)}')" class="btn btn-secondary" style="height:30px;padding:0 10px;font-size:11.5px;font-weight:700;display:inline-flex;align-items:center;gap:4px;" title="Edit Classroom">✏️ Edit</button>
-                    <button type="button" onclick="copyClassroomJoinLink('${escapeHtml(cls.code)}', this)" class="btn btn-secondary" style="height:30px;padding:0 10px;font-size:11.5px;font-weight:700;display:inline-flex;align-items:center;gap:4px;" title="Copy Invite Link">📋 Link</button>
-                    <button type="button" onclick="handleArchiveClassroom('${escapeHtml(cls.id)}')" class="btn btn-secondary" style="width:30px;height:30px;padding:0;font-size:12px;display:inline-flex;align-items:center;justify-content:center;" title="Archive Classroom">📦</button>
-                    <button type="button" onclick="handleDeleteClassroom('${escapeHtml(cls.id)}')" class="btn btn-secondary" style="width:30px;height:30px;padding:0;font-size:12px;color:#dc2626;display:inline-flex;align-items:center;justify-content:center;" title="Delete Classroom">🗑️</button>
+                    <button type="button" onclick="openCreateClassroomModal('${escapeHtml(cls.id)}')" class="btn btn-secondary" style="height:34px;padding:0 11px;font-size:12px;font-weight:700;display:inline-flex;align-items:center;gap:4px;" title="Edit Classroom">✏️ Edit</button>
+                    <button type="button" onclick="copyClassroomJoinLink('${escapeHtml(cls.code)}', this)" class="btn btn-secondary" style="height:34px;padding:0 11px;font-size:12px;font-weight:700;display:inline-flex;align-items:center;gap:4px;" title="Copy Invite Link">📋 Link</button>
+                    <button type="button" onclick="handleArchiveClassroom('${escapeHtml(cls.id)}')" class="btn btn-secondary" style="width:34px;height:34px;padding:0;font-size:13px;display:inline-flex;align-items:center;justify-content:center;" title="Archive Classroom">📦</button>
+                    <button type="button" onclick="handleDeleteClassroom('${escapeHtml(cls.id)}')" class="btn btn-secondary" style="width:34px;height:34px;padding:0;font-size:13px;color:#dc2626;display:inline-flex;align-items:center;justify-content:center;" title="Delete Classroom">🗑️</button>
                   </div>
                 </div>
               </div>
