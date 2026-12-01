@@ -4,11 +4,15 @@
  */
 
 var activeTeacherClassroomId = null;
-var activeTeacherTab = 'overview'; // 'overview' | 'students' | 'tasks' | 'notices' | 'reports'
+var activeTeacherTab = 'overview'; // 'overview' | 'students' | 'tasks' | 'notices' | 'reports' | 'analytics'
 var teacherStudentSearch = '';
 var teacherTaskViewMode = 'grouped'; // 'grouped' | 'student'
 var teacherTaskStudentFilter = '';
 var teacherTaskStatusFilter = 'all'; // 'all' | 'pending' | 'submitted' | 'completed'
+var teacherReportSubTab = 'summary'; // 'summary' | 'students' | 'tasks' | 'parent_cards'
+var teacherReportDatePreset = 'this_month'; // 'this_week' | 'this_month' | 'all_time' | 'custom'
+var teacherReportStartDate = '';
+var teacherReportEndDate = '';
 
 function showClassroomDialog({
   icon = 'ℹ️',
@@ -168,7 +172,8 @@ function getTeacherPageHeading(tab) {
     case 'students': return 'Students Directory';
     case 'tasks': return 'Task Manager';
     case 'notices': return 'Notices & Materials';
-    case 'reports': return 'Progress Reports';
+    case 'reports': return 'Parent Progress Cards';
+    case 'analytics': return 'Classroom Reports';
     default: return 'Dashboard & Widgets';
   }
 }
@@ -1410,6 +1415,301 @@ function selectTeacherStudentFromDropdown(studentId) {
   renderApp();
 }
 
+function filterClassroomTasksByReportDate(tasks) {
+  if (!Array.isArray(tasks)) return [];
+  const now = new Date();
+  let startStr = '';
+  let endStr = '';
+
+  if (teacherReportDatePreset === 'this_week') {
+    const day = now.getDay();
+    const diffToMon = (day === 0 ? -6 : 1 - day);
+    const mon = new Date(now);
+    mon.setDate(now.getDate() + diffToMon);
+    const sun = new Date(mon);
+    sun.setDate(mon.getDate() + 6);
+    startStr = getFormattedDate(mon);
+    endStr = getFormattedDate(sun);
+  } else if (teacherReportDatePreset === 'this_month') {
+    const first = new Date(now.getFullYear(), now.getMonth(), 1);
+    const last = new Date(now.getFullYear(), now.getMonth() + 1, 0);
+    startStr = getFormattedDate(first);
+    endStr = getFormattedDate(last);
+  } else if (teacherReportDatePreset === 'custom') {
+    startStr = teacherReportStartDate || '';
+    endStr = teacherReportEndDate || '';
+  } else {
+    return tasks;
+  }
+
+  return tasks.filter(t => {
+    const d = t.date || (t.createdAt ? t.createdAt.slice(0, 10) : '');
+    if (!d) return true;
+    if (startStr && d < startStr) return false;
+    if (endStr && d > endStr) return false;
+    return true;
+  });
+}
+
+function exportClassroomTaskCsv() {
+  const cls = store.getClassroomById(activeTeacherClassroomId);
+  if (!cls) return;
+  const tasks = filterClassroomTasksByReportDate(store.getTasksForClassroom(cls.id));
+  const groups = getGroupedClassroomAssignments(tasks);
+  const rows = [['Task Title', 'Subject', 'Category', 'Due Date', 'Points', 'Assigned', 'Completed', 'Review', 'Pending', 'Completion %']];
+
+  groups.forEach(g => {
+    const t = g.sample;
+    const pct = g.total > 0 ? Math.round((g.completed / g.total) * 100) : 0;
+    rows.push([
+      t.title,
+      t.subjectName || '',
+      t.taskTypeName || t.category || '',
+      t.date || '',
+      t.points || 10,
+      g.total,
+      g.completed,
+      g.submitted,
+      g.pending,
+      `${pct}%`
+    ]);
+  });
+
+  const csv = rows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(blob);
+  link.download = `${cls.code || 'classroom'}_tasks_report.csv`;
+  link.click();
+  if (typeof showToast === 'function') showToast('⬇️ Task-wise CSV exported!', 'success');
+}
+
+function copyClassroomWhatsAppSummary() {
+  const cls = store.getClassroomById(activeTeacherClassroomId);
+  if (!cls) return;
+  const students = store.getClassroomEnrollments(cls.id, 'active');
+  const tasks = filterClassroomTasksByReportDate(store.getTasksForClassroom(cls.id));
+  const doneCount = tasks.filter(t => t.status === 'completed').length;
+  const pct = tasks.length > 0 ? Math.round((doneCount / tasks.length) * 100) : 0;
+
+  const lines = [
+    `🏫 *${cls.name}* (${cls.code}) - Class Report`,
+    `📅 Period: ${teacherReportDatePreset.replace('_', ' ').toUpperCase()}`,
+    `👥 Students: ${students.length} | 📝 Tasks: ${tasks.length} | ✅ Completed: ${doneCount} (${pct}%)`,
+    '',
+    '*Top Student Progress:*'
+  ];
+  students.slice(0, 10).forEach((s, idx) => {
+    const stTasks = tasks.filter(t => t.childId === s.studentId);
+    const stDone = stTasks.filter(t => t.status === 'completed').length;
+    const stPct = stTasks.length > 0 ? Math.round((stDone / stTasks.length) * 100) : 0;
+    lines.push(`${idx + 1}. ${s.studentName}: ${stDone}/${stTasks.length} (${stPct}%)`);
+  });
+
+  const summary = lines.join('\n');
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(summary).then(() => {
+      if (typeof showToast === 'function') showToast('💬 WhatsApp Class Summary copied!', 'success');
+    }).catch(() => {
+      showClassroomDialog({
+        icon: '💬',
+        title: 'WhatsApp Class Summary',
+        inputLabel: 'Copy Summary Text',
+        inputDefault: summary,
+        confirmText: 'Done',
+        showCancel: false
+      });
+    });
+  }
+}
+
+function renderClassroomReportsCenter(activeCls, activeStudents, clsTasks, reports) {
+  const periodTasks = filterClassroomTasksByReportDate(clsTasks);
+  const doneTasks = periodTasks.filter(t => t.status === 'completed');
+  const reviewTasks = periodTasks.filter(t => t.status === 'submitted');
+  const pendingTasks = periodTasks.filter(t => t.status !== 'completed' && t.status !== 'submitted');
+  const periodPct = periodTasks.length > 0 ? Math.round((doneTasks.length / periodTasks.length) * 100) : 0;
+  const totalEarnedPts = doneTasks.reduce((sum, t) => sum + Number(t.points || 0), 0);
+  const avgPts = activeStudents.length > 0 ? Math.round(totalEarnedPts / activeStudents.length) : 0;
+
+  // Subject breakdown
+  const subjectMap = {};
+  periodTasks.forEach(t => {
+    const key = t.subjectName || 'General';
+    if (!subjectMap[key]) subjectMap[key] = { name: key, icon: t.subjectIcon || '📚', total: 0, done: 0 };
+    subjectMap[key].total++;
+    if (t.status === 'completed') subjectMap[key].done++;
+  });
+  const subjectBreakdown = Object.values(subjectMap);
+
+  // Student-wise rows
+  const studentRows = activeStudents.map(s => {
+    const stTasks = periodTasks.filter(t => t.childId === s.studentId);
+    const stDone = stTasks.filter(t => t.status === 'completed');
+    const stRev = stTasks.filter(t => t.status === 'submitted').length;
+    const stPend = stTasks.filter(t => t.status !== 'completed' && t.status !== 'submitted').length;
+    const pct = stTasks.length > 0 ? Math.round((stDone.length / stTasks.length) * 100) : 0;
+    const pts = stDone.reduce((sum, t) => sum + Number(t.points || 0), 0);
+    const meta = getEnrollmentDisplayMeta(s);
+    return { ...s, meta, assigned: stTasks.length, done: stDone.length, review: stRev, pending: stPend, pct, pts };
+  });
+
+  // Task-wise groups
+  const taskGroups = getGroupedClassroomAssignments(periodTasks);
+
+  return `
+    <div style="display:flex;flex-direction:column;gap:14px;">
+      <!-- Top Filter & Export Toolbar -->
+      <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;background:var(--bg-surface-alt);padding:10px 12px;border-radius:12px;border:1px solid var(--border-color);">
+        <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
+          ${[
+            { id: 'this_week', label: 'This Week' },
+            { id: 'this_month', label: 'This Month' },
+            { id: 'all_time', label: 'All Time' },
+            { id: 'custom', label: 'Custom' }
+          ].map(p => `
+            <button type="button" onclick="teacherReportDatePreset='${p.id}';renderApp();" class="btn ${teacherReportDatePreset === p.id ? 'btn-primary' : 'btn-secondary'}" style="font-size:11.5px;padding:5px 10px;">
+              ${p.label}
+            </button>
+          `).join('')}
+          ${teacherReportDatePreset === 'custom' ? `
+            <input type="date" value="${escapeHtml(teacherReportStartDate)}" onchange="teacherReportStartDate=this.value;renderApp();" style="height:30px;padding:0 8px;border:1px solid var(--border-color);border-radius:7px;font-size:11.5px;font-family:inherit;">
+            <span style="font-size:11px;color:var(--text-muted);">to</span>
+            <input type="date" value="${escapeHtml(teacherReportEndDate)}" onchange="teacherReportEndDate=this.value;renderApp();" style="height:30px;padding:0 8px;border:1px solid var(--border-color);border-radius:7px;font-size:11.5px;font-family:inherit;">
+          ` : ''}
+        </div>
+        <div style="display:flex;flex-wrap:wrap;gap:6px;">
+          <button type="button" onclick="${teacherReportSubTab === 'tasks' ? 'exportClassroomTaskCsv()' : 'exportClassroomCsv()'}" class="btn btn-secondary" style="font-size:11.5px;padding:5px 10px;">⬇️ Export CSV</button>
+          <button type="button" onclick="window.print()" class="btn btn-secondary" style="font-size:11.5px;padding:5px 10px;">🖨️ Print / PDF</button>
+          <button type="button" onclick="copyClassroomWhatsAppSummary()" class="btn btn-secondary" style="font-size:11.5px;padding:5px 10px;">💬 WhatsApp</button>
+        </div>
+      </div>
+
+      <!-- 4 Report Sub-Tabs -->
+      <div style="display:flex;gap:6px;overflow-x:auto;border-bottom:1px solid var(--border-color);padding-bottom:10px;">
+        <button type="button" onclick="teacherReportSubTab='summary';renderApp();" class="btn ${teacherReportSubTab === 'summary' ? 'btn-primary' : 'btn-secondary'}" style="font-size:12px;white-space:nowrap;">📊 Summary</button>
+        <button type="button" onclick="teacherReportSubTab='students';renderApp();" class="btn ${teacherReportSubTab === 'students' ? 'btn-primary' : 'btn-secondary'}" style="font-size:12px;white-space:nowrap;">🎓 Student-wise (${studentRows.length})</button>
+        <button type="button" onclick="teacherReportSubTab='tasks';renderApp();" class="btn ${teacherReportSubTab === 'tasks' ? 'btn-primary' : 'btn-secondary'}" style="font-size:12px;white-space:nowrap;">📝 Task-wise (${taskGroups.length})</button>
+        <button type="button" onclick="teacherReportSubTab='parent_cards';renderApp();" class="btn ${teacherReportSubTab === 'parent_cards' ? 'btn-primary' : 'btn-secondary'}" style="font-size:12px;white-space:nowrap;">👨‍👩‍👧 Parent Cards (${reports.length})</button>
+      </div>
+
+      ${teacherReportSubTab === 'summary' ? `
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:10px;">
+          <div style="padding:12px;border-radius:12px;border:1px solid var(--border-color);background:var(--bg-surface-alt);">
+            <div style="font-size:11px;color:var(--text-muted);font-weight:700;">TASKS ASSIGNED</div>
+            <div style="font-size:20px;font-weight:900;margin-top:2px;">${periodTasks.length}</div>
+          </div>
+          <div style="padding:12px;border-radius:12px;border:1px solid #a7f3d0;background:#ecfdf5;">
+            <div style="font-size:11px;color:#059669;font-weight:700;">COMPLETED</div>
+            <div style="font-size:20px;font-weight:900;color:#059669;margin-top:2px;">${doneTasks.length} (${periodPct}%)</div>
+          </div>
+          <div style="padding:12px;border-radius:12px;border:1px solid #fde68a;background:#fffbeb;">
+            <div style="font-size:11px;color:#b45309;font-weight:700;">PENDING / REVIEW</div>
+            <div style="font-size:20px;font-weight:900;color:#b45309;margin-top:2px;">${pendingTasks.length + reviewTasks.length}</div>
+          </div>
+          <div style="padding:12px;border-radius:12px;border:1px solid #c7d2fe;background:#eef2ff;">
+            <div style="font-size:11px;color:#4f46e5;font-weight:700;">AVG POINTS / STUDENT</div>
+            <div style="font-size:20px;font-weight:900;color:#4f46e5;margin-top:2px;">⭐ ${avgPts} pts</div>
+          </div>
+        </div>
+
+        <div style="border:1px solid var(--border-color);border-radius:12px;padding:14px;">
+          <div style="font-size:13.5px;font-weight:800;margin-bottom:10px;">📚 Subject-wise Completion Breakdown</div>
+          ${subjectBreakdown.length === 0 ? `<div style="font-size:12.5px;color:var(--text-muted);">No tasks in this date range.</div>` : subjectBreakdown.map(sub => {
+            const pct = sub.total > 0 ? Math.round((sub.done / sub.total) * 100) : 0;
+            return `
+              <div style="margin-bottom:10px;">
+                <div style="display:flex;justify-content:space-between;font-size:12.5px;font-weight:700;margin-bottom:4px;">
+                  <span>${sub.icon} ${escapeHtml(sub.name)}</span>
+                  <span>${sub.done}/${sub.total} (${pct}%)</span>
+                </div>
+                <div style="height:8px;background:var(--bg-surface-alt);border-radius:99px;overflow:hidden;">
+                  <div style="height:100%;width:${pct}%;background:#10b981;border-radius:99px;"></div>
+                </div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      ` : teacherReportSubTab === 'students' ? `
+        <div style="display:flex;flex-direction:column;gap:8px;">
+          ${studentRows.length === 0 ? `<div style="font-size:13px;color:var(--text-muted);padding:12px;">No enrolled students yet.</div>` : studentRows.map(s => {
+            const badgeColor = s.pct >= 80 ? '#059669' : (s.pct >= 50 ? '#b45309' : '#dc2626');
+            const badgeBg = s.pct >= 80 ? '#ecfdf5' : (s.pct >= 50 ? '#fffbeb' : '#fef2f2');
+            return `
+              <div style="border:1px solid var(--border-color);border-radius:12px;padding:12px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;background:var(--bg-surface-alt);">
+                <div>
+                  <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                    <span style="font-size:13.5px;font-weight:800;">${s.meta.avatar} ${escapeHtml(s.studentName)}</span>
+                    ${s.meta.gradeLabel ? `<span style="font-size:10px;font-weight:700;background:#eef2ff;color:#4f46e5;padding:1px 6px;border-radius:99px;">${escapeHtml(s.meta.gradeLabel)}</span>` : ''}
+                    <span style="font-size:11px;font-weight:800;color:${badgeColor};background:${badgeBg};padding:2px 8px;border-radius:99px;">${s.pct}% Done</span>
+                  </div>
+                  <div style="font-size:11.5px;color:var(--text-muted);margin-top:3px;">
+                    Assigned: <strong>${s.assigned}</strong> • Done: <strong style="color:#059669;">${s.done}</strong> • Pending: <strong style="color:#b45309;">${s.pending}</strong> • ⭐ <strong>${s.pts} pts</strong>
+                  </div>
+                </div>
+                <button type="button" onclick="openSendProgressReportModal('${escapeHtml(s.studentId)}')" class="btn btn-primary" style="font-size:11.5px;padding:6px 11px;">
+                  📄 Send Card
+                </button>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      ` : teacherReportSubTab === 'tasks' ? `
+        <div style="display:flex;flex-direction:column;gap:10px;">
+          ${taskGroups.length === 0 ? `<div style="font-size:13px;color:var(--text-muted);padding:12px;">No tasks found in this date range.</div>` : taskGroups.map(g => {
+            const t = g.sample;
+            const pct = g.total > 0 ? Math.round((g.completed / g.total) * 100) : 0;
+            const pendingNames = g.tasks
+              .filter(item => item.status !== 'completed')
+              .map(item => {
+                const st = store.getUserById(item.childId);
+                return st ? st.name : 'Student';
+              });
+            return `
+              <div style="border:1px solid var(--border-color);border-radius:12px;padding:12px;background:var(--bg-surface-alt);display:flex;flex-direction:column;gap:6px;">
+                <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;">
+                  <div>
+                    <div style="font-size:13.5px;font-weight:800;">${t.subjectIcon || '📝'} ${escapeHtml(t.title)}</div>
+                    <div style="font-size:11.5px;color:var(--text-muted);">${escapeHtml(t.subjectName || '')} • Due: ${escapeHtml(t.date || '')}</div>
+                  </div>
+                  <div style="display:flex;align-items:center;gap:8px;">
+                    <span style="font-size:12px;font-weight:800;color:#059669;">${g.completed}/${g.total} (${pct}%)</span>
+                    <button type="button" onclick="openTaskBatchStudentsModal('${escapeHtml(g.key)}')" class="btn btn-secondary" style="font-size:11px;padding:4px 9px;">👥 Details</button>
+                  </div>
+                </div>
+                ${pendingNames.length > 0 ? `
+                  <div style="font-size:11.5px;color:#b45309;background:#fffbeb;border:1px solid #fde68a;border-radius:8px;padding:5px 9px;">
+                    ⏳ Not completed yet (${pendingNames.length}): <strong>${escapeHtml(pendingNames.join(', '))}</strong>
+                  </div>
+                ` : `
+                  <div style="font-size:11.5px;color:#059669;font-weight:700;">🎉 All students completed this task!</div>
+                `}
+              </div>
+            `;
+          }).join('')}
+        </div>
+      ` : `
+        <div style="display:flex;flex-direction:column;gap:10px;">
+          <div>
+            <button onclick="openSendProgressReportModal()" class="btn btn-primary" style="font-size:12px;">📄 Publish New Progress Card to Parent</button>
+          </div>
+          ${reports.length === 0 ? `<div style="font-size:13px;color:var(--text-muted);">No progress cards published yet.</div>` : reports.map(r => `
+            <div style="border:1px solid var(--border-color);border-radius:12px;padding:12px;background:var(--bg-surface-alt);">
+              <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;">
+                <div style="font-size:13.5px;font-weight:800;">${escapeHtml(r.studentName)} — ${escapeHtml(r.periodLabel)}</div>
+                <span style="font-size:11px;font-weight:700;color:${r.acknowledgedByParent ? '#059669' : '#d97706'};">
+                  ${r.acknowledgedByParent ? `✍️ Signed by Parent` : '⏳ Awaiting Parent Sign-off'}
+                </span>
+              </div>
+              <div style="font-size:12px;color:var(--text-muted);margin-top:4px;">"${escapeHtml(r.remarks)}"</div>
+            </div>
+          `).join('')}
+        </div>
+      `}
+    </div>
+  `;
+}
+
 function renderTeacherView(root) {
   const currentUser = store.getCurrentUser();
   if (!currentUser) return;
@@ -1509,7 +1809,12 @@ function renderTeacherView(root) {
 
           <button class="nav-item ${activeTeacherTab === 'reports' ? 'active' : ''}" onclick="switchTeacherHubTab('reports')">
             <span class="nav-item-icon">📄</span>
-            <span>Reports (${reports.length})</span>
+            <span>Parent Cards (${reports.length})</span>
+          </button>
+
+          <button class="nav-item ${activeTeacherTab === 'analytics' ? 'active' : ''}" onclick="switchTeacherHubTab('analytics')">
+            <span class="nav-item-icon">📈</span>
+            <span>Classroom Reports</span>
           </button>
 
           <div class="sidebar-section-title" style="margin-top: 14px;">Teacher Account</div>
@@ -1932,6 +2237,8 @@ function renderTeacherView(root) {
                 </div>
               `).join('')}
             </div>
+          ` : activeTeacherTab === 'analytics' ? `
+            ${renderClassroomReportsCenter(activeCls, activeStudents, clsTasks, reports)}
           ` : `
             <div style="display:flex;flex-direction:column;gap:12px;">
               <div style="display:flex;flex-wrap:wrap;gap:8px;">
