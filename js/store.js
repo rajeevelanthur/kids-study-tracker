@@ -1533,7 +1533,19 @@ class DataStore {
     return this.getStudentClassrooms(studentId, 'active').length > 0;
   }
 
-  requestToJoinClassroom({ classroomId, studentId, studentName, familyId, parentName }) {
+  requestToJoinClassroom({
+    classroomId,
+    studentId,
+    studentName,
+    studentGrade = '',
+    studentSyllabus = '',
+    studentAvatar = '🧒',
+    familyId = '',
+    familyName = '',
+    familyCode = '',
+    parentName = '',
+    parentEmail = ''
+  }) {
     const enrollments = this.getAllEnrollments();
     const existing = enrollments.find(e => e.classroomId === classroomId && e.studentId === studentId);
     if (existing) return existing;
@@ -1548,8 +1560,14 @@ class DataStore {
       classroomId,
       studentId,
       studentName: studentName || 'Student',
+      studentGrade: studentGrade || '',
+      studentSyllabus: studentSyllabus || '',
+      studentAvatar: studentAvatar || '🧒',
       familyId: familyId || '',
+      familyName: familyName || '',
+      familyCode: familyCode || '',
       parentName: parentName || 'Parent',
+      parentEmail: parentEmail || '',
       status: requireApproval ? 'pending' : 'active',
       createdAt: new Date().toISOString()
     };

@@ -1130,8 +1130,14 @@ async function handleJoinClassroomSubmit(e) {
     classroomId: cls.id,
     studentId,
     studentName: student ? student.name : 'Student',
+    studentGrade: student && student.grade ? String(student.grade) : '',
+    studentSyllabus: student && student.syllabus ? student.syllabus : '',
+    studentAvatar: (student && student.avatar) || '🧒',
     familyId: family ? family.id : '',
-    parentName: parentUser ? parentUser.name : (family ? family.name : 'Parent')
+    familyName: family ? family.name : '',
+    familyCode: family ? family.code : '',
+    parentName: parentUser ? parentUser.name : (family ? family.name : 'Parent'),
+    parentEmail: (family && family.parentEmail) || (parentUser && parentUser.email) || ''
   });
 
   const modal = document.getElementById('join-classroom-modal');
@@ -1158,6 +1164,85 @@ async function handleJoinClassroomSubmit(e) {
       onConfirm: () => renderApp()
     });
   }
+}
+
+function getEnrollmentDisplayMeta(req) {
+  const st = req.studentId ? store.getUserById(req.studentId) : null;
+  const fam = req.familyId ? store.getFamilyById(req.familyId) : null;
+  const gradeRaw = req.studentGrade || (st && st.grade) || '';
+  const gradeLabel = gradeRaw ? (typeof getGradeLabel === 'function' ? getGradeLabel(gradeRaw) : `Class ${gradeRaw}`) : '';
+  const syllabusRaw = req.studentSyllabus || (st && st.syllabus) || '';
+  const syllabusShort = syllabusRaw.includes('CBSE') ? 'CBSE' : (syllabusRaw.includes('Kerala') ? 'Kerala State' : syllabusRaw);
+  return {
+    avatar: req.studentAvatar || (st && st.avatar) || '🧒',
+    gradeLabel,
+    syllabusFull: syllabusRaw,
+    syllabusShort,
+    familyName: req.familyName || (fam && fam.name) || '',
+    familyCode: req.familyCode || (fam && fam.code) || '',
+    parentName: req.parentName || 'Parent',
+    parentEmail: req.parentEmail || (fam && fam.parentEmail) || ''
+  };
+}
+
+function openJoinRequestDetailsModal(enrollmentId) {
+  const req = store.getAllEnrollments().find(e => e.id === enrollmentId);
+  if (!req) return;
+  const meta = getEnrollmentDisplayMeta(req);
+  const existing = document.getElementById('join-req-details-modal');
+  if (existing) existing.remove();
+
+  const overlay = document.createElement('div');
+  overlay.id = 'join-req-details-modal';
+  overlay.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,0.58);backdrop-filter:blur(3px);z-index:10050;display:flex;align-items:center;justify-content:center;padding:12px;';
+  overlay.onclick = (e) => { if (e.target === overlay) overlay.remove(); };
+  overlay.innerHTML = `
+    <div class="card" style="width:100%;max-width:410px;padding:0;border-radius:16px;background:var(--bg-surface);box-shadow:0 24px 48px rgba(15,23,42,0.26);border:1px solid var(--border-color);font-family:inherit;overflow:hidden;" onclick="event.stopPropagation()">
+      <div style="display:flex;justify-content:space-between;align-items:center;padding:12px 16px;border-bottom:1px solid var(--border-color);">
+        <div style="display:flex;align-items:center;gap:9px;">
+          <div style="width:34px;height:34px;border-radius:10px;background:#fffbeb;display:flex;align-items:center;justify-content:center;font-size:18px;">${meta.avatar}</div>
+          <div>
+            <h3 style="margin:0;font-size:14.5px;font-weight:800;color:var(--text-main);">${escapeHtml(req.studentName)}</h3>
+            <div style="font-size:11px;color:var(--text-muted);font-weight:600;">Student Join Request Details</div>
+          </div>
+        </div>
+        <button type="button" onclick="document.getElementById('join-req-details-modal').remove()" style="width:28px;height:28px;border-radius:50%;border:1px solid var(--border-color);background:var(--bg-surface-alt);color:var(--text-muted);font-size:12px;font-weight:700;cursor:pointer;display:flex;align-items:center;justify-content:center;">✕</button>
+      </div>
+      <div style="padding:14px 16px;display:flex;flex-direction:column;gap:8px;font-size:12.5px;">
+        <div style="display:flex;justify-content:space-between;padding:6px 10px;background:var(--bg-surface-alt);border-radius:8px;">
+          <span style="color:var(--text-muted);font-weight:600;">Class / Standard</span>
+          <strong style="color:var(--text-main);">${escapeHtml(meta.gradeLabel || 'Not specified')}</strong>
+        </div>
+        <div style="display:flex;justify-content:space-between;padding:6px 10px;background:var(--bg-surface-alt);border-radius:8px;">
+          <span style="color:var(--text-muted);font-weight:600;">Syllabus</span>
+          <strong style="color:var(--text-main);">${escapeHtml(meta.syllabusFull || 'Not specified')}</strong>
+        </div>
+        <div style="display:flex;justify-content:space-between;padding:6px 10px;background:var(--bg-surface-alt);border-radius:8px;">
+          <span style="color:var(--text-muted);font-weight:600;">Family Name</span>
+          <strong style="color:var(--text-main);">${escapeHtml(meta.familyName || 'Not specified')}${meta.familyCode ? ` (${escapeHtml(meta.familyCode)})` : ''}</strong>
+        </div>
+        <div style="display:flex;justify-content:space-between;padding:6px 10px;background:var(--bg-surface-alt);border-radius:8px;">
+          <span style="color:var(--text-muted);font-weight:600;">Parent Name</span>
+          <strong style="color:var(--text-main);">${escapeHtml(meta.parentName)}</strong>
+        </div>
+        ${meta.parentEmail ? `
+          <div style="display:flex;justify-content:space-between;padding:6px 10px;background:var(--bg-surface-alt);border-radius:8px;">
+            <span style="color:var(--text-muted);font-weight:600;">Parent Email</span>
+            <strong style="color:var(--text-main);">${escapeHtml(meta.parentEmail)}</strong>
+          </div>
+        ` : ''}
+        <div style="display:flex;justify-content:space-between;padding:6px 10px;background:var(--bg-surface-alt);border-radius:8px;">
+          <span style="color:var(--text-muted);font-weight:600;">Requested On</span>
+          <strong style="color:var(--text-main);">${req.createdAt ? new Date(req.createdAt).toLocaleString() : 'Recently'}</strong>
+        </div>
+      </div>
+      <div style="display:flex;justify-content:flex-end;gap:8px;padding:10px 16px;background:var(--bg-surface-alt);border-top:1px solid var(--border-color);">
+        <button type="button" onclick="document.getElementById('join-req-details-modal').remove(); handleTeacherRemoveEnrollment('${escapeHtml(req.id)}','${escapeHtml(req.studentName)}');" class="btn btn-secondary" style="height:35px;padding:0 14px;font-size:12.5px;color:#dc2626;">✕ Decline</button>
+        <button type="button" onclick="document.getElementById('join-req-details-modal').remove(); handleTeacherApproveEnrollment('${escapeHtml(req.id)}');" class="btn btn-primary" style="height:35px;padding:0 16px;font-size:12.5px;font-weight:700;">✓ Approve Student</button>
+      </div>
+    </div>
+  `;
+  document.body.appendChild(overlay);
 }
 
 function renderTeacherView(root) {
@@ -1315,18 +1400,28 @@ function renderTeacherView(root) {
               <!-- Pending Join Requests -->
               <div style="border:1px solid #fde68a;background:#fffbeb;border-radius:12px;padding:14px;">
                 <div style="font-size:13px;font-weight:800;margin-bottom:8px;">🚪 Pending Join Requests (${pendingJoins.length})</div>
-                ${pendingJoins.length === 0 ? `<div style="font-size:12px;color:var(--text-muted);">No pending join requests.</div>` : pendingJoins.map(req => `
-                  <div style="background:#fff;padding:10px;border-radius:10px;border:1px solid #fde68a;display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;">
-                    <div>
-                      <div style="font-size:13px;font-weight:700;">${escapeHtml(req.studentName)}</div>
-                      <div style="font-size:11px;color:var(--text-muted);">Parent: ${escapeHtml(req.parentName)}</div>
+                ${pendingJoins.length === 0 ? `<div style="font-size:12px;color:var(--text-muted);">No pending join requests.</div>` : pendingJoins.map(req => {
+                  const meta = getEnrollmentDisplayMeta(req);
+                  return `
+                  <div style="background:#fff;padding:10px;border-radius:10px;border:1px solid #fde68a;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;">
+                    <div style="min-width:160px;">
+                      <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
+                        <span style="font-size:13px;font-weight:800;">${meta.avatar} ${escapeHtml(req.studentName)}</span>
+                        ${meta.gradeLabel ? `<span style="font-size:10px;font-weight:700;background:#eef2ff;color:#4f46e5;padding:1px 6px;border-radius:99px;">${escapeHtml(meta.gradeLabel)}</span>` : ''}
+                        ${meta.syllabusShort ? `<span style="font-size:10px;font-weight:700;background:#ecfdf5;color:#059669;padding:1px 6px;border-radius:99px;">${escapeHtml(meta.syllabusShort)}</span>` : ''}
+                      </div>
+                      <div style="font-size:11px;color:var(--text-muted);margin-top:2px;">
+                        ${meta.familyName ? `🏡 ${escapeHtml(meta.familyName)} • ` : ''}Parent: ${escapeHtml(meta.parentName)}
+                      </div>
                     </div>
-                    <div style="display:flex;gap:6px;">
+                    <div style="display:flex;gap:5px;align-items:center;">
+                      <button onclick="openJoinRequestDetailsModal('${escapeHtml(req.id)}')" class="btn btn-secondary" style="padding:4px 8px;font-size:11px;" title="View Student Details">ℹ️ Details</button>
                       <button onclick="handleTeacherApproveEnrollment('${escapeHtml(req.id)}')" class="btn btn-primary" style="padding:4px 10px;font-size:11px;">✓ Approve</button>
                       <button onclick="handleTeacherRemoveEnrollment('${escapeHtml(req.id)}','${escapeHtml(req.studentName)}')" class="btn btn-secondary" style="padding:4px 8px;font-size:11px;">✕</button>
                     </div>
                   </div>
-                `).join('')}
+                `;
+                }).join('')}
               </div>
 
               <!-- Homework Review Queue -->
@@ -1403,14 +1498,20 @@ function renderTeacherView(root) {
               <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px;">
                 ${filteredStudents.length === 0 ? `<div style="font-size:13px;color:var(--text-muted);padding:16px;">No enrolled students found.</div>` : filteredStudents.map(s => {
                   const stStat = studentStats.find(x => x.studentId === s.studentId) || { total: 0, doneCount: 0, pts: 0 };
+                  const meta = getEnrollmentDisplayMeta(s);
                   return `
                     <div style="border:1px solid var(--border-color);background:var(--bg-surface-alt);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:10px;">
-                      <div style="display:flex;justify-content:space-between;align-items:flex-start;">
+                      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">
                         <div>
-                          <div style="font-size:14px;font-weight:800;">🎓 ${escapeHtml(s.studentName)}</div>
-                          <div style="font-size:11.5px;color:var(--text-muted);">Parent: ${escapeHtml(s.parentName)}</div>
+                          <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
+                            <span style="font-size:14px;font-weight:800;">${meta.avatar} ${escapeHtml(s.studentName)}</span>
+                            ${meta.gradeLabel ? `<span style="font-size:10px;font-weight:700;background:#eef2ff;color:#4f46e5;padding:1px 6px;border-radius:99px;">${escapeHtml(meta.gradeLabel)}</span>` : ''}
+                          </div>
+                          <div style="font-size:11.5px;color:var(--text-muted);margin-top:2px;">
+                            ${meta.familyName ? `🏡 ${escapeHtml(meta.familyName)} • ` : ''}Parent: ${escapeHtml(meta.parentName)}
+                          </div>
                         </div>
-                        <div style="text-align:right;">
+                        <div style="text-align:right;flex-shrink:0;">
                           <div style="font-size:12px;font-weight:800;color:#059669;">${stStat.doneCount}/${stStat.total} Done</div>
                           <div style="font-size:11px;font-weight:700;color:#d97706;">⭐ ${stStat.pts} pts</div>
                         </div>
@@ -1418,6 +1519,7 @@ function renderTeacherView(root) {
                       <div style="display:flex;gap:6px;border-top:1px solid var(--border-color);padding-top:8px;">
                         <button onclick="openAssignClassroomTaskModal('${escapeHtml(s.studentId)}')" class="btn btn-secondary" style="flex:1;font-size:11.5px;padding:5px;">➕ Task</button>
                         <button onclick="openSendProgressReportModal('${escapeHtml(s.studentId)}')" class="btn btn-secondary" style="flex:1;font-size:11.5px;padding:5px;">📄 Report</button>
+                        <button onclick="openJoinRequestDetailsModal('${escapeHtml(s.id)}')" class="btn btn-secondary" style="font-size:11.5px;padding:5px 8px;" title="Student Details">ℹ️</button>
                         <button onclick="handleTeacherRemoveEnrollment('${escapeHtml(s.id)}','${escapeHtml(s.studentName)}')" class="btn btn-secondary" style="font-size:11.5px;padding:5px 8px;color:#e11d48;" title="Remove Student">🚪</button>
                       </div>
                     </div>
