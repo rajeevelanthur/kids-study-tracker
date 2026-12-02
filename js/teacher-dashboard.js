@@ -1105,14 +1105,6 @@ function handleTeacherRevisionTask(taskId) {
   });
 }
 
-function linkifyNoticeText(text) {
-  const escaped = escapeHtml(text || '');
-  const withLinks = escaped.replace(/(https?:\/\/[^\s<]+)/gi, (url) => {
-    return `<a href="${url}" target="_blank" rel="noopener noreferrer" style="color:#4f46e5;font-weight:700;text-decoration:underline;word-break:break-all;">${url} ↗</a>`;
-  });
-  return withLinks.replace(/\n/g, '<br>');
-}
-
 function handlePostTeacherNotice(e) {
   e.preventDefault();
   const currentUser = store.getCurrentUser();

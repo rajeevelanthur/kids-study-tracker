@@ -269,6 +269,131 @@ function renderParentView(container) {
 // =========================================================
 var parentTaskSourceFilter = 'all'; // 'all' | 'home' | 'tuition'
 var parentOverviewSubjectSourceFilter = 'all'; // 'all' | 'home' | 'classroom'
+var parentOverviewNoticeClassroomFilter = 'all'; // 'all' | classroomId
+
+function getStudentAllClassroomNotices(childId) {
+  if (typeof isClassroomFeatureEnabled !== 'function' || !isClassroomFeatureEnabled()) {
+    return { enrolledClassrooms: [], allNotices: [] };
+  }
+  const enrolledClassrooms = (typeof store.getStudentClassrooms === 'function')
+    ? store.getStudentClassrooms(childId, 'active')
+    : [];
+  const allNotices = [];
+  enrolledClassrooms.forEach(cls => {
+    const clsNotices = (typeof store.getClassroomNotices === 'function')
+      ? store.getClassroomNotices(cls.id)
+      : [];
+    clsNotices.forEach(n => {
+      allNotices.push({
+        ...n,
+        classroomId: cls.id,
+        classroomName: cls.name,
+        institutionName: cls.institution || cls.teacherName || ''
+      });
+    });
+  });
+  allNotices.sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
+  return { enrolledClassrooms, allNotices };
+}
+
+function renderClassroomNoticeItemCard(n, isLatest) {
+  const dateLabel = n.createdAt ? new Date(n.createdAt).toLocaleString() : 'Recently';
+  const msgHtml = typeof linkifyNoticeText === 'function' ? linkifyNoticeText(n.message) : escapeHtml(n.message);
+  return `
+    <div style="background:${isLatest ? '#fffbeb' : 'var(--bg-surface-alt)'};border:${isLatest ? '1.5px solid #f59e0b' : '1px solid var(--border-color)'};border-radius:12px;padding:11px 13px;display:flex;flex-direction:column;gap:7px;">
+      <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:6px;">
+        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+          <span style="font-size:10.5px;font-weight:800;background:#059669;color:#fff;padding:2px 8px;border-radius:99px;">🏫 ${escapeHtml(n.classroomName || 'Classroom')}</span>
+          ${isLatest ? `<span style="font-size:10px;font-weight:900;background:#f59e0b;color:#fff;padding:2px 7px;border-radius:99px;">🆕 LATEST</span>` : ''}
+        </div>
+        <span style="font-size:11px;font-weight:700;color:${isLatest ? '#92400e' : 'var(--text-muted)'};">📅 ${escapeHtml(dateLabel)}</span>
+      </div>
+      <div style="font-size:13px;font-weight:600;color:var(--text-main);line-height:1.45;">
+        ${msgHtml}
+      </div>
+      ${n.attachmentUrl ? `
+        <div>
+          <a href="${escapeHtml(n.attachmentUrl)}" target="_blank" rel="noopener noreferrer" style="display:inline-flex;align-items:center;gap:5px;padding:4px 10px;border-radius:99px;background:#ffffff;border:1px solid #a7f3d0;color:#059669;font-size:11.5px;font-weight:700;text-decoration:none;">
+            📎 Open Study Material ↗
+          </a>
+        </div>
+      ` : ''}
+    </div>
+  `;
+}
+
+function openParentAllNoticesModal(childId) {
+  const child = store.getUserById(childId) || { name: 'Student' };
+  const { allNotices } = getStudentAllClassroomNotices(childId);
+  const filtered = parentOverviewNoticeClassroomFilter === 'all'
+    ? allNotices
+    : allNotices.filter(n => n.classroomId === parentOverviewNoticeClassroomFilter);
+
+  const existing = document.getElementById('parent-all-notices-modal');
+  if (existing) existing.remove();
+
+  const overlay = document.createElement('div');
+  overlay.id = 'parent-all-notices-modal';
+  overlay.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,0.58);backdrop-filter:blur(3px);z-index:10040;display:flex;align-items:center;justify-content:center;padding:14px;';
+  overlay.onclick = (e) => { if (e.target === overlay) overlay.remove(); };
+  overlay.innerHTML = `
+    <div class="card" style="width:100%;max-width:540px;max-height:85vh;padding:0;border-radius:16px;background:var(--bg-surface);box-shadow:0 24px 48px rgba(15,23,42,0.26);border:1px solid var(--border-color);display:flex;flex-direction:column;overflow:hidden;" onclick="event.stopPropagation()">
+      <div style="display:flex;justify-content:space-between;align-items:center;padding:14px 18px;border-bottom:1px solid var(--border-color);">
+        <div>
+          <h3 style="margin:0;font-size:16px;font-weight:800;color:var(--text-main);">📢 Classroom Notices (${filtered.length})</h3>
+          <div style="font-size:11.5px;color:var(--text-muted);font-weight:600;">Updates &amp; study materials for ${escapeHtml(child.name)}</div>
+        </div>
+        <button type="button" onclick="document.getElementById('parent-all-notices-modal').remove()" style="width:30px;height:30px;border-radius:50%;border:1px solid var(--border-color);background:var(--bg-surface-alt);color:var(--text-muted);font-size:12px;font-weight:700;cursor:pointer;display:flex;align-items:center;justify-content:center;">✕</button>
+      </div>
+      <div style="padding:14px 18px;overflow-y:auto;display:flex;flex-direction:column;gap:10px;">
+        ${filtered.length === 0 ? `<div style="font-size:13px;color:var(--text-muted);text-align:center;padding:20px;">No notices found.</div>` : filtered.map((n, i) => renderClassroomNoticeItemCard(n, i === 0)).join('')}
+      </div>
+      <div style="display:flex;justify-content:flex-end;padding:10px 18px;background:var(--bg-surface-alt);border-top:1px solid var(--border-color);">
+        <button type="button" onclick="document.getElementById('parent-all-notices-modal').remove()" class="btn btn-primary" style="height:34px;padding:0 16px;font-size:12.5px;font-weight:700;">Close</button>
+      </div>
+    </div>
+  `;
+  document.body.appendChild(overlay);
+}
+
+function renderParentClassroomNoticesWidget(child) {
+  const { enrolledClassrooms, allNotices } = getStudentAllClassroomNotices(child.id);
+  if (enrolledClassrooms.length === 0 || allNotices.length === 0) return '';
+
+  if (parentOverviewNoticeClassroomFilter !== 'all' && !enrolledClassrooms.some(c => c.id === parentOverviewNoticeClassroomFilter)) {
+    parentOverviewNoticeClassroomFilter = 'all';
+  }
+  const filteredNotices = parentOverviewNoticeClassroomFilter === 'all'
+    ? allNotices
+    : allNotices.filter(n => n.classroomId === parentOverviewNoticeClassroomFilter);
+  const visibleNotices = filteredNotices.slice(0, 2);
+
+  return `
+    <div class="card" style="padding:16px 18px;margin-bottom:16px;border-left:4px solid #059669;">
+      <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:12px;">
+        <div style="display:flex;align-items:center;gap:8px;">
+          <span style="font-size:15px;font-weight:800;color:var(--text-main);">📢 Classroom Notices (${filteredNotices.length})</span>
+        </div>
+        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+          ${enrolledClassrooms.length > 1 ? `
+            <select onchange="parentOverviewNoticeClassroomFilter=this.value;renderApp();" title="Filter by Classroom" style="height:32px;min-height:32px;box-sizing:border-box;padding:0 10px;line-height:30px;border:1px solid var(--border-color);border-radius:99px;font-size:11.5px;font-weight:700;font-family:inherit;background:var(--bg-surface-alt);color:var(--text-main);cursor:pointer;">
+              <option value="all" ${parentOverviewNoticeClassroomFilter === 'all' ? 'selected' : ''}>🏫 All Classrooms (${enrolledClassrooms.length})</option>
+              ${enrolledClassrooms.map(c => `<option value="${escapeHtml(c.id)}" ${parentOverviewNoticeClassroomFilter === c.id ? 'selected' : ''}>${escapeHtml(c.name)}</option>`).join('')}
+            </select>
+          ` : ''}
+          ${filteredNotices.length > 2 ? `
+            <button type="button" onclick="openParentAllNoticesModal('${escapeHtml(child.id)}')" class="btn btn-secondary" style="height:32px;padding:0 11px;font-size:11.5px;font-weight:700;border-radius:99px;">
+              View All (${filteredNotices.length})
+            </button>
+          ` : ''}
+        </div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:8px;">
+        ${visibleNotices.map((n, i) => renderClassroomNoticeItemCard(n, i === 0)).join('')}
+      </div>
+    </div>
+  `;
+}
 
 function setParentTaskSourceFilter(src) {
   parentTaskSourceFilter = src;
@@ -637,6 +762,9 @@ function renderParentDashboardTab(child) {
       </div>
 
     </div>
+
+    <!-- Classroom Notices Widget (Supports Multiple Classrooms) -->
+    ${renderParentClassroomNoticesWidget(child)}
 
     <!-- Teacher Progress Reports Card (Shown when teacher shares reports) -->
     ${(() => {
