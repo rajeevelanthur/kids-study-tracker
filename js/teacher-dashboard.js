@@ -2664,18 +2664,18 @@ function renderTeacherView(root) {
       <div class="main-wrapper">
         <!-- Clean 2-Row Topbar -->
         <header class="topbar" style="padding:10px 16px;">
-          <div class="topbar-upper" style="display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;flex-wrap:wrap;">
-            <div style="display:flex;align-items:center;gap:10px;min-width:0;flex:1;">
+          <div class="topbar-upper" style="display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;flex-wrap:wrap;">
+            <div style="display:flex;align-items:center;gap:10px;min-width:160px;flex:1 1 auto;">
               <button class="mobile-menu-btn" onclick="toggleMobileSidebar(true)" title="Open Menu" style="flex-shrink:0;">
                 ☰
               </button>
-              <h2 class="page-heading" style="margin:0;font-size:17px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${getTeacherPageHeading(activeTeacherTab)}</h2>
+              <h2 class="page-heading" style="margin:0;font-size:16.5px;font-weight:800;line-height:1.25;color:var(--text-main);">${getTeacherPageHeading(activeTeacherTab)}</h2>
             </div>
 
-            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;flex-shrink:0;">
-              <span class="topbar-parent-greeting" style="font-size:11px;padding:3px 9px;">👋 ${escapeHtml(currentUser.name)}</span>
+            <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;flex-shrink:0;">
+              <span class="topbar-parent-greeting" style="font-size:10.5px;padding:2px 8px;">👋 ${escapeHtml(currentUser.name)}</span>
               ${typeof CURRENT_ENV_CONFIG !== 'undefined' ? `
-                <span class="topbar-env-badge" style="font-size:11px;padding:3px 9px;color: ${CURRENT_ENV_CONFIG.color}; background: ${CURRENT_ENV_CONFIG.bgColor}; border: 1px solid ${CURRENT_ENV_CONFIG.borderColor};">
+                <span class="topbar-env-badge" style="font-size:10.5px;padding:2px 8px;color: ${CURRENT_ENV_CONFIG.color}; background: ${CURRENT_ENV_CONFIG.bgColor}; border: 1px solid ${CURRENT_ENV_CONFIG.borderColor};">
                   ${CURRENT_ENV_CONFIG.badge}
                 </span>
               ` : ''}
