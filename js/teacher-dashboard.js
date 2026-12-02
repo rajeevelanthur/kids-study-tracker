@@ -2939,43 +2939,27 @@ function renderTeacherView(root) {
 
             return `
             <div style="display:flex;flex-direction:column;gap:12px;">
-              <!-- 2-Way Task Manager Header -->
+              <!-- Row 1: View Toggle + Single Week/Due Dropdown -->
               <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;">
                 <div style="display:inline-flex;background:var(--bg-surface-alt);padding:3px;border-radius:10px;border:1px solid var(--border-color);gap:4px;">
-                  <button type="button" onclick="teacherTaskViewMode='grouped';renderApp();" class="btn ${teacherTaskViewMode === 'grouped' ? 'btn-primary' : 'btn-secondary'}" style="font-size:12px;padding:6px 12px;">
-                    📚 Assignments (${groupedAssignments.length})
+                  <button type="button" onclick="teacherTaskViewMode='grouped';renderApp();" class="btn ${teacherTaskViewMode === 'grouped' ? 'btn-primary' : 'btn-secondary'}" style="height:32px;padding:0 12px;font-size:12px;font-weight:700;">
+                    📚 By Assignment (${groupedAssignments.length})
                   </button>
-                  <button type="button" onclick="teacherTaskViewMode='student';renderApp();" class="btn ${teacherTaskViewMode === 'student' ? 'btn-primary' : 'btn-secondary'}" style="font-size:12px;padding:6px 12px;">
+                  <button type="button" onclick="teacherTaskViewMode='student';renderApp();" class="btn ${teacherTaskViewMode === 'student' ? 'btn-primary' : 'btn-secondary'}" style="height:32px;padding:0 12px;font-size:12px;font-weight:700;">
                     🎓 By Student
                   </button>
                 </div>
-                <button type="button" onclick="openAssignClassroomTaskModal(teacherTaskViewMode==='student' && teacherTaskStudentFilter ? teacherTaskStudentFilter : null)" class="btn btn-primary" style="font-size:12px;padding:6px 12px;">
-                  ➕ Assign Task
-                </button>
-              </div>
-
-              <!-- Weekly Cycle & Daily Due Date Filter Bar -->
-              <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;border-radius:10px;background:var(--bg-surface-alt);border:1px solid var(--border-color);">
-                <div style="display:flex;flex-wrap:wrap;gap:5px;">
-                  ${[
-                    { id: 'active_week', label: `📅 Active Week (${weeklyTaskData.activeTasks.length})` },
-                    { id: 'due_today', label: `🟡 Due Today (${weeklyTaskData.dueTodayTasks.length})` },
-                    { id: 'overdue', label: `🔴 Overdue (${weeklyTaskData.overdueTasks.length})` },
-                    { id: 'completed_week', label: `✅ Done This Week (${weeklyTaskData.completedThisWeekTasks.length})` },
-                    { id: 'all_history', label: `🗂️ All History (${clsTasks.length})` }
-                  ].map(w => `
-                    <button type="button" onclick="teacherTaskWeekScope='${w.id}';renderApp();" class="btn ${teacherTaskWeekScope === w.id ? 'btn-primary' : 'btn-secondary'}" style="font-size:11.5px;padding:5px 10px;">
-                      ${w.label}
-                    </button>
-                  `).join('')}
-                </div>
-                <div style="font-size:11px;font-weight:700;color:var(--text-muted);">
-                  Week: ${escapeHtml(weeklyTaskData.currentWeek.mondayStr)} → ${escapeHtml(weeklyTaskData.currentWeek.sundayStr)}
-                </div>
+                <select onchange="teacherTaskWeekScope=this.value;renderApp();" title="Filter by Week or Due Date" style="height:36px;min-height:36px;box-sizing:border-box;padding:6px 12px;line-height:1.35;border:1px solid var(--border-color);border-radius:10px;font-size:12px;font-weight:700;font-family:inherit;background:var(--bg-surface);color:var(--text-main);">
+                  <option value="active_week" ${teacherTaskWeekScope === 'active_week' ? 'selected' : ''}>📅 Active Week (${weeklyTaskData.activeTasks.length})</option>
+                  <option value="due_today" ${teacherTaskWeekScope === 'due_today' ? 'selected' : ''}>🟡 Due Today (${weeklyTaskData.dueTodayTasks.length})</option>
+                  <option value="overdue" ${teacherTaskWeekScope === 'overdue' ? 'selected' : ''}>🔴 Overdue (${weeklyTaskData.overdueTasks.length})</option>
+                  <option value="completed_week" ${teacherTaskWeekScope === 'completed_week' ? 'selected' : ''}>✅ Done This Week (${weeklyTaskData.completedThisWeekTasks.length})</option>
+                  <option value="all_history" ${teacherTaskWeekScope === 'all_history' ? 'selected' : ''}>🗂️ All History (${clsTasks.length})</option>
+                </select>
               </div>
 
               ${teacherTaskViewMode === 'grouped' ? `
-                ${groupedAssignments.length === 0 ? `<div style="font-size:13px;color:var(--text-muted);padding:16px;">No tasks found in this view.</div>` : groupedAssignments.map(g => {
+                ${groupedAssignments.length === 0 ? `<div style="font-size:13px;color:var(--text-muted);padding:18px;text-align:center;border:1px dashed var(--border-color);border-radius:12px;">No tasks found in this view.</div>` : groupedAssignments.map(g => {
                   const t = g.sample;
                   const firstSt = store.getUserById(t.childId);
                   const scopeLabel = g.total === 1
@@ -3014,15 +2998,15 @@ function renderTeacherView(root) {
                   `;
                 }).join('')}
               ` : `
-                <!-- Student-Centric Filter Bar with Searchable Student Dropdown -->
-                <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;background:var(--bg-surface-alt);padding:10px;border-radius:12px;border:1px solid var(--border-color);">
-                  <div style="position:relative;flex:1;min-width:200px;">
-                    <button type="button" onclick="toggleTeacherStudentDropdown()" style="width:100%;height:34px;padding:0 10px;border:1px solid var(--border-color);border-radius:8px;font-size:12.5px;font-family:inherit;background:var(--bg-surface);color:var(--text-main);display:flex;align-items:center;justify-content:space-between;cursor:pointer;font-weight:700;">
+                <!-- Row 2: Unified Student Selector + Interactive Status Count Pills -->
+                <div style="display:flex;flex-direction:column;gap:8px;background:var(--bg-surface-alt);padding:10px 12px;border-radius:12px;border:1px solid var(--border-color);">
+                  <div style="position:relative;width:100%;">
+                    <button type="button" onclick="toggleTeacherStudentDropdown()" style="width:100%;height:36px;padding:0 12px;border:1px solid var(--border-color);border-radius:9px;font-size:12.5px;font-family:inherit;background:var(--bg-surface);color:var(--text-main);display:flex;align-items:center;justify-content:space-between;cursor:pointer;font-weight:700;">
                       <span>${teacherTaskStudentFilter ? `🎓 ${escapeHtml((activeStudents.find(s => s.studentId === teacherTaskStudentFilter) || {}).studentName || 'Student')}` : `👥 All Enrolled Students (${activeStudents.length})`}</span>
                       <span style="font-size:11px;color:var(--text-muted);">▾</span>
                     </button>
-                    <div id="teacher-student-dropdown-menu" style="display:none;position:absolute;top:38px;left:0;right:0;z-index:50;background:var(--bg-surface);border:1px solid var(--border-color);border-radius:10px;box-shadow:0 12px 28px rgba(15,23,42,0.16);padding:6px;flex-direction:column;gap:4px;">
-                      <input id="teacher-student-dropdown-search" type="text" oninput="filterTeacherStudentDropdown(this.value)" placeholder="🔍 Search student name..." style="width:100%;height:32px;padding:0 9px;border:1px solid var(--border-color);border-radius:7px;font-size:12px;font-family:inherit;background:var(--bg-surface-alt);box-sizing:border-box;">
+                    <div id="teacher-student-dropdown-menu" style="display:none;position:absolute;top:40px;left:0;right:0;z-index:50;background:var(--bg-surface);border:1px solid var(--border-color);border-radius:10px;box-shadow:0 12px 28px rgba(15,23,42,0.16);padding:6px;flex-direction:column;gap:4px;">
+                      <input id="teacher-student-dropdown-search" type="text" oninput="filterTeacherStudentDropdown(this.value)" placeholder="🔍 Search student name..." style="width:100%;height:34px;padding:0 9px;border:1px solid var(--border-color);border-radius:7px;font-size:12px;font-family:inherit;background:var(--bg-surface-alt);box-sizing:border-box;">
                       <div style="max-height:170px;overflow-y:auto;display:flex;flex-direction:column;gap:2px;">
                         <button type="button" class="teacher-student-dd-item" data-label="all enrolled students" onclick="selectTeacherStudentFromDropdown('')" style="width:100%;text-align:left;padding:7px 9px;border:none;border-radius:7px;font-size:12px;font-family:inherit;cursor:pointer;display:flex;justify-content:space-between;align-items:center;background:${!teacherTaskStudentFilter ? '#eef2ff' : 'transparent'};color:${!teacherTaskStudentFilter ? '#4f46e5' : 'var(--text-main)'};font-weight:${!teacherTaskStudentFilter ? '800' : '600'};">
                           <span>👥 All Enrolled Students (${activeStudents.length})</span>
@@ -3040,24 +3024,16 @@ function renderTeacherView(root) {
                       </div>
                     </div>
                   </div>
-                  <div style="display:flex;gap:4px;flex-wrap:wrap;">
+                  <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
                     ${[
-                      { id: 'all', label: 'All' },
-                      { id: 'pending', label: '⏳ Pending' },
-                      { id: 'submitted', label: '🔔 Review' },
-                      { id: 'completed', label: '✅ Done' }
+                      { id: 'all', label: `All (${selStudentTasks.length})` },
+                      { id: 'submitted', label: `🔔 Review (${stRev})` },
+                      { id: 'pending', label: `⏳ Pending (${stPend})` },
+                      { id: 'completed', label: `✅ Done (${stDone})` }
                     ].map(f => `
-                      <button type="button" onclick="teacherTaskStatusFilter='${f.id}';renderApp();" class="btn ${teacherTaskStatusFilter === f.id ? 'btn-primary' : 'btn-secondary'}" style="font-size:11px;padding:5px 9px;">${f.label}</button>
+                      <button type="button" onclick="teacherTaskStatusFilter='${f.id}';renderApp();" class="btn ${teacherTaskStatusFilter === f.id ? 'btn-primary' : 'btn-secondary'}" style="height:32px;padding:0 11px;font-size:11.5px;font-weight:700;border-radius:99px;">${f.label}</button>
                     `).join('')}
                   </div>
-                </div>
-
-                <!-- Summary Strip -->
-                <div style="display:flex;flex-wrap:wrap;gap:10px;font-size:12px;font-weight:700;padding:8px 12px;border-radius:10px;background:#eef2ff;color:#3730a3;">
-                  <span>${teacherTaskStudentFilter ? `🎓 ${escapeHtml((activeStudents.find(s => s.studentId === teacherTaskStudentFilter) || {}).studentName || 'Student')}` : '👥 Entire Class'}:</span>
-                  <span style="color:#059669;">✅ ${stDone} Completed</span>
-                  <span style="color:#6d28d9;">🔔 ${stRev} Awaiting Review</span>
-                  <span style="color:#b45309;">⏳ ${stPend} Pending</span>
                 </div>
 
                 ${studentFilteredTasks.length === 0 ? `<div style="font-size:13px;color:var(--text-muted);padding:16px;">No matching tasks found for this filter.</div>` : studentFilteredTasks.map(t => {
