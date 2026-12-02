@@ -430,55 +430,76 @@ function renderParentDashboardTab(child) {
 
     </div>
 
-    <!-- Section 2: Actionable Pending Approvals Feed (If any submitted tasks) -->
-    ${submittedTasks.length > 0 ? `
-      <div class="card" style="padding: 18px; margin-bottom: 20px; border-radius: var(--radius-md); background: #fdf4ff; border: 1.5px solid #d8b4fe;">
-        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; flex-wrap: wrap; gap: 8px;">
-          <div style="display: flex; align-items: center; gap: 8px;">
-            <span style="font-size: 22px;">📬</span>
-            <div>
-              <h3 style="font-size: 15px; font-weight: 800; color: #6b21a8; margin: 0;">
-                ${escapeHtml(child.name)} Submitted ${submittedTasks.length} ${submittedTasks.length === 1 ? 'Task' : 'Tasks'} for Approval!
-              </h3>
-              <span style="font-size: 12px; color: #7e22ce;">
-                Review the completed study work and award reward stars &amp; stickers:
-              </span>
-            </div>
-          </div>
-          <button class="btn btn-primary" onclick="switchTab('tasks')" style="background: #9333ea; font-size: 12px; padding: 6px 14px;">
-            Open in Task List ➔
-          </button>
-        </div>
-
-        <div style="display: flex; flex-direction: column; gap: 8px;">
-          ${submittedTasks.map(t => `
-            <div class="approval-task-card">
-              <div class="approval-task-left">
-                <span style="font-size: 22px; flex-shrink: 0;">${t.subjectIcon || '📚'}</span>
-                <div style="min-width: 0; flex: 1;">
-                  <div class="approval-task-title">
-                    ${escapeHtml(t.title)}
-                  </div>
-                  <div class="approval-task-meta">
-                    <span class="approval-subject-badge">${escapeHtml(t.subjectName)}</span>
-                    <span>•</span>
-                    <span>Assigned for: ${formatDisplayDate(t.date)}</span>
-                  </div>
+    <!-- Section 2: Actionable Pending Approvals Feed (Home Tasks only; Classroom Tasks are Teacher-approved) -->
+    ${(() => {
+      const parentSubmittedTasks = submittedTasks.filter(t => t.source !== 'classroom');
+      const classroomSubmittedTasks = submittedTasks.filter(t => t.source === 'classroom');
+      let html = '';
+      if (parentSubmittedTasks.length > 0) {
+        html += `
+          <div class="card" style="padding: 18px; margin-bottom: 16px; border-radius: var(--radius-md); background: #fdf4ff; border: 1.5px solid #d8b4fe;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; flex-wrap: wrap; gap: 8px;">
+              <div style="display: flex; align-items: center; gap: 8px;">
+                <span style="font-size: 22px;">📬</span>
+                <div>
+                  <h3 style="font-size: 15px; font-weight: 800; color: #6b21a8; margin: 0;">
+                    ${escapeHtml(child.name)} Submitted ${parentSubmittedTasks.length} ${parentSubmittedTasks.length === 1 ? 'Task' : 'Tasks'} for Approval!
+                  </h3>
+                  <span style="font-size: 12px; color: #7e22ce;">
+                    Review the completed study work and award reward stars &amp; stickers:
+                  </span>
                 </div>
               </div>
-              <div class="approval-task-actions">
-                <span class="approval-points-badge">
-                  ⭐ +${t.points} pts
-                </span>
-                <button class="btn btn-primary btn-approval-action" onclick="openParentApproveModal('${t.id}')">
-                  ✅ Review &amp; Approve
-                </button>
-              </div>
+              <button class="btn btn-primary" onclick="switchTab('tasks')" style="background: #9333ea; font-size: 12px; padding: 6px 14px;">
+                Open in Task List ➔
+              </button>
             </div>
-          `).join('')}
-        </div>
-      </div>
-    ` : ''}
+
+            <div style="display: flex; flex-direction: column; gap: 8px;">
+              ${parentSubmittedTasks.map(t => `
+                <div class="approval-task-card">
+                  <div class="approval-task-left">
+                    <span style="font-size: 22px; flex-shrink: 0;">${t.subjectIcon || '📚'}</span>
+                    <div style="min-width: 0; flex: 1;">
+                      <div class="approval-task-title">
+                        ${escapeHtml(t.title)}
+                      </div>
+                      <div class="approval-task-meta">
+                        <span class="approval-subject-badge">${escapeHtml(t.subjectName)}</span>
+                        <span>•</span>
+                        <span>Assigned for: ${formatDisplayDate(t.date)}</span>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="approval-task-actions">
+                    <span class="approval-points-badge">
+                      ⭐ +${t.points} pts
+                    </span>
+                    <button class="btn btn-primary btn-approval-action" onclick="openParentApproveModal('${t.id}')">
+                      ✅ Review &amp; Approve
+                    </button>
+                  </div>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        `;
+      }
+      if (classroomSubmittedTasks.length > 0) {
+        html += `
+          <div class="card" style="padding: 12px 16px; margin-bottom: 16px; border-radius: var(--radius-md); background: #f5f3ff; border: 1px dashed #c4b5fd; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;">
+            <div style="display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 700; color: #5b21b6;">
+              <span>🏫</span>
+              <span>${escapeHtml(child.name)} submitted ${classroomSubmittedTasks.length} classroom ${classroomSubmittedTasks.length === 1 ? 'task' : 'tasks'} — <strong>Awaiting Teacher Approval</strong></span>
+            </div>
+            <button type="button" class="btn btn-secondary" onclick="setParentTaskSourceFilter('tuition'); switchTab('tasks');" style="font-size: 12px; padding: 5px 12px;">
+              View Status ➔
+            </button>
+          </div>
+        `;
+      }
+      return html;
+    })()}
 
     <!-- Section 3: Subject Health & Missed Curriculum Alert (Split 2-Column Grid) -->
     <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; margin-bottom: 20px;">
@@ -2422,6 +2443,10 @@ function handleParentApproveTask(taskId) {
 function openParentApproveModal(taskId) {
   const task = store.getTaskById(taskId);
   if (!task) return;
+  if (task.source === 'classroom') {
+    if (typeof showToast === 'function') showToast('Classroom tasks can only be approved by the Teacher.', 'warning');
+    return;
+  }
   const child = store.getUserById(task.childId) || { name: 'Student' };
 
   const modalHtml = `
