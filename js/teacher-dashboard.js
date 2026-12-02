@@ -3599,7 +3599,12 @@ function renderTeacherView(root) {
               return true;
             });
             const selStudentTasks = teacherTaskStudentFilter ? scopedTasks.filter(t => t.childId === teacherTaskStudentFilter) : scopedTasks;
-            const stDone = selStudentTasks.filter(t => t.status === 'completed').length;
+            const selStudentCompletedWeek = teacherTaskStudentFilter
+              ? weeklyTaskData.completedThisWeekTasks.filter(t => t.childId === teacherTaskStudentFilter)
+              : weeklyTaskData.completedThisWeekTasks;
+            const stDone = teacherTaskWeekScope === 'active_week'
+              ? selStudentCompletedWeek.length
+              : selStudentTasks.filter(t => t.status === 'completed').length;
             const stRev = selStudentTasks.filter(t => t.status === 'submitted').length;
             const stPend = selStudentTasks.filter(t => t.status !== 'completed' && t.status !== 'submitted').length;
 
@@ -3615,7 +3620,7 @@ function renderTeacherView(root) {
                     🎓 By Student
                   </button>
                 </div>
-                <select onchange="teacherTaskWeekScope=this.value;renderApp();" title="Filter by Week or Due Date" style="height:36px;min-height:36px;box-sizing:border-box;padding:6px 12px;line-height:1.35;border:1px solid var(--border-color);border-radius:10px;font-size:12px;font-weight:700;font-family:inherit;background:var(--bg-surface);color:var(--text-main);">
+                <select onchange="teacherTaskWeekScope=this.value;if(this.value==='completed_week'&&(teacherTaskStatusFilter==='submitted'||teacherTaskStatusFilter==='pending')){teacherTaskStatusFilter='all';}else if((this.value==='active_week'||this.value==='due_today'||this.value==='overdue')&&teacherTaskStatusFilter==='completed'){teacherTaskStatusFilter='all';}renderApp();" title="Filter by Week or Due Date" style="height:36px;min-height:36px;box-sizing:border-box;padding:6px 12px;line-height:1.35;border:1px solid var(--border-color);border-radius:10px;font-size:12px;font-weight:700;font-family:inherit;background:var(--bg-surface);color:var(--text-main);">
                   <option value="active_week" ${teacherTaskWeekScope === 'active_week' ? 'selected' : ''}>📅 Active Week (${weeklyTaskData.activeTasks.length})</option>
                   <option value="due_today" ${teacherTaskWeekScope === 'due_today' ? 'selected' : ''}>🟡 Due Today (${weeklyTaskData.dueTodayTasks.length})</option>
                   <option value="overdue" ${teacherTaskWeekScope === 'overdue' ? 'selected' : ''}>🔴 Overdue (${weeklyTaskData.overdueTasks.length})</option>
@@ -3697,7 +3702,7 @@ function renderTeacherView(root) {
                       { id: 'pending', label: `⏳ Pending (${stPend})` },
                       { id: 'completed', label: `✅ Done (${stDone})` }
                     ].map(f => `
-                      <button type="button" onclick="teacherTaskStatusFilter='${f.id}';renderApp();" class="btn ${teacherTaskStatusFilter === f.id ? 'btn-primary' : 'btn-secondary'}" style="height:32px;padding:0 11px;font-size:11.5px;font-weight:700;border-radius:99px;">${f.label}</button>
+                      <button type="button" onclick="if('${f.id}'==='completed'&&teacherTaskWeekScope==='active_week'){teacherTaskWeekScope='completed_week';}else if(('${f.id}'==='submitted'||'${f.id}'==='pending')&&teacherTaskWeekScope==='completed_week'){teacherTaskWeekScope='active_week';}teacherTaskStatusFilter='${f.id}';renderApp();" class="btn ${teacherTaskStatusFilter === f.id ? 'btn-primary' : 'btn-secondary'}" style="height:32px;padding:0 11px;font-size:11.5px;font-weight:700;border-radius:99px;">${f.label}</button>
                     `).join('')}
                   </div>
                 </div>
