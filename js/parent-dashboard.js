@@ -368,7 +368,7 @@ function renderParentClassroomNoticesWidget(child) {
   const filteredNotices = parentOverviewNoticeClassroomFilter === 'all'
     ? allNotices
     : allNotices.filter(n => n.classroomId === parentOverviewNoticeClassroomFilter);
-  const visibleNotices = filteredNotices.slice(0, 2);
+  const visibleNotices = filteredNotices.slice(0, 1);
 
   return `
     <div class="card" style="padding:16px 18px;margin-bottom:16px;border-left:4px solid #059669;">
@@ -383,7 +383,7 @@ function renderParentClassroomNoticesWidget(child) {
               ${enrolledClassrooms.map(c => `<option value="${escapeHtml(c.id)}" ${parentOverviewNoticeClassroomFilter === c.id ? 'selected' : ''}>${escapeHtml(c.name)}</option>`).join('')}
             </select>
           ` : ''}
-          ${filteredNotices.length > 2 ? `
+          ${filteredNotices.length > 1 ? `
             <button type="button" onclick="openParentAllNoticesModal('${escapeHtml(child.id)}')" class="btn btn-secondary" style="height:32px;padding:0 11px;font-size:11.5px;font-weight:700;border-radius:99px;">
               View All (${filteredNotices.length})
             </button>
@@ -823,14 +823,14 @@ function renderParentDashboardTab(child) {
         : [];
       if (rawReports.length === 0) return '';
       const sortedReports = [...rawReports].sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
-      const visibleReports = sortedReports.slice(0, 3);
+      const visibleReports = sortedReports.slice(0, 1);
       return `
         <div class="card" style="padding:18px;margin-bottom:16px;border-left:4px solid #4f46e5;">
           <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:12px;">
             <div style="font-size:15px;font-weight:800;color:var(--text-main);">📄 Teacher Progress Reports (${sortedReports.length})</div>
             <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
               <span style="font-size:11px;font-weight:700;color:#4f46e5;background:#eef2ff;padding:3px 9px;border-radius:99px;white-space:nowrap;">Classroom Updates</span>
-              ${sortedReports.length > 3 ? `
+              ${sortedReports.length > 1 ? `
                 <button type="button" onclick="parentDetailedReportSubTab='teacher_cards'; switchTab('report');" class="btn btn-secondary" style="height:28px;min-height:28px;padding:0 10px;font-size:11px;font-weight:700;border-radius:99px;white-space:nowrap;">
                   View All (${sortedReports.length}) ➔
                 </button>
