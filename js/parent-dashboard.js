@@ -737,7 +737,7 @@ function renderParentTasksTab(child) {
       <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;background:var(--bg-surface-alt);padding:4px;border-radius:12px;border:1px solid var(--border-color);margin-bottom:12px;">
         <button type="button" onclick="setParentTaskSourceFilter('all')" class="btn ${parentTaskSourceFilter === 'all' ? 'btn-primary' : 'btn-secondary'}" style="font-size:12px;padding:6px 8px;">📋 All</button>
         <button type="button" onclick="setParentTaskSourceFilter('home')" class="btn ${parentTaskSourceFilter === 'home' ? 'btn-primary' : 'btn-secondary'}" style="font-size:12px;padding:6px 8px;">🏡 Home</button>
-        <button type="button" onclick="setParentTaskSourceFilter('tuition')" class="btn ${parentTaskSourceFilter === 'tuition' ? 'btn-primary' : 'btn-secondary'}" style="font-size:12px;padding:6px 8px;">🏫 Tuition</button>
+        <button type="button" onclick="setParentTaskSourceFilter('tuition')" class="btn ${parentTaskSourceFilter === 'tuition' ? 'btn-primary' : 'btn-secondary'}" style="font-size:12px;padding:6px 8px;">🏫 Classroom</button>
       </div>
     ` : ''}
 
@@ -763,10 +763,12 @@ function renderParentTasksTab(child) {
     ` : displayedTasks.map(t => {
       const cardHtml = renderTaskCard(t, true);
       if (t.source === 'classroom') {
+        const clsObj = (typeof store.getClassroomById === 'function' && t.classroomId) ? store.getClassroomById(t.classroomId) : null;
+        const clsInst = t.institutionName || (clsObj && clsObj.institution) || t.teacherName || 'Teacher';
         return `
           <div style="position:relative;">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;background:#eef2ff;border:1px solid #c7d2fe;border-bottom:none;border-radius:10px 10px 0 0;padding:5px 12px;font-size:11px;font-weight:700;color:#3730a3;">
-              <span>🏫 ${escapeHtml(t.classroomName || 'Tuition')} • Assigned by ${escapeHtml(t.teacherName || 'Teacher')}</span>
+              <span>🏫 Task from ${escapeHtml(t.classroomName || 'Classroom')} (${escapeHtml(clsInst)})</span>
               ${t.attachmentUrl ? `<a href="${escapeHtml(t.attachmentUrl)}" target="_blank" rel="noopener noreferrer" style="color:#4f46e5;text-decoration:underline;">📎 Worksheet</a>` : ''}
             </div>
             ${cardHtml}

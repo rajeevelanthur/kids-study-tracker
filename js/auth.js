@@ -381,7 +381,7 @@ function renderRegisterTeacherCard() {
         <span style="font-size: 28px;">🧑‍🏫</span>
         <div>
           <h3 style="font-size: 18px; font-weight: 800; color: var(--slate-900); margin: 0;">
-            Teacher &amp; Tuition Portal Registration
+            Teacher &amp; Classroom Portal Registration
           </h3>
           <p style="font-size: 13px; color: var(--slate-600); margin: 0;">
             Create your Teacher Workspace to get a unique Teacher Code (TCH...) &amp; manage classrooms.
@@ -396,8 +396,8 @@ function renderRegisterTeacherCard() {
         </div>
 
         <div class="form-group">
-          <label class="form-label">Institution / Tuition Centre Name <span style="color: #dc2626;">*</span></label>
-          <input type="text" name="institution" class="form-input" placeholder="e.g. Alpha Tuition Centre" required />
+          <label class="form-label">Institution / School / Centre Name <span style="color: #dc2626;">*</span></label>
+          <input type="text" name="institution" class="form-input" placeholder="e.g. Bright Minds Academy" required />
         </div>
 
         <div class="form-group">

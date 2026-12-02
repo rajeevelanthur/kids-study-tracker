@@ -393,8 +393,8 @@ function openCreateClassroomModal(editClassroomId = null) {
           </div>
 
           <div>
-            <label style="font-size:11px;font-weight:700;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.3px;display:block;margin-bottom:3px;">Institution / Centre ${defaultInstitution ? '<span style="color:#059669;text-transform:none;font-weight:600;">(Auto-filled)</span>' : ''}</label>
-            <input id="cls-inst" value="${escapeHtml(defaultInstitution)}" placeholder="e.g. Alpha Tuition Centre" style="width:100%;height:36px;padding:0 10px;border:1px solid var(--border-color);border-radius:8px;font-size:12.5px;font-family:inherit;background:var(--bg-surface);color:var(--text-main);box-sizing:border-box;">
+            <label style="font-size:11px;font-weight:700;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.3px;display:block;margin-bottom:3px;">Institution / School / Centre <span style="color:#dc2626;">*</span> ${defaultInstitution ? '<span style="color:#059669;text-transform:none;font-weight:600;">(Auto-filled)</span>' : ''}</label>
+            <input id="cls-inst" required value="${escapeHtml(defaultInstitution)}" placeholder="e.g. Bright Minds Academy (or Teacher Name)" style="width:100%;height:36px;padding:0 10px;border:1px solid var(--border-color);border-radius:8px;font-size:12.5px;font-family:inherit;background:var(--bg-surface);color:var(--text-main);box-sizing:border-box;">
           </div>
 
           <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
@@ -449,13 +449,20 @@ async function handleCreateClassroomSubmit(e) {
   const editId = document.getElementById('cls-edit-id') ? document.getElementById('cls-edit-id').value.trim() : '';
   const name = document.getElementById('cls-name').value.trim();
   const description = document.getElementById('cls-desc').value.trim();
-  const institution = document.getElementById('cls-inst').value.trim();
+  const rawInstitution = document.getElementById('cls-inst').value.trim();
   const syllabus = document.getElementById('cls-syllabus').value;
   const grade = document.getElementById('cls-grade') ? document.getElementById('cls-grade').value : 'general';
   const subject = document.getElementById('cls-subject') ? document.getElementById('cls-subject').value : 'All Subjects / General';
   const attachmentUrl = document.getElementById('cls-attach').value.trim();
 
   if (!name) return;
+  if (!rawInstitution) {
+    if (typeof showToast === 'function') showToast('Please enter an Institution / Centre Name (or your name).', 'warning');
+    const instEl = document.getElementById('cls-inst');
+    if (instEl) instEl.focus();
+    return;
+  }
+  const institution = rawInstitution || currentUser.institution || currentUser.name || 'Classroom';
   if (attachmentUrl && !isAllowedAttachmentDomain(attachmentUrl)) {
     showToast('Please use a valid Google Drive, Docs, YouTube, Dropbox, or OneDrive URL.', 'warning');
     return;
@@ -829,7 +836,7 @@ function handleAssignClassroomTaskSubmit(e) {
   const title = document.getElementById('ctask-title').value.trim();
   const description = document.getElementById('ctask-desc') ? document.getElementById('ctask-desc').value.trim() : '';
   const subjSelect = document.getElementById('ctask-subject');
-  const subjectName = (subjSelect && subjSelect.value) ? subjSelect.value : 'Tuition';
+  const subjectName = (subjSelect && subjSelect.value) ? subjSelect.value : 'General';
   const subjectIcon = (subjSelect && subjSelect.options[subjSelect.selectedIndex] && subjSelect.options[subjSelect.selectedIndex].dataset.icon)
     ? subjSelect.options[subjSelect.selectedIndex].dataset.icon
     : '📚';
@@ -886,6 +893,7 @@ function handleAssignClassroomTaskSubmit(e) {
       source: 'classroom',
       classroomId: cls.id,
       classroomName: cls.name,
+      institutionName: cls.institution || currentUser.institution || currentUser.name,
       teacherId: currentUser.id,
       teacherName: currentUser.name,
       attachmentUrl,
@@ -967,7 +975,7 @@ function handleTeacherApproveTask(taskId) {
           <!-- Task Summary Box -->
           <div style="background:var(--bg-surface-alt);border:1px solid var(--border-color);border-radius:10px;padding:10px 12px;">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:3px;">
-              <span style="font-size:11.5px;font-weight:700;color:var(--primary);">${task.subjectIcon || '📚'} ${escapeHtml(task.subjectName || 'Tuition')}</span>
+              <span style="font-size:11.5px;font-weight:700;color:var(--primary);">${task.subjectIcon || '📚'} ${escapeHtml(task.subjectName || 'Classroom')}</span>
               <span class="task-points-pill" style="font-size:11.5px;font-weight:800;">+${task.points || 10} Points</span>
             </div>
             <div style="font-size:13.5px;font-weight:800;color:var(--text-main);">${escapeHtml(task.title)}</div>
@@ -1323,7 +1331,7 @@ function exportClassroomCsv() {
   if (!cls) return;
   const students = store.getClassroomEnrollments(cls.id, 'active');
   const tasks = store.getTasksForClassroom(cls.id);
-  const rows = [['Student Name', 'Parent Name', 'Tasks Assigned', 'Tasks Completed', 'Completion %', 'Tuition Points']];
+  const rows = [['Student Name', 'Parent Name', 'Tasks Assigned', 'Tasks Completed', 'Completion %', 'Classroom Points']];
 
   students.forEach(s => {
     const stTasks = tasks.filter(t => t.childId === s.studentId);
