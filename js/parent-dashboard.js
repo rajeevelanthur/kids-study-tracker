@@ -538,13 +538,13 @@ function renderParentDashboardTab(child) {
           </div>
           <div style="display: flex; align-items: center; gap: 6px; flex-shrink: 0;">
             ${hasClassroomSubjectContext ? `
-              <select onchange="parentOverviewSubjectSourceFilter=this.value;renderApp();" title="Filter by Task Source" style="height: 28px; min-height: 28px; box-sizing: border-box; padding: 2px 8px; line-height: 1.25; border: 1px solid var(--border-color); border-radius: 99px; font-size: 11px; font-weight: 700; font-family: inherit; background: var(--bg-surface-alt); color: var(--text-main); cursor: pointer;">
+              <select onchange="parentOverviewSubjectSourceFilter=this.value;renderApp();" title="Filter by Task Source" style="height: 34px; min-height: 34px; box-sizing: border-box; padding: 0 10px; line-height: 32px; vertical-align: middle; border: 1px solid var(--border-color); border-radius: 99px; font-size: 11.5px; font-weight: 700; font-family: inherit; background: var(--bg-surface-alt); color: var(--text-main); cursor: pointer;">
                 <option value="all" ${parentOverviewSubjectSourceFilter === 'all' ? 'selected' : ''}>📋 All Sources</option>
                 <option value="home" ${parentOverviewSubjectSourceFilter === 'home' ? 'selected' : ''}>🏡 Home</option>
                 <option value="classroom" ${parentOverviewSubjectSourceFilter === 'classroom' ? 'selected' : ''}>🏫 Classroom</option>
               </select>
             ` : ''}
-            <span style="font-size: 11px; font-weight: 800; color: var(--primary); background: var(--primary-light); padding: 3px 9px; border-radius: 99px; white-space: nowrap;">
+            <span style="height: 34px; box-sizing: border-box; display: inline-flex; align-items: center; font-size: 11.5px; font-weight: 800; color: var(--primary); background: var(--primary-light); padding: 0 10px; border-radius: 99px; white-space: nowrap;">
               ${distTotalTasks} Total
             </span>
           </div>
