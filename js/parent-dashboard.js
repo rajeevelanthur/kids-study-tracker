@@ -1530,13 +1530,14 @@ function renderParentDetailedReportsTab(child) {
               <th>Task Instructions</th>
               <th>Category</th>
               <th>Points</th>
-              <th>Status & Timeline</th>
+              <th>Status</th>
+              <th>Timeline</th>
             </tr>
           </thead>
           <tbody>
             ${filtered.length === 0 ? `
               <tr>
-                <td colspan="${hasClassroomContext ? 7 : 6}" style="text-align:center; padding: 28px; color: var(--slate-600);">
+                <td colspan="${hasClassroomContext ? 8 : 7}" style="text-align:center; padding: 28px; color: var(--slate-600);">
                   No tasks found matching the selected filters.
                 </td>
               </tr>
@@ -1568,26 +1569,32 @@ function renderParentDetailedReportsTab(child) {
                   <td>
                     <strong>⭐ ${t.points}</strong>
                   </td>
-                  <td>
+                  <td style="white-space:nowrap;">
                     ${isComp ? `
-                      <span class="badge-status completed">✓ Approved</span>
-                      <div style="font-size: 11px; color: var(--success-dark); margin-top: 4px; font-weight:600;">
-                        Approved on: ${formatDisplayDateTime(t.completedAt)}
-                      </div>
+                      <span class="badge-status completed" style="white-space:nowrap;">✓ Approved</span>
                     ` : (
                       isSubmitted ? `
-                        <span class="badge-status submitted">🔔 Awaiting Approval</span>
-                        <div style="font-size: 11px; color: #6b21a8; margin-top: 4px; font-weight:600;">
-                          Submitted on: ${formatDisplayDateTime(t.submittedAt)}
-                        </div>
+                        <span class="badge-status submitted" style="white-space:nowrap;">🔔 Awaiting</span>
                       ` : (
                         isOverdue ? `
-                          <span class="badge-status overdue">⚠️ Overdue</span>
-                          <div style="font-size: 11px; color: var(--danger); margin-top: 4px; font-weight:600;">
-                            Pending since ${formatDisplayDate(t.date)}
-                          </div>
+                          <span class="badge-status overdue" style="white-space:nowrap;">⚠️ Overdue</span>
                         ` : `
-                          <span class="badge-status pending-today">⏳ Pending Today</span>
+                          <span class="badge-status pending-today" style="white-space:nowrap;">⏳ Pending</span>
+                        `
+                      )
+                    )}
+                  </td>
+                  <td style="white-space:nowrap; font-size: 11.5px; font-weight: 600;">
+                    ${isComp ? `
+                      <span style="color: var(--success-dark);">${(t.completedAt || t.approvedAt) ? `Approved: ${formatDisplayDateTime(t.completedAt || t.approvedAt)}` : 'Completed'}</span>
+                    ` : (
+                      isSubmitted ? `
+                        <span style="color: #6b21a8;">${t.submittedAt ? `Submitted: ${formatDisplayDateTime(t.submittedAt)}` : 'Awaiting review'}</span>
+                      ` : (
+                        isOverdue ? `
+                          <span style="color: var(--danger);">Since ${formatDisplayDate(t.date)}</span>
+                        ` : `
+                          <span style="color: var(--text-muted);">Due Today</span>
                         `
                       )
                     )}
