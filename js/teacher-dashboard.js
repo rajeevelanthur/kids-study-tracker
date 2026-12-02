@@ -3,27 +3,62 @@
  * Plug-and-play module controlled by data/classroom-config.json
  */
 
-var activeTeacherClassroomId = null;
-var activeTeacherTab = 'overview'; // 'overview' | 'students' | 'tasks' | 'notices' | 'reports' | 'analytics' | 'classrooms'
-var teacherClassroomsSubTab = 'active'; // 'active' | 'archived'
-var teacherStudentSearch = '';
-var teacherParentCardSearch = '';
-var teacherParentCardStatusFilter = 'all'; // 'all' | 'awaiting' | 'signed'
-var teacherTaskViewMode = 'grouped'; // 'grouped' | 'student'
-var teacherTaskWeekScope = 'active_week'; // 'active_week' | 'due_today' | 'overdue' | 'completed_week' | 'all_history'
-var teacherTaskStudentFilter = '';
-var teacherTaskStatusFilter = 'all'; // 'all' | 'pending' | 'submitted' | 'completed'
-var teacherActivityChartMode = 'this_week'; // 'this_week' | 'last_7_days'
-var teacherActivitySelectedDay = '';
-var teacherReportSubTab = 'tasks_log'; // 'tasks_log' | 'students' | 'assignments' | 'parent_cards'
-var teacherReportDatePreset = 'this_month'; // 'this_week' | 'this_month' | 'all_time' | 'custom'
-var teacherReportStartDate = '';
-var teacherReportEndDate = '';
-var teacherReportStudentFilter = '';
-var teacherReportSubjectFilter = '';
-var teacherReportStatusFilter = 'all';
-var teacherReportSearch = '';
-var teacherReportRowLimit = 25; // 25 | 50 | 0 (all)
+const teacherUiState = {
+  activeClassroomId: null,
+  activeTab: 'overview', // 'overview' | 'students' | 'tasks' | 'notices' | 'reports' | 'analytics' | 'classrooms'
+  classroomsSubTab: 'active', // 'active' | 'archived'
+  studentSearch: '',
+  parentCardSearch: '',
+  parentCardStatusFilter: 'all', // 'all' | 'awaiting' | 'signed'
+  taskViewMode: 'grouped', // 'grouped' | 'student'
+  taskWeekScope: 'active_week', // 'active_week' | 'due_today' | 'overdue' | 'completed_week' | 'all_history'
+  taskStudentFilter: '',
+  taskStatusFilter: 'all', // 'all' | 'pending' | 'submitted' | 'completed'
+  activityChartMode: 'this_week', // 'this_week' | 'last_7_days'
+  activitySelectedDay: '',
+  reportSubTab: 'tasks_log', // 'tasks_log' | 'students' | 'assignments' | 'parent_cards'
+  reportDatePreset: 'this_month', // 'this_week' | 'this_month' | 'all_time' | 'custom'
+  reportStartDate: '',
+  reportEndDate: '',
+  reportStudentFilter: '',
+  reportSubjectFilter: '',
+  reportStatusFilter: 'all',
+  reportSearch: '',
+  reportRowLimit: 25 // 25 | 50 | 0 (all)
+};
+
+// Keep global variable aliases synced with teacherUiState for backward compatibility
+[
+  ['activeTeacherClassroomId', 'activeClassroomId'],
+  ['activeTeacherTab', 'activeTab'],
+  ['teacherClassroomsSubTab', 'classroomsSubTab'],
+  ['teacherStudentSearch', 'studentSearch'],
+  ['teacherParentCardSearch', 'parentCardSearch'],
+  ['teacherParentCardStatusFilter', 'parentCardStatusFilter'],
+  ['teacherTaskViewMode', 'taskViewMode'],
+  ['teacherTaskWeekScope', 'taskWeekScope'],
+  ['teacherTaskStudentFilter', 'taskStudentFilter'],
+  ['teacherTaskStatusFilter', 'taskStatusFilter'],
+  ['teacherActivityChartMode', 'activityChartMode'],
+  ['teacherActivitySelectedDay', 'activitySelectedDay'],
+  ['teacherReportSubTab', 'reportSubTab'],
+  ['teacherReportDatePreset', 'reportDatePreset'],
+  ['teacherReportStartDate', 'reportStartDate'],
+  ['teacherReportEndDate', 'reportEndDate'],
+  ['teacherReportStudentFilter', 'reportStudentFilter'],
+  ['teacherReportSubjectFilter', 'reportSubjectFilter'],
+  ['teacherReportStatusFilter', 'reportStatusFilter'],
+  ['teacherReportSearch', 'reportSearch'],
+  ['teacherReportRowLimit', 'reportRowLimit']
+].forEach(([globalName, stateKey]) => {
+  if (!Object.prototype.hasOwnProperty.call(window, globalName)) {
+    Object.defineProperty(window, globalName, {
+      get: () => teacherUiState[stateKey],
+      set: (val) => { teacherUiState[stateKey] = val; },
+      configurable: true
+    });
+  }
+});
 
 function exitTeacherMode() {
   if (typeof isTeacherMode !== 'undefined') {
