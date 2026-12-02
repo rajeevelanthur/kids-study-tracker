@@ -1688,6 +1688,38 @@ class DataStore {
     return updated;
   }
 
+  updateProgressReport(reportId, updates = {}) {
+    const reports = this.getAllProgressReports();
+    let updated = null;
+    const next = reports.map(r => {
+      if (r.id === reportId) {
+        if (r.acknowledgedByParent) return r;
+        updated = {
+          ...r,
+          ...updates,
+          updatedAt: new Date().toISOString()
+        };
+        return updated;
+      }
+      return r;
+    });
+    if (updated) {
+      this.save(STORAGE_KEYS.PROGRESS_REPORTS, next);
+      CloudSync.setDoc('progress_reports', reportId, updated);
+    }
+    return updated;
+  }
+
+  deleteProgressReport(reportId) {
+    const reports = this.getAllProgressReports();
+    const target = reports.find(r => r.id === reportId);
+    if (!target || target.acknowledgedByParent) return false;
+    const next = reports.filter(r => r.id !== reportId);
+    this.save(STORAGE_KEYS.PROGRESS_REPORTS, next);
+    CloudSync.deleteDoc('progress_reports', reportId);
+    return true;
+  }
+
   resetToDemo() {
     this.seedDemoData();
   }

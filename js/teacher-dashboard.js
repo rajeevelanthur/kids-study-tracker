@@ -1184,11 +1184,18 @@ function renderTeacherNoticesTab(notices) {
   `;
 }
 
-function openSendProgressReportModal(studentId = null) {
+function openSendProgressReportModal(studentId = null, editReportId = null) {
   const cls = store.getClassroomById(activeTeacherClassroomId);
   if (!cls) return;
   const students = store.getClassroomEnrollments(cls.id, 'active');
-  if (students.length === 0) {
+  const existingReport = editReportId
+    ? store.getAllProgressReports().find(r => r.id === editReportId)
+    : null;
+  if (existingReport && existingReport.acknowledgedByParent) {
+    if (typeof showToast === 'function') showToast('Signed-off reports cannot be edited.', 'warning');
+    return;
+  }
+  if (!existingReport && students.length === 0) {
     showClassroomDialog({
       icon: '📄',
       title: 'No Enrolled Students',
@@ -1199,33 +1206,39 @@ function openSendProgressReportModal(studentId = null) {
     return;
   }
 
+  const targetStudentId = existingReport ? existingReport.studentId : studentId;
+  const defaultPeriod = existingReport
+    ? (existingReport.periodLabel || '')
+    : new Date().toLocaleString('en-US', { month: 'long', year: 'numeric' });
+  const defaultRemarks = existingReport ? (existingReport.remarks || '') : '';
+
   const modal = document.createElement('div');
   modal.id = 'classroom-report-modal';
   modal.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,0.55);z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px;';
   modal.innerHTML = `
     <div class="card" style="width:100%;max-width:460px;padding:20px;border-radius:16px;background:var(--bg-surface);">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
-        <h3 style="margin:0;font-size:16px;font-weight:800;">📄 Publish Progress Report to Parent</h3>
+        <h3 style="margin:0;font-size:16px;font-weight:800;">${existingReport ? '✏️ Edit Progress Report' : '📄 Publish Progress Report to Parent'}</h3>
         <button onclick="document.getElementById('classroom-report-modal').remove()" class="btn btn-secondary" style="padding:4px 10px;">✕</button>
       </div>
-      <form onsubmit="handlePublishReportSubmit(event)" style="display:flex;flex-direction:column;gap:12px;">
+      <form onsubmit="handlePublishReportSubmit(event, '${existingReport ? escapeHtml(existingReport.id) : ''}')" style="display:flex;flex-direction:column;gap:12px;">
         <div>
-          <label style="font-size:12px;font-weight:700;display:block;margin-bottom:4px;">Select Student</label>
-          <select id="rep-student" style="width:100%;padding:9px 12px;border:1px solid var(--border-color);border-radius:10px;font-size:13px;">
-            ${students.map(s => `<option value="${escapeHtml(s.studentId)}" ${studentId === s.studentId ? 'selected' : ''}>${escapeHtml(s.studentName)} (Parent: ${escapeHtml(s.parentName)})</option>`).join('')}
+          <label style="font-size:12px;font-weight:700;display:block;margin-bottom:4px;">${existingReport ? 'Student' : 'Select Student'}</label>
+          <select id="rep-student" ${existingReport ? 'disabled' : ''} style="width:100%;padding:9px 12px;border:1px solid var(--border-color);border-radius:10px;font-size:13px;background:var(--bg-surface);">
+            ${students.map(s => `<option value="${escapeHtml(s.studentId)}" ${targetStudentId === s.studentId ? 'selected' : ''}>${escapeHtml(s.studentName)} (Parent: ${escapeHtml(s.parentName)})</option>`).join('')}
           </select>
         </div>
         <div>
           <label style="font-size:12px;font-weight:700;display:block;margin-bottom:4px;">Report Period</label>
-          <input id="rep-period" value="${new Date().toLocaleString('en-US', { month: 'long', year: 'numeric' })}" style="width:100%;padding:9px 12px;border:1px solid var(--border-color);border-radius:10px;font-size:13px;">
+          <input id="rep-period" value="${escapeHtml(defaultPeriod)}" style="width:100%;padding:9px 12px;border:1px solid var(--border-color);border-radius:10px;font-size:13px;">
         </div>
         <div>
           <label style="font-size:12px;font-weight:700;display:block;margin-bottom:4px;">Teacher's Remarks *</label>
-          <textarea id="rep-remarks" required rows="3" placeholder="Write student performance evaluation and next steps for parent..." style="width:100%;padding:9px 12px;border:1px solid var(--border-color);border-radius:10px;font-size:13px;"></textarea>
+          <textarea id="rep-remarks" required rows="3" placeholder="Write student performance evaluation and next steps for parent..." style="width:100%;padding:9px 12px;border:1px solid var(--border-color);border-radius:10px;font-size:13px;">${escapeHtml(defaultRemarks)}</textarea>
         </div>
         <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:4px;">
           <button type="button" onclick="document.getElementById('classroom-report-modal').remove()" class="btn btn-secondary">Cancel</button>
-          <button type="submit" class="btn btn-primary">Send to Parent Dashboard</button>
+          <button type="submit" class="btn btn-primary">${existingReport ? '💾 Save Changes' : 'Send to Parent Dashboard'}</button>
         </div>
       </form>
     </div>
@@ -1233,16 +1246,27 @@ function openSendProgressReportModal(studentId = null) {
   document.body.appendChild(modal);
 }
 
-function handlePublishReportSubmit(e) {
+function handlePublishReportSubmit(e, editReportId = '') {
   e.preventDefault();
   const currentUser = store.getCurrentUser();
   const cls = store.getClassroomById(activeTeacherClassroomId);
   if (!currentUser || !cls) return;
 
-  const studentId = document.getElementById('rep-student').value;
   const periodLabel = document.getElementById('rep-period').value.trim() || 'Monthly Report';
   const remarks = document.getElementById('rep-remarks').value.trim();
 
+  if (editReportId) {
+    const updated = store.updateProgressReport(editReportId, { periodLabel, remarks });
+    const modal = document.getElementById('classroom-report-modal');
+    if (modal) modal.remove();
+    if (updated && typeof showToast === 'function') {
+      showToast('✏️ Progress Report updated!', 'success');
+    }
+    renderApp();
+    return;
+  }
+
+  const studentId = document.getElementById('rep-student').value;
   const enr = store.getClassroomEnrollments(cls.id, 'active').find(s => s.studentId === studentId);
   if (!enr) return;
 
@@ -1274,6 +1298,24 @@ function handlePublishReportSubmit(e) {
     showToast(`📄 Progress Report published to ${enr.parentName}'s Parent Dashboard!`, 'success');
   }
   renderApp();
+}
+
+function handleDeleteProgressReport(reportId, studentName) {
+  showClassroomDialog({
+    icon: '🗑️',
+    iconBg: '#fee2e2',
+    title: 'Delete Progress Card?',
+    message: `Are you sure you want to delete this unsigned progress card for ${studentName || 'this student'}?`,
+    confirmText: 'Delete',
+    danger: true,
+    onConfirm: () => {
+      const deleted = store.deleteProgressReport(reportId);
+      if (deleted && typeof showToast === 'function') {
+        showToast('🗑️ Progress card deleted.', 'success');
+      }
+      renderApp();
+    }
+  });
 }
 
 function exportClassroomCsv() {
@@ -3108,14 +3150,20 @@ function renderTeacherView(root) {
                 <button onclick="exportClassroomCsv()" class="btn btn-secondary" style="font-size:12px;">⬇️ Export CSV Report</button>
               </div>
               ${reports.length === 0 ? `<div style="font-size:13px;color:var(--text-muted);">No progress reports published yet.</div>` : reports.map(r => `
-                <div style="border:1px solid var(--border-color);border-radius:12px;padding:12px;">
-                  <div style="display:flex;justify-content:space-between;align-items:center;">
-                    <div style="font-size:13.5px;font-weight:800;">${escapeHtml(r.studentName)} — ${escapeHtml(r.periodLabel)}</div>
-                    <span style="font-size:11px;font-weight:700;color:${r.acknowledgedByParent ? '#059669' : '#d97706'};">
+                <div style="border:1px solid var(--border-color);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:8px;background:var(--bg-surface);">
+                  <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;">
+                    <div style="font-size:14px;font-weight:800;color:var(--text-main);">${escapeHtml(r.studentName)} — ${escapeHtml(r.periodLabel)}</div>
+                    <span style="font-size:11px;font-weight:800;padding:3px 9px;border-radius:99px;background:${r.acknowledgedByParent ? '#ecfdf5' : '#fffbeb'};color:${r.acknowledgedByParent ? '#059669' : '#b45309'};border:1px solid ${r.acknowledgedByParent ? '#a7f3d0' : '#fde68a'};">
                       ${r.acknowledgedByParent ? '✍️ Signed by Parent' : '⏳ Awaiting Parent Sign-off'}
                     </span>
                   </div>
-                  <div style="font-size:12px;color:var(--text-muted);margin-top:4px;">"${escapeHtml(r.remarks)}"</div>
+                  <div style="font-size:12.5px;color:var(--text-muted);line-height:1.45;">"${escapeHtml(r.remarks)}"</div>
+                  ${!r.acknowledgedByParent ? `
+                    <div style="display:flex;justify-content:flex-end;gap:6px;padding-top:8px;border-top:1px solid var(--border-color);">
+                      <button type="button" onclick="openSendProgressReportModal(null, '${escapeHtml(r.id)}')" class="btn btn-secondary" style="height:32px;padding:0 11px;font-size:11.5px;font-weight:700;display:inline-flex;align-items:center;gap:4px;">✏️ Edit</button>
+                      <button type="button" onclick="handleDeleteProgressReport('${escapeHtml(r.id)}', '${escapeHtml(r.studentName)}')" class="btn btn-secondary" style="height:32px;padding:0 11px;font-size:11.5px;font-weight:700;color:#dc2626;display:inline-flex;align-items:center;gap:4px;">🗑️ Delete</button>
+                    </div>
+                  ` : ''}
                 </div>
               `).join('')}
             </div>
