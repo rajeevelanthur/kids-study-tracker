@@ -4,11 +4,16 @@
  */
 
 function renderTaskCard(task, isParent) {
+  const isClassroomTask = task.source === 'classroom';
   const isCompleted = task.status === 'completed';
   const isSubmitted = task.status === 'submitted';
   const currentWeek = getCurrentStudyWeek();
   const isCarriedOver = !isCompleted && task.date < currentWeek.mondayStr;
   const isOverdue = !isCompleted && !isSubmitted && task.date < TODAY_STR;
+  const activeSticker = task.sticker || task.praiseSticker;
+  const activeStickerText = task.stickerText || task.praiseStickerText;
+  const activeRemark = task.parentRemark || task.praiseNote || task.teacherRemarks;
+  const approvedDateVal = task.completedAt || task.approvedAt;
 
   return `
     <div class="task-card ${isCompleted ? 'completed' : ''} ${isSubmitted ? 'submitted' : ''} ${isOverdue ? 'overdue' : ''}" id="task-${task.id}">
@@ -62,7 +67,7 @@ function renderTaskCard(task, isParent) {
           <span style="font-size: 20px; line-height: 1;">🔄</span>
           <div style="flex: 1; font-size: 12.5px;">
             <div style="font-size: 11px; font-weight: 800; color: #b45309; text-transform: uppercase; letter-spacing: 0.5px;">
-              Parent Requested Revision:
+              ${isClassroomTask ? 'Teacher Requested Revision:' : 'Parent Requested Revision:'}
             </div>
             <div style="font-size: 13px; font-weight: 700; color: #78350f; margin-top: 2px;">
               "${escapeHtml(task.revisionReason)}"
@@ -82,35 +87,35 @@ function renderTaskCard(task, isParent) {
         </div>
       ` : ''}
 
-      ${isCompleted && task.completedAt ? `
+      ${isCompleted && approvedDateVal ? `
         <div class="task-completed-info">
-          <span>✅ Parent Approved on: ${formatDisplayDateTime(task.completedAt)}</span>
+          <span>✅ ${isClassroomTask ? 'Teacher Approved on:' : 'Parent Approved on:'} ${formatDisplayDateTime(approvedDateVal)}</span>
         </div>
       ` : ''}
 
-      ${isCompleted && (task.sticker || task.parentRemark) ? `
+      ${isCompleted && (activeSticker || activeRemark) ? `
         <div style="background: linear-gradient(135deg, rgba(254, 243, 199, 0.55) 0%, rgba(253, 230, 138, 0.28) 100%); border: 1px solid #fde68a; border-radius: var(--radius-sm); padding: 9px 12px; margin: 8px 0 6px 0; display: flex; align-items: flex-start; gap: 10px;">
           <div style="font-size: 26px; line-height: 1; filter: drop-shadow(0 2px 3px rgba(0,0,0,0.1));">
-            ${task.sticker || '⭐'}
+            ${activeSticker || '⭐'}
           </div>
           <div style="flex: 1;">
             <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
-              <span style="font-size: 11px; font-weight: 800; color: #b45309; text-transform: uppercase; letter-spacing: 0.5px;">Parent's Sticker:</span>
+              <span style="font-size: 11px; font-weight: 800; color: #b45309; text-transform: uppercase; letter-spacing: 0.5px;">${isClassroomTask ? "Teacher's Sticker:" : "Parent's Sticker:"}</span>
               <span style="font-size: 11px; font-weight: 700; color: #047857; background: #ecfdf5; border: 1px solid #a7f3d0; padding: 1px 7px; border-radius: 99px;">
-                ${escapeHtml(task.stickerText || 'Great Job!')}
+                ${escapeHtml(activeStickerText || 'Great Job!')}
               </span>
             </div>
-            ${task.parentRemark ? `
+            ${activeRemark ? `
               <div style="font-size: 13px; font-weight: 700; color: #78350f; margin-top: 3px; font-style: italic;">
-                "${escapeHtml(task.parentRemark)}"
+                "${escapeHtml(activeRemark)}"
               </div>
             ` : ''}
           </div>
         </div>
       ` : ''}
 
-      <!-- Parent Approval Control Bar if Task is Submitted -->
-      ${isParent && isSubmitted ? `
+      <!-- Parent Approval Control Bar (Home Tasks only; Classroom Tasks are approved by Teacher) -->
+      ${isParent && isSubmitted && !isClassroomTask ? `
         <div class="parent-approval-box">
           <span style="font-size: 13px; font-weight: 700; color: #6b21a8;">
             Student finished this task! Ready to approve?
@@ -125,35 +130,45 @@ function renderTaskCard(task, isParent) {
           </div>
         </div>
       ` : ''}
+      ${isParent && isSubmitted && isClassroomTask ? `
+        <div style="background: #f5f3ff; border: 1px dashed #c4b5fd; border-radius: var(--radius-sm); padding: 8px 12px; margin: 8px 0; font-size: 12.5px; font-weight: 700; color: #6d28d9; display: flex; align-items: center; gap: 8px;">
+          <span>🔔</span>
+          <span>Submitted by student • Awaiting Teacher Approval</span>
+        </div>
+      ` : ''}
 
       <div class="task-meta">
         <span class="task-type-badge">
           🏷️ ${task.taskTypeName || task.taskType}
         </span>
 
-        ${isParent ? `
-          <div class="task-actions-group">
-            <button class="btn" style="width: auto; padding: 4px 10px; font-size: 12px; background: var(--bg-surface-alt); color: var(--text-main); border: 1px solid var(--border-color);" onclick="handleDuplicateTask('${task.id}')" title="Copy subject and details to Assign Task form">
-              📋 Duplicate
-            </button>
-            ${!isCompleted ? `
-              <button class="btn" style="width: auto; padding: 4px 10px; font-size: 12px; background: var(--slate-100); color: var(--slate-800); border: 1px solid var(--slate-300);" onclick="openEditTaskModal('${task.id}')">
-                ✏️ Edit Task
+        ${isParent ? (
+          !isClassroomTask ? `
+            <div class="task-actions-group">
+              <button class="btn" style="width: auto; padding: 4px 10px; font-size: 12px; background: var(--bg-surface-alt); color: var(--text-main); border: 1px solid var(--border-color);" onclick="handleDuplicateTask('${task.id}')" title="Copy subject and details to Assign Task form">
+                📋 Duplicate
               </button>
-            ` : ''}
-            <button class="btn-outline-danger" style="padding: 4px 10px; font-size: 12px;" onclick="handleDeleteTask('${task.id}')">
-              🗑️ Delete
-            </button>
-          </div>
-        ` : (
+              ${!isCompleted ? `
+                <button class="btn" style="width: auto; padding: 4px 10px; font-size: 12px; background: var(--slate-100); color: var(--slate-800); border: 1px solid var(--slate-300);" onclick="openEditTaskModal('${task.id}')">
+                  ✏️ Edit Task
+                </button>
+              ` : ''}
+              <button class="btn-outline-danger" style="padding: 4px 10px; font-size: 12px;" onclick="handleDeleteTask('${task.id}')">
+                🗑️ Delete
+              </button>
+            </div>
+          ` : `
+            <span style="font-size: 11px; font-weight: 700; color: var(--text-muted);">🏫 Managed by Teacher</span>
+          `
+        ) : (
           !isCompleted && !isSubmitted ? `
             <button class="btn btn-submit-approval" style="width: auto;" onclick="handleChildSubmitTask('${task.id}')">
-              📬 Submit for Parent Approval (+${task.points} pts)
+              📬 Submit for ${isClassroomTask ? 'Teacher' : 'Parent'} Approval (+${task.points} pts)
             </button>
           ` : (
             isSubmitted ? `
               <span style="color: #6b21a8; font-weight: 700; font-size: 13px;">
-                ⏳ Sent to Parent (Pending Approval)
+                ⏳ Sent to ${isClassroomTask ? 'Teacher' : 'Parent'} (Pending Approval)
               </span>
             ` : `
               <span style="color: var(--success-dark); font-weight: 700; font-size: 13px;">
