@@ -4,7 +4,8 @@
  */
 
 var activeTeacherClassroomId = null;
-var activeTeacherTab = 'overview'; // 'overview' | 'students' | 'tasks' | 'notices' | 'reports' | 'analytics'
+var activeTeacherTab = 'overview'; // 'overview' | 'students' | 'tasks' | 'notices' | 'reports' | 'analytics' | 'classrooms'
+var teacherClassroomsSubTab = 'active'; // 'active' | 'archived'
 var teacherStudentSearch = '';
 var teacherTaskViewMode = 'grouped'; // 'grouped' | 'student'
 var teacherTaskWeekScope = 'active_week'; // 'active_week' | 'due_today' | 'overdue' | 'completed_week' | 'all_history'
@@ -2516,31 +2517,46 @@ function renderTeacherInteractiveWidgets(activeCls, activeStudents, clsTasks, we
   `;
 }
 
-function renderTeacherClassroomsDirectory(classrooms, activeCls) {
+function renderTeacherClassroomsDirectory(classrooms, archivedClassrooms = [], activeCls = null) {
+  const isArchivedView = teacherClassroomsSubTab === 'archived';
+  const displayedList = isArchivedView ? archivedClassrooms : classrooms;
+
   return `
     <div style="display:flex;flex-direction:column;gap:12px;">
       <div class="card" style="padding:12px 16px;border-radius:12px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;">
         <div style="display:flex;align-items:center;gap:10px;min-width:0;">
           <div style="width:36px;height:36px;border-radius:10px;background:#ecfdf5;border:1px solid #a7f3d0;display:flex;align-items:center;justify-content:center;font-size:17px;flex-shrink:0;">🏫</div>
           <div style="min-width:0;">
-            <div style="font-size:15px;font-weight:800;color:var(--text-main);">Active Classrooms (${classrooms.length})</div>
-            <div style="font-size:12px;color:var(--text-muted);">Edit classroom details, copy invite links, or archive classrooms.</div>
+            <div style="font-size:15px;font-weight:800;color:var(--text-main);">My Classrooms</div>
+            <div style="font-size:12px;color:var(--text-muted);">Manage active classrooms or view &amp; restore archived classrooms.</div>
           </div>
         </div>
-        <button type="button" onclick="openCreateClassroomModal()" class="btn btn-primary" style="height:34px;padding:0 14px;font-size:12.5px;font-weight:700;display:inline-flex;align-items:center;gap:5px;flex-shrink:0;">➕ New Classroom</button>
+        <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;">
+          <div style="display:inline-flex;background:var(--bg-surface-alt);padding:3px;border-radius:10px;border:1px solid var(--border-color);gap:3px;">
+            <button type="button" onclick="teacherClassroomsSubTab='active';renderApp();" class="btn ${!isArchivedView ? 'btn-primary' : 'btn-secondary'}" style="height:32px;padding:0 11px;font-size:12px;font-weight:700;">
+              🟢 Active (${classrooms.length})
+            </button>
+            <button type="button" onclick="teacherClassroomsSubTab='archived';renderApp();" class="btn ${isArchivedView ? 'btn-primary' : 'btn-secondary'}" style="height:32px;padding:0 11px;font-size:12px;font-weight:700;">
+              📦 Archived (${archivedClassrooms.length})
+            </button>
+          </div>
+          <button type="button" onclick="openCreateClassroomModal()" class="btn btn-primary" style="height:36px;padding:0 14px;font-size:12.5px;font-weight:700;display:inline-flex;align-items:center;gap:5px;flex-shrink:0;">➕ New Classroom</button>
+        </div>
       </div>
 
-      ${classrooms.length === 0 ? `
+      ${displayedList.length === 0 ? `
         <div class="card" style="padding:32px 20px;border-radius:12px;text-align:center;">
-          <div style="font-size:34px;margin-bottom:8px;">🏫</div>
-          <div style="font-size:15.5px;font-weight:800;margin-bottom:4px;color:var(--text-main);">No Active Classrooms Yet</div>
-          <div style="font-size:12.5px;color:var(--text-muted);max-width:400px;margin:0 auto 14px;">Create your first classroom to get a shareable Class Code and start adding students.</div>
-          <button type="button" onclick="openCreateClassroomModal()" class="btn btn-primary" style="height:34px;padding:0 16px;font-size:12.5px;font-weight:700;">➕ Create Classroom</button>
+          <div style="font-size:34px;margin-bottom:8px;">${isArchivedView ? '📦' : '🏫'}</div>
+          <div style="font-size:15.5px;font-weight:800;margin-bottom:4px;color:var(--text-main);">${isArchivedView ? 'No Archived Classrooms' : 'No Active Classrooms Yet'}</div>
+          <div style="font-size:12.5px;color:var(--text-muted);max-width:400px;margin:0 auto 14px;">
+            ${isArchivedView ? 'Archived classrooms will appear here so you can review details or restore them anytime.' : 'Create your first classroom to get a shareable Class Code and start adding students.'}
+          </div>
+          ${!isArchivedView ? `<button type="button" onclick="openCreateClassroomModal()" class="btn btn-primary" style="height:34px;padding:0 16px;font-size:12.5px;font-weight:700;">➕ Create Classroom</button>` : ''}
         </div>
       ` : `
         <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:12px;align-items:start;">
-          ${classrooms.map(cls => {
-            const isCurrent = activeCls && activeCls.id === cls.id;
+          ${displayedList.map(cls => {
+            const isCurrent = !isArchivedView && activeCls && activeCls.id === cls.id;
             const clsStudents = store.getClassroomEnrollments(cls.id, 'active');
             const clsPending = store.getClassroomEnrollments(cls.id, 'pending');
             const clsTaskCount = getGroupedClassroomAssignments(store.getTasksForClassroom(cls.id)).length;
@@ -2552,14 +2568,16 @@ function renderTeacherClassroomsDirectory(classrooms, activeCls) {
             ].filter(Boolean).join(' • ');
 
             return `
-              <div class="card" style="padding:12px 14px;border-radius:12px;display:flex;flex-direction:column;gap:10px;border:${isCurrent ? '1.5px solid #10b981' : '1px solid var(--border-color)'};background:${isCurrent ? '#f0fdf4' : 'var(--bg-surface)'};">
+              <div class="card" style="padding:12px 14px;border-radius:12px;display:flex;flex-direction:column;gap:10px;border:${isCurrent ? '1.5px solid #10b981' : (isArchivedView ? '1px solid #cbd5e1' : '1px solid var(--border-color)')};background:${isCurrent ? '#f0fdf4' : (isArchivedView ? 'var(--bg-surface-alt)' : 'var(--bg-surface)')};">
                 <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;">
                   <div style="min-width:0;flex:1;">
                     <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-                      <h3 onclick="selectTeacherClassroom('${escapeHtml(cls.id)}'); switchTeacherHubTab('overview');" title="Open Classroom" style="margin:0;font-size:15px;font-weight:800;color:var(--text-main);cursor:pointer;line-height:1.25;">${escapeHtml(cls.name)}</h3>
+                      <h3 ${!isArchivedView ? `onclick="selectTeacherClassroom('${escapeHtml(cls.id)}'); switchTeacherHubTab('overview');" title="Open Classroom"` : ''} style="margin:0;font-size:15px;font-weight:800;color:var(--text-main);${!isArchivedView ? 'cursor:pointer;' : ''}line-height:1.25;">${escapeHtml(cls.name)}</h3>
                       ${isCurrent ? `<span style="font-size:9.5px;font-weight:800;background:#10b981;color:#fff;padding:2px 7px;border-radius:99px;letter-spacing:0.3px;">ACTIVE</span>` : ''}
+                      ${isArchivedView ? `<span style="font-size:9.5px;font-weight:800;background:#64748b;color:#fff;padding:2px 7px;border-radius:99px;letter-spacing:0.3px;">📦 ARCHIVED</span>` : ''}
                     </div>
                     <div style="font-size:11.5px;color:var(--text-muted);margin-top:3px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(metaLine)}</div>
+                    ${isArchivedView && cls.archivedAt ? `<div style="font-size:11px;color:var(--text-muted);margin-top:2px;">📅 Archived: ${new Date(cls.archivedAt).toLocaleDateString()}</div>` : ''}
                   </div>
                   <span style="font-size:11px;font-weight:800;background:#ecfdf5;color:#065f46;border:1px solid #a7f3d0;padding:3px 8px;border-radius:7px;letter-spacing:0.5px;flex-shrink:0;">${escapeHtml(cls.code)}</span>
                 </div>
@@ -2568,13 +2586,18 @@ function renderTeacherClassroomsDirectory(classrooms, activeCls) {
                   <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
                     <span style="font-size:11px;font-weight:700;background:${isCurrent ? '#fff' : 'var(--bg-surface-alt)'};border:1px solid ${isCurrent ? '#bbf7d0' : 'var(--border-color)'};padding:3px 8px;border-radius:99px;">🎓 ${clsStudents.length}</span>
                     <span style="font-size:11px;font-weight:700;background:${isCurrent ? '#fff' : 'var(--bg-surface-alt)'};border:1px solid ${isCurrent ? '#bbf7d0' : 'var(--border-color)'};padding:3px 8px;border-radius:99px;">📝 ${clsTaskCount}</span>
-                    ${clsPending.length > 0 ? `<span style="font-size:11px;font-weight:700;background:#fef3c7;color:#92400e;border:1px solid #fde68a;padding:3px 8px;border-radius:99px;">⏳ ${clsPending.length} Pending</span>` : ''}
+                    ${!isArchivedView && clsPending.length > 0 ? `<span style="font-size:11px;font-weight:700;background:#fef3c7;color:#92400e;border:1px solid #fde68a;padding:3px 8px;border-radius:99px;">⏳ ${clsPending.length} Pending</span>` : ''}
                   </div>
                   <div style="display:flex;align-items:center;gap:5px;flex-shrink:0;">
-                    <button type="button" onclick="openCreateClassroomModal('${escapeHtml(cls.id)}')" class="btn btn-secondary" style="height:34px;padding:0 11px;font-size:12px;font-weight:700;display:inline-flex;align-items:center;gap:4px;" title="Edit Classroom">✏️ Edit</button>
-                    <button type="button" onclick="copyClassroomJoinLink('${escapeHtml(cls.code)}', this)" class="btn btn-secondary" style="height:34px;padding:0 11px;font-size:12px;font-weight:700;display:inline-flex;align-items:center;gap:4px;" title="Copy Invite Link">📋 Link</button>
-                    <button type="button" onclick="handleArchiveClassroom('${escapeHtml(cls.id)}')" class="btn btn-secondary" style="width:34px;height:34px;padding:0;font-size:13px;display:inline-flex;align-items:center;justify-content:center;" title="Archive Classroom">📦</button>
-                    <button type="button" onclick="handleDeleteClassroom('${escapeHtml(cls.id)}')" class="btn btn-secondary" style="width:34px;height:34px;padding:0;font-size:13px;color:#dc2626;display:inline-flex;align-items:center;justify-content:center;" title="Delete Classroom">🗑️</button>
+                    ${isArchivedView ? `
+                      <button type="button" onclick="handleRestoreClassroom('${escapeHtml(cls.id)}')" class="btn btn-primary" style="height:34px;padding:0 12px;font-size:12px;font-weight:700;display:inline-flex;align-items:center;gap:4px;">♻️ Restore</button>
+                      <button type="button" onclick="handleDeleteClassroom('${escapeHtml(cls.id)}')" class="btn btn-secondary" style="width:34px;height:34px;padding:0;font-size:13px;color:#dc2626;display:inline-flex;align-items:center;justify-content:center;" title="Delete Classroom">🗑️</button>
+                    ` : `
+                      <button type="button" onclick="openCreateClassroomModal('${escapeHtml(cls.id)}')" class="btn btn-secondary" style="height:34px;padding:0 11px;font-size:12px;font-weight:700;display:inline-flex;align-items:center;gap:4px;" title="Edit Classroom">✏️ Edit</button>
+                      <button type="button" onclick="copyClassroomJoinLink('${escapeHtml(cls.code)}', this)" class="btn btn-secondary" style="height:34px;padding:0 11px;font-size:12px;font-weight:700;display:inline-flex;align-items:center;gap:4px;" title="Copy Invite Link">📋 Link</button>
+                      <button type="button" onclick="handleArchiveClassroom('${escapeHtml(cls.id)}')" class="btn btn-secondary" style="width:34px;height:34px;padding:0;font-size:13px;display:inline-flex;align-items:center;justify-content:center;" title="Archive Classroom">📦</button>
+                      <button type="button" onclick="handleDeleteClassroom('${escapeHtml(cls.id)}')" class="btn btn-secondary" style="width:34px;height:34px;padding:0;font-size:13px;color:#dc2626;display:inline-flex;align-items:center;justify-content:center;" title="Delete Classroom">🗑️</button>
+                    `}
                   </div>
                 </div>
               </div>
@@ -2709,13 +2732,6 @@ function renderTeacherView(root) {
             <span>New Classroom</span>
           </button>
 
-          ${archivedClassrooms.length > 0 ? `
-          <button class="nav-item" onclick="if(typeof toggleMobileSidebar==='function')toggleMobileSidebar(false); openArchivedClassroomsModal();">
-            <span class="nav-item-icon">📦</span>
-            <span>Archived (${archivedClassrooms.length})</span>
-          </button>
-          ` : ''}
-
           ${currentUser.role === 'parent' ? `
           <button class="nav-item" onclick="if(typeof toggleMobileSidebar==='function')toggleMobileSidebar(false); exitTeacherMode();">
             <span class="nav-item-icon">🏡</span>
@@ -2778,7 +2794,7 @@ function renderTeacherView(root) {
         <!-- Main Content Area -->
         <main class="dashboard-content">
           ${activeTeacherTab === 'classrooms' ? `
-            ${renderTeacherClassroomsDirectory(classrooms, activeCls)}
+            ${renderTeacherClassroomsDirectory(classrooms, archivedClassrooms, activeCls)}
           ` : !activeCls ? `
             <div class="card" style="padding:40px 20px;text-align:center;">
               <div style="font-size:42px;margin-bottom:10px;">🏫</div>
