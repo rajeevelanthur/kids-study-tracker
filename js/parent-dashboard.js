@@ -416,20 +416,26 @@ function renderParentDashboardTab(child) {
       })()}
 
       <!-- Metric 3: Today's Tasks Focus -->
-      <div class="card kpi-metric-card">
-        <div style="width: 42px; height: 42px; border-radius: var(--radius-sm); background: var(--bg-surface-alt); display: flex; align-items: center; justify-content: center; font-size: 20px; flex-shrink: 0;">
-          📅
-        </div>
-        <div style="flex: 1; min-width: 0; overflow: hidden;">
-          <div class="kpi-metric-label">Today's Focus</div>
-          <div class="kpi-metric-val">
-            ${todayPending.length} Pending
+      ${(() => {
+        const todayPendingPts = todayPending.reduce((sum, t) => sum + (parseInt(t.points, 10) || 0), 0);
+        return `
+          <div class="card kpi-metric-card">
+            <div style="width: 42px; height: 42px; border-radius: var(--radius-sm); background: var(--bg-surface-alt); display: flex; align-items: center; justify-content: center; font-size: 20px; flex-shrink: 0;">
+              📅
+            </div>
+            <div style="flex: 1; min-width: 0; overflow: hidden;">
+              <div class="kpi-metric-label">Today's Focus</div>
+              <div class="kpi-metric-val" style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+                <span>${todayPending.length} Pending</span>
+                ${todayPendingPts > 0 ? `<span style="font-size: 11px; font-weight: 800; color: #d97706; background: #fffbeb; border: 1px solid #fde68a; padding: 1px 7px; border-radius: 99px; white-space: nowrap;">⭐ +${todayPendingPts} pts</span>` : ''}
+              </div>
+              <div class="kpi-metric-sub" style="color: #16a34a; font-weight: 600;">
+                ✓ ${todayCompleted.length} Completed today
+              </div>
+            </div>
           </div>
-          <div class="kpi-metric-sub" style="color: #16a34a; font-weight: 600;">
-            ✓ ${todayCompleted.length} Completed today
-          </div>
-        </div>
-      </div>
+        `;
+      })()}
 
       <!-- Metric 4: Weekend Goal Progress -->
       <div class="card kpi-metric-card">
