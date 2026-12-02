@@ -268,6 +268,7 @@ function renderParentView(container) {
 // EXECUTIVE PARENT DASHBOARD TAB (Analytics & Health Center)
 // =========================================================
 var parentTaskSourceFilter = 'all'; // 'all' | 'home' | 'tuition'
+var parentOverviewSubjectSourceFilter = 'all'; // 'all' | 'home' | 'classroom'
 
 function setParentTaskSourceFilter(src) {
   parentTaskSourceFilter = src;
@@ -323,9 +324,22 @@ function renderParentDashboardTab(child) {
   const gradeSubjects = store.getSubjectsForGrade(child.grade || 7, syllabusType) || [];
   const missedSubjects = gradeSubjects.filter(sub => !assignedSubjectSet.has(sub.name));
 
-  // Subject distribution
+  // Subject distribution (supports All / Home / Classroom source filter when child has classroom context)
+  const hasClassroomSubjectContext = (allTasks || []).some(t => t.source === 'classroom') ||
+    (typeof store.isStudentEnrolledInAnyClassroom === 'function' && store.isStudentEnrolledInAnyClassroom(child.id));
+  if (!hasClassroomSubjectContext) {
+    parentOverviewSubjectSourceFilter = 'all';
+  }
+  const subjectDistTasks = parentOverviewSubjectSourceFilter === 'home'
+    ? (dashboardAllTasks || []).filter(t => !t.source || t.source === 'home')
+    : (parentOverviewSubjectSourceFilter === 'classroom'
+        ? (dashboardAllTasks || []).filter(t => t.source === 'classroom')
+        : (dashboardAllTasks || []));
+  const distTotalTasks = subjectDistTasks.length;
+  const distCompletedCount = subjectDistTasks.filter(t => t.status === 'completed').length;
+
   const subjectMap = {};
-  (dashboardAllTasks || []).forEach(t => {
+  subjectDistTasks.forEach(t => {
     const key = t.subjectName || 'Other';
     if (!subjectMap[key]) {
       subjectMap[key] = {
@@ -351,7 +365,7 @@ function renderParentDashboardTab(child) {
   const circumference = 289.027; // 2 * PI * 46
   const donutSlicesSvg = subjectList.map((s, idx) => {
     s.color = SLICE_COLORS[idx % SLICE_COLORS.length];
-    const sliceLen = totalWeeklyTasks > 0 ? (s.total / totalWeeklyTasks) * circumference : 0;
+    const sliceLen = distTotalTasks > 0 ? (s.total / distTotalTasks) * circumference : 0;
     const strokeDash = `${sliceLen} ${circumference - sliceLen}`;
     const offset = -accumulatedOffset;
     accumulatedOffset += sliceLen;
@@ -511,19 +525,28 @@ function renderParentDashboardTab(child) {
       
       <!-- Column 1: Subject Study Distribution Donut -->
       <div class="card" style="padding: 18px; margin: 0; border-radius: var(--radius-md); display: flex; flex-direction: column; justify-content: space-between;">
-        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 12px;">
           <div>
             <h3 style="font-size: 15px; font-weight: 800; color: var(--text-main); margin: 0;">📊 Subject Study Distribution</h3>
             <span style="font-size: 12px; color: var(--text-muted);">Assigned &amp; completed tasks across subjects this week</span>
           </div>
-          <span style="font-size: 11px; font-weight: 800; color: var(--primary); background: var(--primary-light); padding: 2px 8px; border-radius: 99px;">
-            ${totalWeeklyTasks} Total
-          </span>
+          <div style="display: flex; align-items: center; gap: 6px; flex-shrink: 0;">
+            ${hasClassroomSubjectContext ? `
+              <select onchange="parentOverviewSubjectSourceFilter=this.value;renderApp();" title="Filter by Task Source" style="height: 28px; min-height: 28px; box-sizing: border-box; padding: 2px 8px; line-height: 1.25; border: 1px solid var(--border-color); border-radius: 99px; font-size: 11px; font-weight: 700; font-family: inherit; background: var(--bg-surface-alt); color: var(--text-main); cursor: pointer;">
+                <option value="all" ${parentOverviewSubjectSourceFilter === 'all' ? 'selected' : ''}>📋 All Sources</option>
+                <option value="home" ${parentOverviewSubjectSourceFilter === 'home' ? 'selected' : ''}>🏡 Home</option>
+                <option value="classroom" ${parentOverviewSubjectSourceFilter === 'classroom' ? 'selected' : ''}>🏫 Classroom</option>
+              </select>
+            ` : ''}
+            <span style="font-size: 11px; font-weight: 800; color: var(--primary); background: var(--primary-light); padding: 3px 9px; border-radius: 99px; white-space: nowrap;">
+              ${distTotalTasks} Total
+            </span>
+          </div>
         </div>
 
-        ${totalWeeklyTasks === 0 ? `
+        ${distTotalTasks === 0 ? `
           <div style="text-align: center; padding: 28px 12px; background: var(--bg-surface-alt); border-radius: var(--radius-sm); border: 1px dashed var(--border-color); font-size: 13px; color: var(--text-muted);">
-            <span>No study tasks assigned for ${escapeHtml(child.name)} yet this week.</span>
+            <span>No ${parentOverviewSubjectSourceFilter === 'classroom' ? 'classroom' : (parentOverviewSubjectSourceFilter === 'home' ? 'home' : 'study')} tasks assigned for ${escapeHtml(child.name)} yet this week.</span>
           </div>
         ` : `
           <div style="display: flex; align-items: center; justify-content: space-around; flex-wrap: wrap; gap: 16px; padding: 4px 0;">
@@ -534,7 +557,7 @@ function renderParentDashboardTab(child) {
                 ${donutSlicesSvg}
               </svg>
               <div style="position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; pointer-events: none;">
-                <span style="font-size: 18px; font-weight: 800; color: var(--text-main); line-height: 1;">${completedCount} / ${totalWeeklyTasks}</span>
+                <span style="font-size: 18px; font-weight: 800; color: var(--text-main); line-height: 1;">${distCompletedCount} / ${distTotalTasks}</span>
                 <span style="font-size: 9.5px; font-weight: 700; color: var(--text-muted); text-transform: uppercase; margin-top: 2px;">Completed</span>
               </div>
             </div>
@@ -542,7 +565,7 @@ function renderParentDashboardTab(child) {
             <!-- Subject Legend -->
             <div style="flex: 1; min-width: 170px; max-height: 160px; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; padding-right: 4px;">
               ${subjectList.map(s => {
-                const pct = totalWeeklyTasks > 0 ? Math.round((s.total / totalWeeklyTasks) * 100) : 0;
+                const pct = distTotalTasks > 0 ? Math.round((s.total / distTotalTasks) * 100) : 0;
                 return `
                   <div style="display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 3px 6px; border-radius: var(--radius-sm); background: var(--bg-surface-alt); min-height: 24px;">
                     <div style="display: flex; align-items: center; gap: 6px; min-width: 0; flex: 1;">
