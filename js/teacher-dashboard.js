@@ -2867,35 +2867,45 @@ function renderTeacherView(root) {
           ` : activeTeacherTab === 'students' ? `
             <div style="display:flex;flex-direction:column;gap:12px;">
               <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;">
-                <div style="font-size:14px;font-weight:800;">Enrolled Students (${activeStudents.length})</div>
-                <input type="text" value="${escapeHtml(teacherStudentSearch)}" oninput="teacherStudentSearch=this.value;renderApp();" placeholder="🔍 Search student or parent..." style="padding:8px 12px;border:1px solid var(--border-color);border-radius:10px;font-size:12.5px;min-width:220px;">
+                <div style="display:flex;align-items:center;gap:8px;">
+                  <span style="font-size:15px;font-weight:900;color:var(--text-main);">🎓 Enrolled Students</span>
+                  <span style="font-size:11.5px;font-weight:800;background:#eef2ff;color:#4f46e5;padding:2px 9px;border-radius:99px;">${activeStudents.length}</span>
+                </div>
+                <input type="text" value="${escapeHtml(teacherStudentSearch)}" oninput="teacherStudentSearch=this.value;renderApp();" placeholder="🔍 Search student or parent..." style="height:36px;box-sizing:border-box;padding:0 12px;border:1px solid var(--border-color);border-radius:10px;font-size:12.5px;font-family:inherit;background:var(--bg-surface);color:var(--text-main);flex:1;min-width:190px;max-width:280px;">
               </div>
-              <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px;">
-                ${filteredStudents.length === 0 ? `<div style="font-size:13px;color:var(--text-muted);padding:16px;">No enrolled students found.</div>` : filteredStudents.map(s => {
+              <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,310px),1fr));gap:12px;">
+                ${filteredStudents.length === 0 ? `<div style="font-size:13px;color:var(--text-muted);padding:20px;text-align:center;border:1px dashed var(--border-color);border-radius:12px;">No enrolled students found.</div>` : filteredStudents.map(s => {
                   const stStat = studentStats.find(x => x.studentId === s.studentId) || { total: 0, doneCount: 0, pts: 0 };
+                  const stPct = stStat.total > 0 ? Math.round((stStat.doneCount / stStat.total) * 100) : 0;
                   const meta = getEnrollmentDisplayMeta(s);
                   return `
-                    <div style="border:1px solid var(--border-color);background:var(--bg-surface-alt);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:10px;">
-                      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">
-                        <div>
-                          <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
-                            <span style="font-size:14px;font-weight:800;">${meta.avatar} ${escapeHtml(s.studentName)}</span>
-                            ${meta.gradeLabel ? `<span style="font-size:10px;font-weight:700;background:#eef2ff;color:#4f46e5;padding:1px 6px;border-radius:99px;">${escapeHtml(meta.gradeLabel)}</span>` : ''}
-                          </div>
-                          <div style="font-size:11.5px;color:var(--text-muted);margin-top:2px;">
-                            ${meta.familyName ? `🏡 ${escapeHtml(meta.familyName)} • ` : ''}Parent: ${escapeHtml(meta.parentName)}
+                    <div style="border:1px solid var(--border-color);background:var(--bg-surface);border-radius:14px;overflow:hidden;display:flex;flex-direction:column;box-shadow:0 2px 8px rgba(15,23,42,0.04);">
+                      <div style="padding:12px 14px;display:flex;justify-content:space-between;align-items:center;gap:10px;">
+                        <div style="display:flex;align-items:center;gap:10px;min-width:0;flex:1;">
+                          <div style="width:40px;height:40px;border-radius:12px;background:linear-gradient(135deg,#eef2ff,#e0e7ff);border:1px solid #c7d2fe;display:flex;align-items:center;justify-content:center;font-size:20px;flex-shrink:0;">${meta.avatar}</div>
+                          <div style="min-width:0;flex:1;">
+                            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                              <span style="font-size:14.5px;font-weight:800;color:var(--text-main);line-height:1.2;">${escapeHtml(s.studentName)}</span>
+                              ${meta.gradeLabel ? `<span style="font-size:10px;font-weight:800;background:#eef2ff;color:#4f46e5;padding:2px 7px;border-radius:99px;white-space:nowrap;">${escapeHtml(meta.gradeLabel)}</span>` : ''}
+                            </div>
+                            <div style="font-size:11.5px;color:var(--text-muted);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+                              ${meta.familyName ? `🏡 ${escapeHtml(meta.familyName)} • ` : ''}${escapeHtml(meta.parentName)}
+                            </div>
                           </div>
                         </div>
-                        <div style="text-align:right;flex-shrink:0;">
-                          <div style="font-size:12px;font-weight:800;color:#059669;">${stStat.doneCount}/${stStat.total} Done</div>
-                          <div style="font-size:11px;font-weight:700;color:#d97706;">⭐ ${stStat.pts} pts</div>
+                        <div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px;flex-shrink:0;">
+                          <span style="font-size:11px;font-weight:800;background:#ecfdf5;color:#059669;border:1px solid #a7f3d0;padding:2px 8px;border-radius:99px;white-space:nowrap;">✓ ${stStat.doneCount}/${stStat.total} (${stPct}%)</span>
+                          <span style="font-size:11px;font-weight:800;background:#fffbeb;color:#d97706;border:1px solid #fde68a;padding:2px 8px;border-radius:99px;white-space:nowrap;">⭐ ${stStat.pts} pts</span>
                         </div>
                       </div>
-                      <div style="display:flex;gap:6px;border-top:1px solid var(--border-color);padding-top:8px;">
-                        <button onclick="openAssignClassroomTaskModal('${escapeHtml(s.studentId)}')" class="btn btn-secondary" style="flex:1;font-size:11.5px;padding:5px;">➕ Task</button>
-                        <button onclick="openSendProgressReportModal('${escapeHtml(s.studentId)}')" class="btn btn-secondary" style="flex:1;font-size:11.5px;padding:5px;">📄 Report</button>
-                        <button onclick="openJoinRequestDetailsModal('${escapeHtml(s.id)}')" class="btn btn-secondary" style="font-size:11.5px;padding:5px 8px;" title="Student Details">ℹ️</button>
-                        <button onclick="handleTeacherRemoveEnrollment('${escapeHtml(s.id)}','${escapeHtml(s.studentName)}')" class="btn btn-secondary" style="font-size:11.5px;padding:5px 8px;color:#e11d48;" title="Remove Student">🚪</button>
+                      <div style="height:3px;background:#e2e8f0;width:100%;">
+                        <div style="height:100%;width:${stPct}%;background:linear-gradient(90deg,#10b981,#4f46e5);transition:width 0.3s ease;"></div>
+                      </div>
+                      <div style="display:flex;align-items:center;gap:6px;padding:8px 12px;background:var(--bg-surface-alt);border-top:1px solid var(--border-color);">
+                        <button type="button" onclick="openAssignClassroomTaskModal('${escapeHtml(s.studentId)}')" class="btn btn-secondary" style="flex:1;height:34px;padding:0 10px;font-size:12px;font-weight:700;background:#eef2ff;color:#4f46e5;border:1px solid #c7d2fe;display:inline-flex;align-items:center;justify-content:center;gap:4px;">➕ Task</button>
+                        <button type="button" onclick="openSendProgressReportModal('${escapeHtml(s.studentId)}')" class="btn btn-secondary" style="flex:1;height:34px;padding:0 10px;font-size:12px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;gap:4px;">📄 Report</button>
+                        <button type="button" onclick="openJoinRequestDetailsModal('${escapeHtml(s.id)}')" class="btn btn-secondary" style="width:34px;height:34px;padding:0;font-size:13px;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;" title="Student Details">ℹ️</button>
+                        <button type="button" onclick="handleTeacherRemoveEnrollment('${escapeHtml(s.id)}','${escapeHtml(s.studentName)}')" class="btn btn-secondary" style="width:34px;height:34px;padding:0;font-size:13px;color:#e11d48;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;" title="Remove Student">🚪</button>
                       </div>
                     </div>
                   `;
