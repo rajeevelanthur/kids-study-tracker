@@ -793,17 +793,7 @@ function renderParentTasksTab(child) {
     ` : displayedTasks.map(t => {
       const cardHtml = renderTaskCard(t, true);
       if (t.source === 'classroom') {
-        const clsObj = (typeof store.getClassroomById === 'function' && t.classroomId) ? store.getClassroomById(t.classroomId) : null;
-        const clsInst = t.institutionName || (clsObj && clsObj.institution) || t.teacherName || 'Teacher';
-        return `
-          <div style="position:relative;">
-            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;background:#eef2ff;border:1px solid #c7d2fe;border-bottom:none;border-radius:10px 10px 0 0;padding:5px 12px;font-size:11px;font-weight:700;color:#3730a3;">
-              <span>🏫 Task from ${escapeHtml(t.classroomName || 'Classroom')} (${escapeHtml(clsInst)})</span>
-              ${t.attachmentUrl ? `<a href="${escapeHtml(t.attachmentUrl)}" target="_blank" rel="noopener noreferrer" style="color:#4f46e5;text-decoration:underline;">📎 Worksheet</a>` : ''}
-            </div>
-            ${cardHtml}
-          </div>
-        `;
+        return renderClassroomTaskWrapper(t, cardHtml, '📎 Worksheet ↗');
       }
       return cardHtml;
     }).join('')}

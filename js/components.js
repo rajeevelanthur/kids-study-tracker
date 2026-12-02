@@ -181,3 +181,32 @@ function renderTaskCard(task, isParent) {
     </div>
   `;
 }
+
+/**
+ * Wraps a Classroom Task card with a distinct Emerald Classroom identification ribbon.
+ */
+function renderClassroomTaskWrapper(t, cardHtml, linkLabel = '📎 Worksheet ↗') {
+  const clsObj = (typeof store.getClassroomById === 'function' && t.classroomId)
+    ? store.getClassroomById(t.classroomId)
+    : null;
+  const clsInst = t.institutionName || (clsObj && clsObj.institution) || t.teacherName || 'Teacher';
+  const clsName = t.classroomName || 'Classroom';
+  const cleanCardHtml = cardHtml.replace(
+    'class="task-card ',
+    'style="margin-bottom:0;border:none;border-radius:0;box-shadow:none;" class="task-card '
+  );
+
+  return `
+    <div style="border:1.5px solid #a7f3d0;border-left:4px solid #059669;border-radius:14px;overflow:hidden;margin-bottom:12px;background:var(--bg-surface);box-shadow:0 2px 8px rgba(5,150,105,0.06);">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;background:linear-gradient(90deg,#ecfdf5 0%,#f0fdfa 100%);border-bottom:1px solid #a7f3d0;padding:7px 12px;">
+        <div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;min-width:0;">
+          <span style="display:inline-flex;align-items:center;gap:4px;background:#059669;color:#ffffff;font-size:10px;font-weight:800;letter-spacing:0.5px;padding:2px 8px;border-radius:99px;white-space:nowrap;">🏫 CLASSROOM</span>
+          <span style="font-size:12px;font-weight:800;color:#065f46;">${escapeHtml(clsName)}</span>
+          <span style="font-size:11.5px;font-weight:600;color:#047857;">• ${escapeHtml(clsInst)}</span>
+        </div>
+        ${t.attachmentUrl ? `<a href="${escapeHtml(t.attachmentUrl)}" target="_blank" rel="noopener noreferrer" style="background:#ffffff;color:#059669;border:1px solid #a7f3d0;padding:2px 9px;border-radius:99px;font-size:11px;font-weight:700;text-decoration:none;white-space:nowrap;">${linkLabel}</a>` : ''}
+      </div>
+      ${cleanCardHtml}
+    </div>
+  `;
+}
