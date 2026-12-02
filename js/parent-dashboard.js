@@ -1509,6 +1509,10 @@ function renderParentDetailedReportsTab(child) {
     </div>
 
     <!-- Detailed Tasks Table -->
+    ${(() => {
+      const hasClassroomContext = allTasks.some(t => t.source === 'classroom') ||
+        (typeof store.isStudentEnrolledInAnyClassroom === 'function' && store.isStudentEnrolledInAnyClassroom(child.id));
+      return `
     <div class="card" style="padding: 16px;">
       <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
         <h4 style="font-size: 15px; font-weight: 700; color: var(--slate-900);">
@@ -1522,6 +1526,7 @@ function renderParentDetailedReportsTab(child) {
             <tr>
               <th>Assigned Date</th>
               <th>Subject</th>
+              ${hasClassroomContext ? '<th>Source</th>' : ''}
               <th>Task Instructions</th>
               <th>Category</th>
               <th>Points</th>
@@ -1531,7 +1536,7 @@ function renderParentDetailedReportsTab(child) {
           <tbody>
             ${filtered.length === 0 ? `
               <tr>
-                <td colspan="6" style="text-align:center; padding: 28px; color: var(--slate-600);">
+                <td colspan="${hasClassroomContext ? 7 : 6}" style="text-align:center; padding: 28px; color: var(--slate-600);">
                   No tasks found matching the selected filters.
                 </td>
               </tr>
@@ -1539,6 +1544,7 @@ function renderParentDetailedReportsTab(child) {
               const isComp = t.status === 'completed';
               const isSubmitted = t.status === 'submitted';
               const isOverdue = !isComp && !isSubmitted && t.date < TODAY_STR;
+              const isClassroom = t.source === 'classroom';
               return `
                 <tr style="background: ${isComp ? '#f0fdf4' : (isSubmitted ? '#faf5ff' : (isOverdue ? '#fff5f5' : '#ffffff'))};">
                   <td style="white-space:nowrap; font-weight:700; color:var(--slate-800);">
@@ -1547,6 +1553,14 @@ function renderParentDetailedReportsTab(child) {
                   <td style="font-weight:600; white-space:nowrap;">
                     ${t.subjectIcon || '📚'} ${t.subjectName}
                   </td>
+                  ${hasClassroomContext ? `
+                    <td style="white-space:nowrap;">
+                      ${isClassroom
+                        ? `<span style="display:inline-flex;align-items:center;gap:4px;background:#ecfdf5;color:#059669;border:1px solid #a7f3d0;padding:2px 8px;border-radius:99px;font-size:11px;font-weight:800;">🏫 ${escapeHtml(t.classroomName || 'Classroom')}</span>`
+                        : `<span style="display:inline-flex;align-items:center;gap:4px;background:#eef2ff;color:#4f46e5;border:1px solid #c7d2fe;padding:2px 8px;border-radius:99px;font-size:11px;font-weight:700;">🏡 Home</span>`
+                      }
+                    </td>
+                  ` : ''}
                   <td>${t.title}</td>
                   <td>
                     <span class="task-type-badge">${t.taskTypeName || t.taskType}</span>
@@ -1585,6 +1599,8 @@ function renderParentDetailedReportsTab(child) {
         </table>
       </div>
     </div>
+      `;
+    })()}
   `;
 }
 
@@ -1657,17 +1673,30 @@ function exportReportsCSV(childId) {
   else if (reportStatusFilter === 'overdue') filtered = filtered.filter(t => t.status === 'pending' && t.date < TODAY_STR);
   if (reportSubjectFilter !== 'all') filtered = filtered.filter(t => t.subjectName === reportSubjectFilter);
 
-  const headers = ['Task Date', 'Subject', 'Category', 'Task Title', 'Points', 'Status', 'Submitted At', 'Approved At'];
-  const rows = filtered.map(t => [
-    t.date,
-    `"${(t.subjectName || '').replace(/"/g, '""')}"`,
-    `"${(t.taskTypeName || t.taskType || '').replace(/"/g, '""')}"`,
-    `"${(t.title || '').replace(/"/g, '""')}"`,
-    t.points || 10,
-    t.status,
-    t.submittedAt || '',
-    t.completedAt || ''
-  ]);
+  const hasClassroomContext = allTasks.some(t => t.source === 'classroom') ||
+    (typeof store.isStudentEnrolledInAnyClassroom === 'function' && store.isStudentEnrolledInAnyClassroom(child.id));
+  const headers = hasClassroomContext
+    ? ['Task Date', 'Subject', 'Source', 'Category', 'Task Title', 'Points', 'Status', 'Submitted At', 'Approved At']
+    : ['Task Date', 'Subject', 'Category', 'Task Title', 'Points', 'Status', 'Submitted At', 'Approved At'];
+  const rows = filtered.map(t => {
+    const baseRow = [
+      t.date,
+      `"${(t.subjectName || '').replace(/"/g, '""')}"`
+    ];
+    if (hasClassroomContext) {
+      const srcLabel = t.source === 'classroom' ? `Classroom (${t.classroomName || 'Classroom'})` : 'Home';
+      baseRow.push(`"${srcLabel.replace(/"/g, '""')}"`);
+    }
+    baseRow.push(
+      `"${(t.taskTypeName || t.taskType || '').replace(/"/g, '""')}"`,
+      `"${(t.title || '').replace(/"/g, '""')}"`,
+      t.points || 10,
+      t.status,
+      t.submittedAt || '',
+      t.completedAt || t.approvedAt || ''
+    );
+    return baseRow;
+  });
 
   const csvContent = '\uFEFF' + [headers.join(','), ...rows.map(r => r.join(','))].join('\r\n');
   const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
