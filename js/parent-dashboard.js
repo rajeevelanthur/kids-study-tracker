@@ -380,21 +380,26 @@ function renderParentDashboardTab(child) {
         </div>
       </div>
 
-      <!-- Metric 2: Awaiting Parent Review & Approval -->
-      <div class="card kpi-metric-card" style="border-left: 3px solid ${submittedTasks.length > 0 ? '#9333ea' : 'var(--border-color)'};">
-        <div style="width: 42px; height: 42px; border-radius: var(--radius-sm); background: ${submittedTasks.length > 0 ? '#faf5ff' : 'var(--bg-surface-alt)'}; display: flex; align-items: center; justify-content: center; font-size: 20px; flex-shrink: 0;">
-          🔔
-        </div>
-        <div style="flex: 1; min-width: 0; overflow: hidden;">
-          <div class="kpi-metric-label">Needs Approval</div>
-          <div class="kpi-metric-val" style="color: ${submittedTasks.length > 0 ? '#7e22ce' : 'var(--text-main)'};">
-            ${submittedTasks.length} ${submittedTasks.length === 1 ? 'Task' : 'Tasks'}
+      <!-- Metric 2: Awaiting Parent Review & Approval (Home Tasks only) -->
+      ${(() => {
+        const parentSubCount = submittedTasks.filter(t => t.source !== 'classroom').length;
+        return `
+          <div class="card kpi-metric-card" style="border-left: 3px solid ${parentSubCount > 0 ? '#9333ea' : 'var(--border-color)'};">
+            <div style="width: 42px; height: 42px; border-radius: var(--radius-sm); background: ${parentSubCount > 0 ? '#faf5ff' : 'var(--bg-surface-alt)'}; display: flex; align-items: center; justify-content: center; font-size: 20px; flex-shrink: 0;">
+              🔔
+            </div>
+            <div style="flex: 1; min-width: 0; overflow: hidden;">
+              <div class="kpi-metric-label">Needs Approval</div>
+              <div class="kpi-metric-val" style="color: ${parentSubCount > 0 ? '#7e22ce' : 'var(--text-main)'};">
+                ${parentSubCount} ${parentSubCount === 1 ? 'Task' : 'Tasks'}
+              </div>
+              <div class="kpi-metric-sub">
+                ${parentSubCount > 0 ? 'Ready for review' : 'No pending reviews'}
+              </div>
+            </div>
           </div>
-          <div class="kpi-metric-sub">
-            ${submittedTasks.length > 0 ? 'Ready for review' : 'No pending reviews'}
-          </div>
-        </div>
-      </div>
+        `;
+      })()}
 
       <!-- Metric 3: Today's Tasks Focus -->
       <div class="card kpi-metric-card">
@@ -712,24 +717,28 @@ function renderParentTasksTab(child) {
     </div>
 
     <!-- Alert Banner: Awaiting Parent Approval -->
-    ${submittedTasks.length > 0 ? `
-      <div style="background: #fdf4ff; border: 1.5px solid #d8b4fe; border-radius: var(--radius-sm); padding: 12px 16px; margin-bottom: 14px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;">
-        <div style="display: flex; align-items: center; gap: 8px;">
-          <span style="font-size: 20px;">🔔</span>
-          <div>
-            <div style="font-size: 14px; font-weight: 700; color: #6b21a8;">
-              ${child.name} submitted ${submittedTasks.length} task(s) for your approval!
-            </div>
-            <div style="font-size: 12px; color: #7e22ce;">
-              Review and approve to award their reward points.
+    ${(() => {
+      const parentSubTasks = submittedTasks.filter(t => t.source !== 'classroom');
+      if (parentSubTasks.length === 0) return '';
+      return `
+        <div style="background: #fdf4ff; border: 1.5px solid #d8b4fe; border-radius: var(--radius-sm); padding: 12px 16px; margin-bottom: 14px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;">
+          <div style="display: flex; align-items: center; gap: 8px;">
+            <span style="font-size: 20px;">🔔</span>
+            <div>
+              <div style="font-size: 14px; font-weight: 700; color: #6b21a8;">
+                ${child.name} submitted ${parentSubTasks.length} task(s) for your approval!
+              </div>
+              <div style="font-size: 12px; color: #7e22ce;">
+                Review and approve to award their reward points.
+              </div>
             </div>
           </div>
+          <button class="btn btn-primary" style="width: auto; padding: 6px 12px; font-size: 12px; background: #9333ea;" onclick="setTaskViewMode('active')">
+            Review Submissions
+          </button>
         </div>
-        <button class="btn btn-primary" style="width: auto; padding: 6px 12px; font-size: 12px; background: #9333ea;" onclick="setTaskViewMode('active')">
-          Review Submissions
-        </button>
-      </div>
-    ` : ''}
+      `;
+    })()}
 
     <!-- Notice: Carried Over Tasks from previous weeks -->
     ${taskViewMode === 'active' && carriedOverTasks.length > 0 ? `
