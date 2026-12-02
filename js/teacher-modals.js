@@ -382,11 +382,7 @@ function toggleClassroomAssignTarget(mode) {
 }
 
 function filterAssignTaskStudents(query) {
-  const q = (query || '').trim().toLowerCase();
-  document.querySelectorAll('.ctask-student-row').forEach(row => {
-    const name = (row.dataset.name || '').toLowerCase();
-    row.style.display = !q || name.includes(q) ? 'flex' : 'none';
-  });
+  filterDomItemsByQuery('.ctask-student-row', query, { dataAttr: 'name' });
 }
 
 function updateSelectedTaskStudentsCount() {
@@ -832,11 +828,7 @@ function toggleReportStudentDropdown() {
 }
 
 function filterReportStudentDropdown(query) {
-  const q = (query || '').trim().toLowerCase();
-  document.querySelectorAll('.rep-student-dd-item').forEach(el => {
-    const label = (el.dataset.label || '').toLowerCase();
-    el.style.display = !q || label.includes(q) ? 'flex' : 'none';
-  });
+  filterDomItemsByQuery('.rep-student-dd-item', query, { dataAttr: 'label' });
 }
 
 function selectReportStudentFromDropdown(studentId, displayLabel) {

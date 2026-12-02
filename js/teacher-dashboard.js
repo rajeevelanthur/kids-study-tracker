@@ -188,46 +188,24 @@ function toggleTeacherStudentDropdown(forceState = null) {
 }
 
 function filterTeacherStudentDropdown(query) {
-  const q = (query || '').trim().toLowerCase();
-  document.querySelectorAll('.teacher-student-dd-item').forEach(el => {
-    const label = (el.dataset.label || '').toLowerCase();
-    el.style.display = !q || label.includes(q) ? 'flex' : 'none';
-  });
+  filterDomItemsByQuery('.teacher-student-dd-item', query, { dataAttr: 'label' });
 }
 
 function filterTeacherStudentsList(query) {
   teacherStudentSearch = query || '';
-  const q = teacherStudentSearch.trim().toLowerCase();
-  let visibleCount = 0;
-  document.querySelectorAll('.teacher-student-card').forEach(card => {
-    const haystack = (card.dataset.search || '').toLowerCase();
-    const show = !q || haystack.includes(q);
-    card.style.display = show ? 'flex' : 'none';
-    if (show) visibleCount++;
+  filterDomItemsByQuery('.teacher-student-card', teacherStudentSearch, {
+    dataAttr: 'search',
+    emptyId: 'teacher-students-empty'
   });
-  const emptyEl = document.getElementById('teacher-students-empty');
-  if (emptyEl) {
-    emptyEl.style.display = visibleCount === 0 ? 'block' : 'none';
-  }
 }
 
 function filterTeacherParentCardsList(query) {
   if (query !== undefined) teacherParentCardSearch = query;
-  const q = (teacherParentCardSearch || '').trim().toLowerCase();
-  let visibleCount = 0;
-  document.querySelectorAll('.teacher-parent-card-item').forEach(card => {
-    const haystack = (card.dataset.search || '').toLowerCase();
-    const cardStatus = card.dataset.status || 'awaiting';
-    const matchesStatus = teacherParentCardStatusFilter === 'all' || cardStatus === teacherParentCardStatusFilter;
-    const matchesSearch = !q || haystack.includes(q);
-    const show = matchesStatus && matchesSearch;
-    card.style.display = show ? 'flex' : 'none';
-    if (show) visibleCount++;
+  filterDomItemsByQuery('.teacher-parent-card-item', teacherParentCardSearch, {
+    dataAttr: 'search',
+    emptyId: 'teacher-parent-cards-empty',
+    extraMatch: card => teacherParentCardStatusFilter === 'all' || (card.dataset.status || 'awaiting') === teacherParentCardStatusFilter
   });
-  const emptyEl = document.getElementById('teacher-parent-cards-empty');
-  if (emptyEl) {
-    emptyEl.style.display = visibleCount === 0 ? 'block' : 'none';
-  }
 }
 
 

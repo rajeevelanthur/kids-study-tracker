@@ -268,6 +268,22 @@ function getGroupedClassroomAssignments(scopedTasks, allClassroomTasks = null) {
   });
 }
 
+function filterDomItemsByQuery(selector, query, { dataAttr = 'label', emptyId = '', extraMatch = null } = {}) {
+  const q = (query || '').trim().toLowerCase();
+  let visibleCount = 0;
+  document.querySelectorAll(selector).forEach(el => {
+    const haystack = ((el.dataset && el.dataset[dataAttr]) || '').toLowerCase();
+    const show = (!q || haystack.includes(q)) && (!extraMatch || extraMatch(el));
+    el.style.display = show ? 'flex' : 'none';
+    if (show) visibleCount++;
+  });
+  if (emptyId) {
+    const emptyEl = document.getElementById(emptyId);
+    if (emptyEl) emptyEl.style.display = visibleCount === 0 ? 'block' : 'none';
+  }
+  return visibleCount;
+}
+
 // ==========================================
 // PHASE 3: STUDENT JOIN CLASSROOM GATEWAY
 // ==========================================
