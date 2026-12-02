@@ -1678,6 +1678,35 @@ function filterTeacherStudentDropdown(query) {
   });
 }
 
+function filterTeacherStudentsList(query) {
+  teacherStudentSearch = query || '';
+  const q = teacherStudentSearch.trim().toLowerCase();
+  let visibleCount = 0;
+  document.querySelectorAll('.teacher-student-card').forEach(card => {
+    const haystack = (card.dataset.search || '').toLowerCase();
+    const show = !q || haystack.includes(q);
+    card.style.display = show ? 'flex' : 'none';
+    if (show) visibleCount++;
+  });
+  const emptyEl = document.getElementById('teacher-students-empty');
+  if (emptyEl) {
+    emptyEl.style.display = visibleCount === 0 ? 'block' : 'none';
+  }
+}
+
+function handleTeacherReportSearchInput(inputEl) {
+  const pos = inputEl ? inputEl.selectionStart : null;
+  teacherReportSearch = inputEl ? inputEl.value : '';
+  renderApp();
+  const nextInput = document.getElementById('teacher-report-search-input');
+  if (nextInput) {
+    nextInput.focus();
+    if (pos !== null && typeof nextInput.setSelectionRange === 'function') {
+      nextInput.setSelectionRange(pos, pos);
+    }
+  }
+}
+
 function selectTeacherStudentFromDropdown(studentId) {
   teacherTaskStudentFilter = studentId || '';
   const menu = document.getElementById('teacher-student-dropdown-menu');
@@ -1992,7 +2021,7 @@ function renderClassroomReportsCenter(activeCls, activeStudents, clsTasks, repor
             <option value="submitted" ${teacherReportStatusFilter === 'submitted' ? 'selected' : ''}>🔔 Submitted</option>
             <option value="completed" ${teacherReportStatusFilter === 'completed' ? 'selected' : ''}>✅ Completed</option>
           </select>
-          <input type="text" value="${escapeHtml(teacherReportSearch)}" oninput="teacherReportSearch=this.value;renderApp();" placeholder="🔍 Search title or description..." style="${controlStyle}flex:1;min-width:180px;">
+          <input id="teacher-report-search-input" type="text" value="${escapeHtml(teacherReportSearch)}" oninput="handleTeacherReportSearchInput(this)" placeholder="🔍 Search title or description..." style="${controlStyle}flex:1;min-width:180px;">
           ${teacherReportSubTab === 'tasks_log' ? `
             <select onchange="teacherReportRowLimit=Number(this.value);renderApp();" style="${controlStyle}min-width:135px;">
               <option value="25" ${teacherReportRowLimit === 25 ? 'selected' : ''}>Show 25 rows</option>
@@ -2872,15 +2901,19 @@ function renderTeacherView(root) {
                   <span style="font-size:15px;font-weight:900;color:var(--text-main);">🎓 Enrolled Students</span>
                   <span style="font-size:11.5px;font-weight:800;background:#eef2ff;color:#4f46e5;padding:2px 9px;border-radius:99px;">${activeStudents.length}</span>
                 </div>
-                <input type="text" value="${escapeHtml(teacherStudentSearch)}" oninput="teacherStudentSearch=this.value;renderApp();" placeholder="🔍 Search student or parent..." style="height:36px;box-sizing:border-box;padding:0 12px;border:1px solid var(--border-color);border-radius:10px;font-size:12.5px;font-family:inherit;background:var(--bg-surface);color:var(--text-main);flex:1;min-width:190px;max-width:280px;">
+                <input type="text" value="${escapeHtml(teacherStudentSearch)}" oninput="filterTeacherStudentsList(this.value)" placeholder="🔍 Search student or parent..." style="height:36px;box-sizing:border-box;padding:0 12px;border:1px solid var(--border-color);border-radius:10px;font-size:12.5px;font-family:inherit;background:var(--bg-surface);color:var(--text-main);flex:1;min-width:190px;max-width:280px;">
               </div>
+              <div id="teacher-students-empty" style="display:${filteredStudents.length === 0 ? 'block' : 'none'};font-size:13px;color:var(--text-muted);padding:20px;text-align:center;border:1px dashed var(--border-color);border-radius:12px;">No enrolled students found.</div>
               <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,310px),1fr));gap:12px;">
-                ${filteredStudents.length === 0 ? `<div style="font-size:13px;color:var(--text-muted);padding:20px;text-align:center;border:1px dashed var(--border-color);border-radius:12px;">No enrolled students found.</div>` : filteredStudents.map(s => {
+                ${activeStudents.map(s => {
                   const stStat = studentStats.find(x => x.studentId === s.studentId) || { total: 0, doneCount: 0, pts: 0 };
                   const stPct = stStat.total > 0 ? Math.round((stStat.doneCount / stStat.total) * 100) : 0;
                   const meta = getEnrollmentDisplayMeta(s);
+                  const q = teacherStudentSearch.trim().toLowerCase();
+                  const searchStr = `${s.studentName || ''} ${s.parentName || ''} ${meta.familyName || ''}`;
+                  const isVisible = !q || searchStr.toLowerCase().includes(q);
                   return `
-                    <div style="border:1px solid var(--border-color);background:var(--bg-surface);border-radius:14px;overflow:hidden;display:flex;flex-direction:column;box-shadow:0 2px 8px rgba(15,23,42,0.04);">
+                    <div class="teacher-student-card" data-search="${escapeHtml(searchStr)}" style="border:1px solid var(--border-color);background:var(--bg-surface);border-radius:14px;overflow:hidden;display:${isVisible ? 'flex' : 'none'};flex-direction:column;box-shadow:0 2px 8px rgba(15,23,42,0.04);">
                       <div style="padding:12px 14px;display:flex;justify-content:space-between;align-items:center;gap:10px;">
                         <div style="display:flex;align-items:center;gap:10px;min-width:0;flex:1;">
                           <div style="width:40px;height:40px;border-radius:12px;background:linear-gradient(135deg,#eef2ff,#e0e7ff);border:1px solid #c7d2fe;display:flex;align-items:center;justify-content:center;font-size:20px;flex-shrink:0;">${meta.avatar}</div>
