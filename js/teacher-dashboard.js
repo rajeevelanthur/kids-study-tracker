@@ -7,6 +7,8 @@ var activeTeacherClassroomId = null;
 var activeTeacherTab = 'overview'; // 'overview' | 'students' | 'tasks' | 'notices' | 'reports' | 'analytics' | 'classrooms'
 var teacherClassroomsSubTab = 'active'; // 'active' | 'archived'
 var teacherStudentSearch = '';
+var teacherParentCardSearch = '';
+var teacherParentCardStatusFilter = 'all'; // 'all' | 'awaiting' | 'signed'
 var teacherTaskViewMode = 'grouped'; // 'grouped' | 'student'
 var teacherTaskWeekScope = 'active_week'; // 'active_week' | 'due_today' | 'overdue' | 'completed_week' | 'all_history'
 var teacherTaskStudentFilter = '';
@@ -1844,6 +1846,25 @@ function filterTeacherStudentsList(query) {
   }
 }
 
+function filterTeacherParentCardsList(query) {
+  if (query !== undefined) teacherParentCardSearch = query;
+  const q = (teacherParentCardSearch || '').trim().toLowerCase();
+  let visibleCount = 0;
+  document.querySelectorAll('.teacher-parent-card-item').forEach(card => {
+    const haystack = (card.dataset.search || '').toLowerCase();
+    const cardStatus = card.dataset.status || 'awaiting';
+    const matchesStatus = teacherParentCardStatusFilter === 'all' || cardStatus === teacherParentCardStatusFilter;
+    const matchesSearch = !q || haystack.includes(q);
+    const show = matchesStatus && matchesSearch;
+    card.style.display = show ? 'flex' : 'none';
+    if (show) visibleCount++;
+  });
+  const emptyEl = document.getElementById('teacher-parent-cards-empty');
+  if (emptyEl) {
+    emptyEl.style.display = visibleCount === 0 ? 'block' : 'none';
+  }
+}
+
 function handleTeacherReportSearchInput(inputEl) {
   const pos = inputEl ? inputEl.selectionStart : null;
   teacherReportSearch = inputEl ? inputEl.value : '';
@@ -3268,27 +3289,58 @@ function renderTeacherView(root) {
             ${renderClassroomReportsCenter(activeCls, activeStudents, clsTasks, reports)}
           ` : `
             <div style="display:flex;flex-direction:column;gap:12px;">
-              <div style="display:flex;flex-wrap:wrap;gap:8px;">
-                <button onclick="openSendProgressReportModal()" class="btn btn-primary" style="font-size:12px;">📄 Publish Progress Report to Parent</button>
-                <button onclick="exportClassroomCsv()" class="btn btn-secondary" style="font-size:12px;">⬇️ Export CSV Report</button>
-              </div>
-              ${reports.length === 0 ? `<div style="font-size:13px;color:var(--text-muted);">No progress reports published yet.</div>` : reports.map(r => `
-                <div style="border:1px solid var(--border-color);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:8px;background:var(--bg-surface);">
-                  <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;">
-                    <div style="font-size:14px;font-weight:800;color:var(--text-main);">${escapeHtml(r.studentName)} — ${escapeHtml(r.periodLabel)}</div>
-                    <span style="font-size:11px;font-weight:800;padding:3px 9px;border-radius:99px;background:${r.acknowledgedByParent ? '#ecfdf5' : '#fffbeb'};color:${r.acknowledgedByParent ? '#059669' : '#b45309'};border:1px solid ${r.acknowledgedByParent ? '#a7f3d0' : '#fde68a'};">
-                      ${r.acknowledgedByParent ? '✍️ Signed by Parent' : '⏳ Awaiting Parent Sign-off'}
-                    </span>
-                  </div>
-                  <div style="font-size:12.5px;color:var(--text-muted);line-height:1.45;">"${escapeHtml(r.remarks)}"</div>
-                  ${!r.acknowledgedByParent ? `
-                    <div style="display:flex;justify-content:flex-end;gap:6px;padding-top:8px;border-top:1px solid var(--border-color);">
-                      <button type="button" onclick="openSendProgressReportModal(null, '${escapeHtml(r.id)}')" class="btn btn-secondary" style="height:32px;padding:0 11px;font-size:11.5px;font-weight:700;display:inline-flex;align-items:center;gap:4px;">✏️ Edit</button>
-                      <button type="button" onclick="handleDeleteProgressReport('${escapeHtml(r.id)}', '${escapeHtml(r.studentName)}')" class="btn btn-secondary" style="height:32px;padding:0 11px;font-size:11.5px;font-weight:700;color:#dc2626;display:inline-flex;align-items:center;gap:4px;">🗑️ Delete</button>
-                    </div>
-                  ` : ''}
+              <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;">
+                <div style="display:flex;flex-wrap:wrap;gap:8px;">
+                  <button onclick="openSendProgressReportModal()" class="btn btn-primary" style="font-size:12px;">📄 Publish Progress Report to Parent</button>
+                  <button onclick="exportClassroomCsv()" class="btn btn-secondary" style="font-size:12px;">⬇️ Export CSV Report</button>
                 </div>
-              `).join('')}
+              </div>
+
+              ${reports.length > 0 ? `
+                <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;background:var(--bg-surface-alt);padding:9px 12px;border-radius:12px;border:1px solid var(--border-color);">
+                  <input type="text" value="${escapeHtml(teacherParentCardSearch)}" oninput="filterTeacherParentCardsList(this.value)" placeholder="🔍 Search student, period, or remarks..." style="flex:1;min-width:190px;height:36px;box-sizing:border-box;padding:0 12px;border:1px solid var(--border-color);border-radius:9px;font-size:12.5px;font-family:inherit;background:var(--bg-surface);color:var(--text-main);">
+                  <div style="display:flex;gap:5px;flex-wrap:wrap;">
+                    ${[
+                      { id: 'all', label: `All (${reports.length})` },
+                      { id: 'awaiting', label: `⏳ Awaiting (${reports.filter(r => !r.acknowledgedByParent).length})` },
+                      { id: 'signed', label: `✍️ Signed (${reports.filter(r => r.acknowledgedByParent).length})` }
+                    ].map(f => `
+                      <button type="button" onclick="teacherParentCardStatusFilter='${f.id}';renderApp();" class="btn ${teacherParentCardStatusFilter === f.id ? 'btn-primary' : 'btn-secondary'}" style="height:32px;padding:0 10px;font-size:11.5px;font-weight:700;border-radius:99px;">${f.label}</button>
+                    `).join('')}
+                  </div>
+                </div>
+              ` : ''}
+
+              ${reports.length === 0 ? `<div style="font-size:13px;color:var(--text-muted);">No progress reports published yet.</div>` : (() => {
+                const q = teacherParentCardSearch.trim().toLowerCase();
+                let anyVisible = false;
+                const cardsHtml = reports.map(r => {
+                  const statusKey = r.acknowledgedByParent ? 'signed' : 'awaiting';
+                  const searchStr = `${r.studentName || ''} ${r.periodLabel || ''} ${r.remarks || ''}`;
+                  const matchesStatus = teacherParentCardStatusFilter === 'all' || statusKey === teacherParentCardStatusFilter;
+                  const matchesSearch = !q || searchStr.toLowerCase().includes(q);
+                  const isVisible = matchesStatus && matchesSearch;
+                  if (isVisible) anyVisible = true;
+                  return `
+                    <div class="teacher-parent-card-item" data-status="${statusKey}" data-search="${escapeHtml(searchStr)}" style="border:1px solid var(--border-color);border-radius:12px;padding:12px 14px;display:${isVisible ? 'flex' : 'none'};flex-direction:column;gap:8px;background:var(--bg-surface);">
+                      <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;">
+                        <div style="font-size:14px;font-weight:800;color:var(--text-main);">${escapeHtml(r.studentName)} — ${escapeHtml(r.periodLabel)}</div>
+                        <span style="font-size:11px;font-weight:800;padding:3px 9px;border-radius:99px;background:${r.acknowledgedByParent ? '#ecfdf5' : '#fffbeb'};color:${r.acknowledgedByParent ? '#059669' : '#b45309'};border:1px solid ${r.acknowledgedByParent ? '#a7f3d0' : '#fde68a'};">
+                          ${r.acknowledgedByParent ? '✍️ Signed by Parent' : '⏳ Awaiting Parent Sign-off'}
+                        </span>
+                      </div>
+                      <div style="font-size:12.5px;color:var(--text-muted);line-height:1.45;">"${escapeHtml(r.remarks)}"</div>
+                      ${!r.acknowledgedByParent ? `
+                        <div style="display:flex;justify-content:flex-end;gap:6px;padding-top:8px;border-top:1px solid var(--border-color);">
+                          <button type="button" onclick="openSendProgressReportModal(null, '${escapeHtml(r.id)}')" class="btn btn-secondary" style="height:32px;padding:0 11px;font-size:11.5px;font-weight:700;display:inline-flex;align-items:center;gap:4px;">✏️ Edit</button>
+                          <button type="button" onclick="handleDeleteProgressReport('${escapeHtml(r.id)}', '${escapeHtml(r.studentName)}')" class="btn btn-secondary" style="height:32px;padding:0 11px;font-size:11.5px;font-weight:700;color:#dc2626;display:inline-flex;align-items:center;gap:4px;">🗑️ Delete</button>
+                        </div>
+                      ` : ''}
+                    </div>
+                  `;
+                }).join('');
+                return `<div id="teacher-parent-cards-empty" style="display:${anyVisible ? 'none' : 'block'};font-size:13px;color:var(--text-muted);padding:18px;text-align:center;border:1px dashed var(--border-color);border-radius:12px;">No matching progress cards found.</div>${cardsHtml}`;
+              })()}
             </div>
           `}
             </div>
