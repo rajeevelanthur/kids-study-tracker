@@ -2662,36 +2662,39 @@ function renderTeacherView(root) {
 
       <!-- Main Wrapper -->
       <div class="main-wrapper">
-        <!-- Minimal Topbar (Option 1: Classroom Switcher lives in Sidebar) -->
-        <header class="topbar">
-          <div class="topbar-upper" style="justify-content:space-between;">
-            <div class="topbar-left">
-              <button class="mobile-menu-btn" onclick="toggleMobileSidebar(true)" title="Open Menu">
+        <!-- Clean 2-Row Topbar -->
+        <header class="topbar" style="padding:10px 16px;">
+          <div class="topbar-upper" style="display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;">
+            <div style="display:flex;align-items:center;gap:10px;min-width:0;flex:1;">
+              <button class="mobile-menu-btn" onclick="toggleMobileSidebar(true)" title="Open Menu" style="flex-shrink:0;">
                 ☰
               </button>
-              <div class="topbar-heading-group">
-                <h2 class="page-heading">${getTeacherPageHeading(activeTeacherTab)}</h2>
-                <div class="topbar-meta-row">
-                  ${activeCls ? `
-                    <button type="button" onclick="openClassroomSwitcherSheet()" style="background:#ecfdf5;color:#065f46;border:1px solid #a7f3d0;border-radius:99px;padding:2px 9px;font-size:11px;font-weight:700;cursor:pointer;font-family:inherit;" title="Switch Classroom">
-                      🏫 ${escapeHtml(activeCls.name)} (${escapeHtml(activeCls.code)}) ▾
-                    </button>
-                  ` : ''}
-                  <span class="topbar-parent-greeting">👋 ${escapeHtml(currentUser.name)}</span>
-                  ${typeof CURRENT_ENV_CONFIG !== 'undefined' ? `
-                    <span class="topbar-env-badge" style="color: ${CURRENT_ENV_CONFIG.color}; background: ${CURRENT_ENV_CONFIG.bgColor}; border: 1px solid ${CURRENT_ENV_CONFIG.borderColor};">
-                      ${CURRENT_ENV_CONFIG.badge}
-                    </span>
-                  ` : ''}
-                </div>
-              </div>
+              <h2 class="page-heading" style="margin:0;font-size:17px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${getTeacherPageHeading(activeTeacherTab)}</h2>
             </div>
 
             ${activeCls ? `
-              <button type="button" class="btn-add-child-header" onclick="openAssignClassroomTaskModal()" title="Assign Task" style="flex-shrink:0;">
+              <button type="button" class="btn-add-child-header" onclick="openAssignClassroomTaskModal()" title="Assign Task" style="height:36px;padding:0 13px;border-radius:10px;font-size:12.5px;font-weight:700;white-space:nowrap;display:inline-flex;align-items:center;gap:5px;flex-shrink:0;">
                 <span>➕</span> <span>Assign Task</span>
               </button>
             ` : ''}
+          </div>
+
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;margin-top:8px;padding-top:8px;border-top:1px solid var(--border-color);">
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:0;">
+              ${activeCls ? `
+                <button type="button" onclick="openClassroomSwitcherSheet()" style="background:#ecfdf5;color:#065f46;border:1px solid #a7f3d0;border-radius:99px;min-height:28px;padding:3px 10px;font-size:11.5px;font-weight:700;cursor:pointer;font-family:inherit;white-space:nowrap;display:inline-flex;align-items:center;gap:4px;" title="Switch Classroom">
+                  🏫 ${escapeHtml(activeCls.name)} (${escapeHtml(activeCls.code)}) ▾
+                </button>
+              ` : ''}
+            </div>
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+              <span class="topbar-parent-greeting" style="font-size:11px;padding:3px 9px;">👋 ${escapeHtml(currentUser.name)}</span>
+              ${typeof CURRENT_ENV_CONFIG !== 'undefined' ? `
+                <span class="topbar-env-badge" style="font-size:11px;padding:3px 9px;color: ${CURRENT_ENV_CONFIG.color}; background: ${CURRENT_ENV_CONFIG.bgColor}; border: 1px solid ${CURRENT_ENV_CONFIG.borderColor};">
+                  ${CURRENT_ENV_CONFIG.badge}
+                </span>
+              ` : ''}
+            </div>
           </div>
         </header>
 
