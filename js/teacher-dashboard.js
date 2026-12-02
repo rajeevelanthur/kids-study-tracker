@@ -2683,9 +2683,11 @@ function renderTeacherView(root) {
           </div>
 
           ${activeCls ? `
-            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:8px;padding:6px 10px;border-radius:11px;background:#ecfdf5;border:1px solid #a7f3d0;">
-              <button type="button" onclick="openClassroomSwitcherSheet()" style="background:transparent;color:#065f46;border:none;min-height:30px;padding:2px 4px;font-size:12px;font-weight:800;cursor:pointer;font-family:inherit;white-space:nowrap;display:inline-flex;align-items:center;gap:5px;" title="Switch Classroom">
-                🏫 ${escapeHtml(activeCls.name)} <span style="font-size:11px;font-weight:700;opacity:0.8;">(${escapeHtml(activeCls.code)})</span> ▾
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px;padding-top:8px;border-top:1px solid var(--border-color);width:100%;">
+              <button type="button" onclick="openClassroomSwitcherSheet()" style="flex:1;min-width:0;max-width:fit-content;background:#ecfdf5;color:#065f46;border:1px solid #a7f3d0;border-radius:99px;min-height:32px;padding:4px 11px;font-size:12px;font-weight:700;cursor:pointer;font-family:inherit;display:inline-flex;align-items:center;gap:5px;" title="Switch Classroom">
+                <span style="flex-shrink:0;">🏫</span>
+                <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(activeCls.name)} (${escapeHtml(activeCls.code)})</span>
+                <span style="flex-shrink:0;">▾</span>
               </button>
               <button type="button" class="btn-add-child-header" onclick="openAssignClassroomTaskModal()" title="Assign Task" style="height:32px;min-height:32px;padding:0 12px;border-radius:8px;font-size:12px;font-weight:700;white-space:nowrap;display:inline-flex;align-items:center;gap:5px;flex-shrink:0;">
                 <span>➕</span> <span>Assign Task</span>
