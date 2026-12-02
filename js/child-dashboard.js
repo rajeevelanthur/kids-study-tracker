@@ -273,41 +273,48 @@ function renderChildView(container) {
 
   let html = `
     <div style="max-width: 780px; margin: 0 auto; padding: 20px 16px;">
-      <!-- Student Top Header with Profile & Theme Switcher -->
-      <header style="display: flex; justify-content: space-between; align-items: center; background: var(--bg-surface); padding: 12px 18px; border-radius: var(--radius-md); border: 1px solid var(--border-color); margin-bottom: 16px; box-shadow: var(--shadow-sm); flex-wrap: wrap; gap: 10px;">
-        <div style="display: flex; align-items: center; gap: 10px;">
-          <span style="font-size: 28px;">🎓</span>
-          <div>
-            <h1 style="font-size: 17px; font-weight: 800; color: var(--text-main); margin: 0; line-height: 1.2;">Kids Study Tracker</h1>
-            <span style="font-size: 11px; color: var(--text-muted); font-weight: 600;">
-              ${currentFamily ? `🏡 ${escapeHtml(currentFamily.name)} • ` : ''}${currentUser.syllabus && currentUser.syllabus.includes('CBSE') ? '🏛️ CBSE' : '🌴 Kerala State'} (${getGradeLabel(currentUser.grade || 7)})
-            </span>
+      <!-- Classic 2-Row Student Top Header -->
+      <header style="background: var(--bg-surface); padding: 12px 16px; border-radius: var(--radius-md); border: 1px solid var(--border-color); margin-bottom: 16px; box-shadow: var(--shadow-sm);">
+        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
+          <div style="display: flex; align-items: center; gap: 10px; min-width: 180px; flex: 1;">
+            <div style="width: 40px; height: 40px; border-radius: 12px; background: linear-gradient(135deg, #eef2ff, #e0e7ff); border: 1px solid #c7d2fe; display: flex; align-items: center; justify-content: center; font-size: 22px; flex-shrink: 0;">🎓</div>
+            <div style="min-width: 0;">
+              <h1 style="font-size: 17px; font-weight: 800; color: var(--text-main); margin: 0; line-height: 1.2;">Kids Study Tracker</h1>
+              <span style="font-size: 11.5px; color: var(--text-muted); font-weight: 600; display: block; margin-top: 2px;">
+                ${currentFamily ? `🏡 ${escapeHtml(currentFamily.name)} • ` : ''}${currentUser.syllabus && currentUser.syllabus.includes('CBSE') ? '🏛️ CBSE' : '🌴 Kerala State'} (${getGradeLabel(currentUser.grade || 7)})
+              </span>
+            </div>
+          </div>
+
+          <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap; flex-shrink: 0;">
+            <div style="display: inline-flex; align-items: center; gap: 6px; height: 34px; box-sizing: border-box; background: var(--bg-surface-alt); border: 1px solid var(--border-color); padding: 0 11px; border-radius: 99px;">
+              <span style="font-size: 16px;">${currentUser.avatar || '🧒'}</span>
+              <span style="font-size: 12.5px; font-weight: 700; color: var(--text-main); white-space: nowrap;">${escapeHtml(currentUser.name)}</span>
+            </div>
+            <button class="btn-theme-pill" style="height: 34px; padding: 0 10px;" onclick="openThemeModal()" title="Change Color Theme">
+              🎨 <span class="theme-btn-text">Theme</span>
+            </button>
+            <button class="btn-theme-pill" style="height: 34px; padding: 0 10px;" onclick="openChildHelpModal()" title="How Kids Study Tracker Works">
+              ❓ <span class="theme-btn-text">Help</span>
+            </button>
+            <button class="btn btn-outline-primary" onclick="handleSignOut()" style="height: 34px; padding: 0 12px; font-size: 12px; font-weight: 700; border-radius: 99px; display: inline-flex; align-items: center; gap: 4px;" title="Exit to Login">
+              🚪 Exit
+            </button>
           </div>
         </div>
 
-        <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
-          <div class="child-topbar-date" style="display: inline-flex; align-items: center; gap: 5px; background: var(--bg-surface-alt); border: 1px solid var(--border-color); padding: 5px 12px; border-radius: 99px; font-size: 12px; font-weight: 700; color: var(--text-main);" title="Today's Date">
+        <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border-color);">
+          <div class="child-topbar-date" style="display: inline-flex; align-items: center; gap: 5px; background: var(--bg-surface-alt); border: 1px solid var(--border-color); padding: 4px 11px; border-radius: 99px; font-size: 11.5px; font-weight: 700; color: var(--text-muted);" title="Today's Date">
             <span>📅</span>
             <span>${getTodayFormattedLong()}</span>
           </div>
-          <button class="btn-theme-pill" onclick="openThemeModal()" title="Change Color Theme">
-            🎨 <span class="theme-btn-text">Theme</span>
-          </button>
-          <button class="btn-theme-pill" onclick="openChildHelpModal()" title="How Kids Study Tracker Works">
-            ❓ <span class="theme-btn-text">Help</span>
-          </button>
+
           ${classroomEnabled && typeof openJoinClassroomModal === 'function' ? `
-            <button class="btn-theme-pill" onclick="openJoinClassroomModal()" title="Join a Classroom with Code">
-              🏫 <span class="theme-btn-text">Join Class</span>
+            <button type="button" onclick="openJoinClassroomModal()" title="Join a Classroom with Code" style="height: 34px; padding: 0 14px; border-radius: 99px; background: #ecfdf5; color: #059669; border: 1.5px solid #34d399; font-size: 12px; font-weight: 800; cursor: pointer; font-family: inherit; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; flex-shrink: 0;">
+              <span>🏫</span>
+              <span>Join Class</span>
             </button>
           ` : ''}
-          <div style="display: flex; align-items: center; gap: 6px; background: var(--bg-surface-alt); border: 1px solid var(--border-color); padding: 5px 12px; border-radius: 99px;">
-            <span style="font-size: 18px;">${currentUser.avatar || '🧒'}</span>
-            <span style="font-size: 13px; font-weight: 700; color: var(--text-main);">${escapeHtml(currentUser.name)}</span>
-          </div>
-          <button class="btn btn-outline-primary" onclick="handleSignOut()" style="padding: 5px 12px; font-size: 12px; border-radius: var(--radius-sm);" title="Exit to Login">
-            🚪 Exit
-          </button>
         </div>
       </header>
 
