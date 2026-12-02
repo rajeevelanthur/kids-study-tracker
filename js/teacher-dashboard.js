@@ -1193,6 +1193,46 @@ function renderTeacherNoticesTab(notices) {
   `;
 }
 
+function toggleReportStudentDropdown() {
+  const menu = document.getElementById('rep-student-dd-menu');
+  if (!menu) return;
+  const isOpen = menu.style.display === 'flex';
+  menu.style.display = isOpen ? 'none' : 'flex';
+  if (!isOpen) {
+    const searchInput = document.getElementById('rep-student-dd-search');
+    if (searchInput) {
+      searchInput.value = '';
+      filterReportStudentDropdown('');
+      setTimeout(() => searchInput.focus(), 30);
+    }
+  }
+}
+
+function filterReportStudentDropdown(query) {
+  const q = (query || '').trim().toLowerCase();
+  document.querySelectorAll('.rep-student-dd-item').forEach(el => {
+    const label = (el.dataset.label || '').toLowerCase();
+    el.style.display = !q || label.includes(q) ? 'flex' : 'none';
+  });
+}
+
+function selectReportStudentFromDropdown(studentId, displayLabel) {
+  const hiddenInput = document.getElementById('rep-student');
+  const btnLabel = document.getElementById('rep-student-dd-label');
+  const menu = document.getElementById('rep-student-dd-menu');
+  if (hiddenInput) hiddenInput.value = studentId;
+  if (btnLabel) btnLabel.textContent = displayLabel;
+  if (menu) menu.style.display = 'none';
+  document.querySelectorAll('.rep-student-dd-item').forEach(el => {
+    const isSel = el.dataset.studentId === studentId;
+    el.style.background = isSel ? '#eef2ff' : 'transparent';
+    el.style.color = isSel ? '#4f46e5' : 'var(--text-main)';
+    el.style.fontWeight = isSel ? '800' : '600';
+    const chk = el.querySelector('.rep-student-dd-check');
+    if (chk) chk.style.display = isSel ? 'inline' : 'none';
+  });
+}
+
 function openSendProgressReportModal(studentId = null, editReportId = null) {
   const cls = store.getClassroomById(activeTeacherClassroomId);
   if (!cls) return;
@@ -1215,39 +1255,98 @@ function openSendProgressReportModal(studentId = null, editReportId = null) {
     return;
   }
 
-  const targetStudentId = existingReport ? existingReport.studentId : studentId;
+  const existingModal = document.getElementById('classroom-report-modal');
+  if (existingModal) existingModal.remove();
+
+  const targetStudentId = existingReport ? existingReport.studentId : (studentId || (students[0] && students[0].studentId) || '');
+  const selectedStudent = students.find(s => s.studentId === targetStudentId) || students[0] || null;
+  const selectedLabel = selectedStudent
+    ? `🎓 ${selectedStudent.studentName} (${selectedStudent.parentName || 'Parent'})`
+    : (existingReport ? `🎓 ${existingReport.studentName}` : 'Select Student');
   const defaultPeriod = existingReport
     ? (existingReport.periodLabel || '')
     : new Date().toLocaleString('en-US', { month: 'long', year: 'numeric' });
   const defaultRemarks = existingReport ? (existingReport.remarks || '') : '';
+  const quickReportRemarks = [
+    'Consistent effort and great progress!',
+    'Good improvement, keep practicing daily.',
+    'Active participation and neat homework.',
+    'Needs more focus on timely submissions.'
+  ];
 
   const modal = document.createElement('div');
   modal.id = 'classroom-report-modal';
-  modal.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,0.55);z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px;';
+  modal.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,0.58);backdrop-filter:blur(3px);z-index:9999;display:flex;align-items:center;justify-content:center;padding:14px;';
+  modal.onclick = (e) => { if (e.target === modal) modal.remove(); };
   modal.innerHTML = `
-    <div class="card" style="width:100%;max-width:460px;padding:20px;border-radius:16px;background:var(--bg-surface);">
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
-        <h3 style="margin:0;font-size:16px;font-weight:800;">${existingReport ? '✏️ Edit Progress Report' : '📄 Publish Progress Report to Parent'}</h3>
-        <button onclick="document.getElementById('classroom-report-modal').remove()" class="btn btn-secondary" style="padding:4px 10px;">✕</button>
+    <div class="card" style="width:100%;max-width:470px;padding:0;border-radius:16px;background:var(--bg-surface);box-shadow:0 24px 48px rgba(15,23,42,0.26);border:1px solid var(--border-color);font-family:inherit;overflow:visible;" onclick="event.stopPropagation()">
+      <!-- Header -->
+      <div style="display:flex;justify-content:space-between;align-items:center;padding:14px 18px;border-bottom:1px solid var(--border-color);border-radius:16px 16px 0 0;background:var(--bg-surface);">
+        <div style="display:flex;align-items:center;gap:10px;">
+          <div style="width:36px;height:36px;border-radius:10px;background:#eef2ff;border:1px solid #c7d2fe;display:flex;align-items:center;justify-content:center;font-size:18px;flex-shrink:0;">${existingReport ? '✏️' : '📄'}</div>
+          <div>
+            <h3 style="margin:0;font-size:15.5px;font-weight:800;color:var(--text-main);">${existingReport ? 'Edit Progress Report' : 'Publish Progress Report'}</h3>
+            <div style="font-size:11.5px;color:var(--text-muted);font-weight:600;">${escapeHtml(cls.name)} • Parent Card</div>
+          </div>
+        </div>
+        <button type="button" onclick="document.getElementById('classroom-report-modal').remove()" style="width:30px;height:30px;border-radius:50%;border:1px solid var(--border-color);background:var(--bg-surface-alt);color:var(--text-muted);font-size:12px;font-weight:700;cursor:pointer;display:flex;align-items:center;justify-content:center;">✕</button>
       </div>
-      <form onsubmit="handlePublishReportSubmit(event, '${existingReport ? escapeHtml(existingReport.id) : ''}')" style="display:flex;flex-direction:column;gap:12px;">
-        <div>
-          <label style="font-size:12px;font-weight:700;display:block;margin-bottom:4px;">${existingReport ? 'Student' : 'Select Student'}</label>
-          <select id="rep-student" ${existingReport ? 'disabled' : ''} style="width:100%;padding:9px 12px;border:1px solid var(--border-color);border-radius:10px;font-size:13px;background:var(--bg-surface);">
-            ${students.map(s => `<option value="${escapeHtml(s.studentId)}" ${targetStudentId === s.studentId ? 'selected' : ''}>${escapeHtml(s.studentName)} (Parent: ${escapeHtml(s.parentName)})</option>`).join('')}
-          </select>
+
+      <!-- Form Body -->
+      <form onsubmit="handlePublishReportSubmit(event, '${existingReport ? escapeHtml(existingReport.id) : ''}')" style="margin:0;">
+        <div style="padding:16px 18px;display:flex;flex-direction:column;gap:14px;">
+          <div>
+            <label style="font-size:11px;font-weight:800;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.4px;display:block;margin-bottom:5px;">${existingReport ? 'Student' : 'Select Student *'}</label>
+            <input type="hidden" id="rep-student" value="${escapeHtml(targetStudentId)}" />
+            ${existingReport ? `
+              <div style="height:38px;padding:0 12px;border:1px solid var(--border-color);border-radius:10px;background:var(--bg-surface-alt);display:flex;align-items:center;font-size:13px;font-weight:700;color:var(--text-main);">
+                ${escapeHtml(selectedLabel)}
+              </div>
+            ` : `
+              <div style="position:relative;">
+                <button type="button" id="rep-student-dd-btn" onclick="toggleReportStudentDropdown()" style="width:100%;height:38px;padding:0 12px;border:1px solid var(--border-color);border-radius:10px;font-size:13px;font-family:inherit;background:var(--bg-surface);color:var(--text-main);display:flex;align-items:center;justify-content:space-between;cursor:pointer;font-weight:700;box-sizing:border-box;">
+                  <span id="rep-student-dd-label" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(selectedLabel)}</span>
+                  <span style="font-size:11px;color:var(--text-muted);flex-shrink:0;margin-left:8px;">▾</span>
+                </button>
+                <div id="rep-student-dd-menu" style="display:none;position:absolute;top:42px;left:0;right:0;z-index:60;background:var(--bg-surface);border:1px solid var(--border-color);border-radius:12px;box-shadow:0 16px 32px rgba(15,23,42,0.18);padding:8px;flex-direction:column;gap:6px;">
+                  <input id="rep-student-dd-search" type="text" oninput="filterReportStudentDropdown(this.value)" placeholder="🔍 Search student or parent name..." style="width:100%;height:34px;padding:0 10px;border:1px solid var(--border-color);border-radius:8px;font-size:12.5px;font-family:inherit;background:var(--bg-surface-alt);color:var(--text-main);box-sizing:border-box;">
+                  <div style="max-height:175px;overflow-y:auto;display:flex;flex-direction:column;gap:2px;">
+                    ${students.map(s => {
+                      const isSel = s.studentId === targetStudentId;
+                      const lbl = `🎓 ${s.studentName} (${s.parentName || 'Parent'})`;
+                      return `
+                        <button type="button" class="rep-student-dd-item" data-student-id="${escapeHtml(s.studentId)}" data-label="${escapeHtml(s.studentName)} ${escapeHtml(s.parentName || '')}" onclick="selectReportStudentFromDropdown('${escapeHtml(s.studentId)}', '${escapeHtml(lbl)}')" style="width:100%;text-align:left;padding:8px 10px;border:none;border-radius:8px;font-size:12.5px;font-family:inherit;cursor:pointer;display:flex;justify-content:space-between;align-items:center;background:${isSel ? '#eef2ff' : 'transparent'};color:${isSel ? '#4f46e5' : 'var(--text-main)'};font-weight:${isSel ? '800' : '600'};">
+                          <span>🎓 ${escapeHtml(s.studentName)} <span style="font-size:11px;color:var(--text-muted);font-weight:500;">(${escapeHtml(s.parentName || 'Parent')})</span></span>
+                          <span class="rep-student-dd-check" style="display:${isSel ? 'inline' : 'none'};">✓</span>
+                        </button>
+                      `;
+                    }).join('')}
+                  </div>
+                </div>
+              </div>
+            `}
+          </div>
+
+          <div>
+            <label style="font-size:11px;font-weight:800;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.4px;display:block;margin-bottom:5px;">Report Period *</label>
+            <input id="rep-period" required value="${escapeHtml(defaultPeriod)}" style="width:100%;height:38px;box-sizing:border-box;padding:0 12px;border:1px solid var(--border-color);border-radius:10px;font-size:13px;font-family:inherit;background:var(--bg-surface);color:var(--text-main);">
+          </div>
+
+          <div>
+            <label style="font-size:11px;font-weight:800;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.4px;display:block;margin-bottom:5px;">Teacher's Remarks *</label>
+            <textarea id="rep-remarks" required rows="3" placeholder="Write student performance evaluation and next steps for parent..." style="width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid var(--border-color);border-radius:10px;font-size:13px;font-family:inherit;background:var(--bg-surface);color:var(--text-main);resize:vertical;line-height:1.45;">${escapeHtml(defaultRemarks)}</textarea>
+            <div style="display:flex;flex-wrap:wrap;gap:5px;margin-top:6px;">
+              ${quickReportRemarks.map(txt => `
+                <button type="button" onclick="document.getElementById('rep-remarks').value='${escapeHtml(txt)}';" style="padding:3px 9px;border-radius:99px;border:1px solid var(--border-color);background:var(--bg-surface-alt);color:var(--text-muted);font-size:11px;font-weight:600;cursor:pointer;font-family:inherit;">+ ${escapeHtml(txt)}</button>
+              `).join('')}
+            </div>
+          </div>
         </div>
-        <div>
-          <label style="font-size:12px;font-weight:700;display:block;margin-bottom:4px;">Report Period</label>
-          <input id="rep-period" value="${escapeHtml(defaultPeriod)}" style="width:100%;padding:9px 12px;border:1px solid var(--border-color);border-radius:10px;font-size:13px;">
-        </div>
-        <div>
-          <label style="font-size:12px;font-weight:700;display:block;margin-bottom:4px;">Teacher's Remarks *</label>
-          <textarea id="rep-remarks" required rows="3" placeholder="Write student performance evaluation and next steps for parent..." style="width:100%;padding:9px 12px;border:1px solid var(--border-color);border-radius:10px;font-size:13px;">${escapeHtml(defaultRemarks)}</textarea>
-        </div>
-        <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:4px;">
-          <button type="button" onclick="document.getElementById('classroom-report-modal').remove()" class="btn btn-secondary">Cancel</button>
-          <button type="submit" class="btn btn-primary">${existingReport ? '💾 Save Changes' : 'Send to Parent Dashboard'}</button>
+
+        <!-- Footer -->
+        <div style="display:flex;justify-content:flex-end;gap:8px;padding:12px 18px;background:var(--bg-surface-alt);border-top:1px solid var(--border-color);border-radius:0 0 16px 16px;">
+          <button type="button" onclick="document.getElementById('classroom-report-modal').remove()" class="btn btn-secondary" style="height:36px;padding:0 14px;font-size:12.5px;">Cancel</button>
+          <button type="submit" class="btn btn-primary" style="height:36px;padding:0 16px;font-size:12.5px;font-weight:700;">${existingReport ? '💾 Save Changes' : '📤 Send to Parent'}</button>
         </div>
       </form>
     </div>
