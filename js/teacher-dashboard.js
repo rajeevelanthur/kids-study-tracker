@@ -30,6 +30,7 @@ function showClassroomDialog({
   iconBg = '#eef2ff',
   title = 'Confirm',
   message = '',
+  contextItems = [],
   bullets = [],
   inputLabel = '',
   inputPlaceholder = '',
@@ -57,6 +58,16 @@ function showClassroomDialog({
         <button type="button" onclick="document.getElementById('classroom-app-dialog').remove()" style="width:28px;height:28px;border-radius:50%;border:1px solid var(--border-color);background:var(--bg-surface-alt);color:var(--text-muted);font-size:12px;font-weight:700;cursor:pointer;display:flex;align-items:center;justify-content:center;">✕</button>
       </div>
       <div style="padding:14px 16px;display:flex;flex-direction:column;gap:10px;">
+        ${contextItems.length > 0 ? `
+          <div style="background:var(--bg-surface-alt);border:1px solid var(--border-color);border-radius:10px;padding:9px 12px;display:flex;flex-direction:column;gap:4px;">
+            ${contextItems.map(item => `
+              <div style="font-size:12.5px;color:var(--text-main);line-height:1.4;display:flex;gap:6px;align-items:baseline;">
+                <span style="font-weight:700;color:var(--text-muted);flex-shrink:0;">${escapeHtml(item.label)}:</span>
+                <span style="font-weight:800;color:var(--text-main);word-break:break-word;">${escapeHtml(item.value)}</span>
+              </div>
+            `).join('')}
+          </div>
+        ` : ''}
         ${message ? `<div style="font-size:13px;color:var(--text-main);line-height:1.45;">${escapeHtml(message)}</div>` : ''}
         ${bullets.length > 0 ? `
           <ul style="margin:0;padding-left:18px;font-size:12.5px;color:var(--text-muted);line-height:1.55;display:flex;flex-direction:column;gap:3px;">
@@ -1081,10 +1092,17 @@ function handleSaveTeacherTaskApproval(e, taskId) {
 }
 
 function handleTeacherRevisionTask(taskId) {
+  const task = store.getTaskById(taskId);
+  const student = task ? store.getUserById(task.childId) : null;
+  const contextItems = [];
+  if (task && task.title) contextItems.push({ label: '📝 Task', value: task.title });
+  if (student && student.name) contextItems.push({ label: '🎓 Student', value: student.name });
+
   showClassroomDialog({
     icon: '↩️',
     iconBg: '#fffbeb',
     title: 'Request Revision',
+    contextItems,
     message: 'Send this task back to the student with a helpful note.',
     inputLabel: 'Revision Note *',
     inputPlaceholder: 'e.g. Please re-check question 3 and resubmit.',
