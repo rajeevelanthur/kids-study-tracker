@@ -188,6 +188,7 @@ function getTeacherPageHeading(tab) {
     case 'notices': return 'Notices & Materials';
     case 'reports': return 'Parent Progress Cards';
     case 'analytics': return 'Classroom Reports';
+    case 'help': return 'Help & User Guide';
     default: return 'Dashboard & Widgets';
   }
 }
@@ -2729,6 +2730,232 @@ function renderTeacherClassroomsDirectory(classrooms, archivedClassrooms = [], a
   `;
 }
 
+function renderTeacherHelpTab(currentUser, classrooms, activeCls) {
+  const sampleCode = activeCls ? activeCls.code : (classrooms[0] ? classrooms[0].code : 'CLS-101');
+  const instName = (activeCls && activeCls.institution) || (currentUser && currentUser.institution) || (currentUser && currentUser.name) || 'Your Institution';
+
+  return `
+    <!-- Help Hero Banner -->
+    <div class="help-hero-card">
+      <div style="font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 1px; opacity: 0.9;">Teacher Hub Manual &amp; FAQ</div>
+      <h2 style="font-size: 20px; font-weight: 800; margin: 4px 0 6px; color: #ffffff;">❓ Teacher Help &amp; Learning Center</h2>
+      <p style="font-size: 13px; margin: 0; opacity: 0.95; line-height: 1.45;">
+        Everything you need to know about creating classrooms, approving students, assigning weekly &amp; daily tasks, reviewing homework with stickers, posting notices, and generating classroom reports.
+      </p>
+    </div>
+
+    <!-- Topic 1: Classroom Setup & Sharing -->
+    <div class="help-topic-card">
+      <div class="help-topic-header">
+        <span style="font-size: 22px;">🏫</span>
+        <h3 class="help-topic-title">1. Getting Started &amp; Classroom Setup</h3>
+      </div>
+      <div class="help-step-list">
+        <div class="help-step-item">
+          <span class="help-step-num">1</span>
+          <div>
+            <strong>Create a Classroom:</strong> Click <strong>"➕ New Classroom"</strong> in the sidebar or inside <strong>"🏫 Classrooms"</strong>. Enter your Classroom Name, mandatory <strong>Institution / School / Centre Name</strong> (currently <code>${escapeHtml(instName)}</code>), Syllabus, Class/Standard, and Subject.
+          </div>
+        </div>
+        <div class="help-step-item">
+          <span class="help-step-num">2</span>
+          <div>
+            <strong>Share Class Code &amp; Invite Link:</strong> Every classroom gets a unique code (e.g., <code>${escapeHtml(sampleCode)}</code>). Use <strong>"📋 Code"</strong> to copy just the code, or <strong>"🔗 Link"</strong> to copy a direct join link for WhatsApp/Parent groups.
+          </div>
+        </div>
+        <div class="help-step-item">
+          <span class="help-step-num">3</span>
+          <div>
+            <strong>Switch Classrooms Anytime:</strong> Click the green <strong>Classroom Pill</strong> in the sidebar or top bar to open the <strong>Switch Classroom</strong> sheet and jump between your active classrooms.
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Topic 2: Join Requests & Enrolled Students -->
+    <div class="help-topic-card">
+      <div class="help-topic-header">
+        <span style="font-size: 22px;">🎓</span>
+        <h3 class="help-topic-title">2. Student Join Requests &amp; Directory</h3>
+      </div>
+      <div class="help-step-list">
+        <div class="help-step-item">
+          <span class="help-step-num">1</span>
+          <div>
+            <strong>Approve or Decline Requests:</strong> When a parent or student requests to join using your Class Code, it appears in <strong>"🚪 Pending Join Requests"</strong> on the Dashboard. Click <strong>"ℹ️ Details"</strong> to inspect their Class, Syllabus, Family, and Parent email before clicking <strong>"✓ Approve"</strong>.
+          </div>
+        </div>
+        <div class="help-step-item">
+          <span class="help-step-num">2</span>
+          <div>
+            <strong>Students Directory:</strong> Open the <strong>"🎓 Students"</strong> tab to search students by name or parent, check their completion progress bar and points, or click <strong>"➕ Task"</strong> / <strong>"📄 Report"</strong> directly for an individual student.
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Topic 3: Interactive Dashboard & Widgets -->
+    <div class="help-topic-card">
+      <div class="help-topic-header">
+        <span style="font-size: 22px;">📊</span>
+        <h3 class="help-topic-title">3. Dashboard &amp; Interactive Widgets</h3>
+      </div>
+      <div class="help-step-list">
+        <div class="help-step-item">
+          <span class="help-step-num">1</span>
+          <div>
+            <strong>🍩 Weekly Task Status Donut Chart:</strong> Hover over any slice or legend item (<em>Completed</em>, <em>Awaiting Review</em>, <em>Due Today</em>, <em>Overdue</em>, <em>Upcoming</em>) to inspect live counts. <strong>Click any slice</strong> to jump straight to the Tasks tab filtered to that status.
+          </div>
+        </div>
+        <div class="help-step-item">
+          <span class="help-step-num">2</span>
+          <div>
+            <strong>📈 7-Day Activity Trend:</strong> Toggle between <strong>This Week</strong> and <strong>Last 7d</strong>. Click any day bar to inspect that day's completed, submitted, and pending task breakdown.
+          </div>
+        </div>
+        <div class="help-step-item">
+          <span class="help-step-num">3</span>
+          <div>
+            <strong>🎯 Student Progress Rings:</strong> View circular completion rings per student. Click any student row to view their tasks, or click <strong>"➕"</strong> to quickly assign a new task to that student.
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Topic 4: Task Manager, Weekly Cycle & Due Dates -->
+    <div class="help-topic-card">
+      <div class="help-topic-header">
+        <span style="font-size: 22px;">📝</span>
+        <h3 class="help-topic-title">4. Task Manager, Weekly Cycle &amp; Due Dates</h3>
+      </div>
+      <div class="help-step-list">
+        <div class="help-step-item">
+          <span class="help-step-num">1</span>
+          <div>
+            <strong>Assign Tasks:</strong> Click <strong>"➕ Assign Task"</strong> in the top bar to assign homework to the <strong>Whole Class</strong> or <strong>Specific Students</strong> (with optional Google Drive / YouTube worksheet links and Due Date).
+          </div>
+        </div>
+        <div class="help-step-item">
+          <span class="help-step-num">2</span>
+          <div>
+            <strong>Weekly Cycle &amp; Auto-Carryover:</strong> The Task Manager follows a <strong>Monday–Sunday</strong> study week. Unfinished tasks from previous weeks automatically carry over into <strong>Active Week</strong>, while completed tasks from past weeks are archived cleanly in <strong>Classroom Reports</strong>.
+          </div>
+        </div>
+        <div class="help-step-item">
+          <span class="help-step-num">3</span>
+          <div>
+            <strong>2-Way View &amp; Filters:</strong> Switch between <strong>📚 By Assignment</strong> and <strong>🎓 By Student</strong>, filter by <em>Active Week / Due Today / Overdue / Done This Week / All History</em>, and click interactive status pills (<em>All / Review / Pending / Done</em>).
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Topic 5: Homework Review & Teacher Approval -->
+    <div class="help-topic-card">
+      <div class="help-topic-header">
+        <span style="font-size: 22px;">✅</span>
+        <h3 class="help-topic-title">5. Homework Review, Stickers &amp; Approval</h3>
+      </div>
+      <div class="help-step-list">
+        <div class="help-step-item">
+          <span class="help-step-num">1</span>
+          <div>
+            <strong>Teacher-Exclusive Approval:</strong> Only the <strong>Teacher</strong> can approve, request revision, edit, or delete Classroom Tasks. Parents can monitor progress in their dashboard as read-only (<em>Awaiting Teacher Approval</em>).
+          </div>
+        </div>
+        <div class="help-step-item">
+          <span class="help-step-num">2</span>
+          <div>
+            <strong>Stickers &amp; Quick Remarks:</strong> When approving in <strong>Homework Review Queue</strong> or <strong>Tasks</strong>, pick a digital reward sticker, tap a quick remark chip (or write your own note), and award points. Or click <strong>"↩️"</strong> to send it back for revision with feedback.
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Topic 6: Notices & Study Materials -->
+    <div class="help-topic-card">
+      <div class="help-topic-header">
+        <span style="font-size: 22px;">📢</span>
+        <h3 class="help-topic-title">6. Notices &amp; Study Materials</h3>
+      </div>
+      <div class="help-step-list">
+        <div class="help-step-item">
+          <span class="help-step-num">1</span>
+          <div>
+            <strong>Post Announcements &amp; Links:</strong> Open <strong>"📢 Notices"</strong> in the sidebar to compose announcements. Any <code>https://</code> link pasted inside your message automatically turns into a clickable link, and you can also attach a dedicated Study Material URL.
+          </div>
+        </div>
+        <div class="help-step-item">
+          <span class="help-step-num">2</span>
+          <div>
+            <strong>Latest Notice Highlight:</strong> Notices are sorted newest-first with a highlighted <strong>🆕 LATEST</strong> badge and date pill so students and parents spot new updates immediately.
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Topic 7: Parent Progress Cards & Classroom Reports -->
+    <div class="help-topic-card">
+      <div class="help-topic-header">
+        <span style="font-size: 22px;">📈</span>
+        <h3 class="help-topic-title">7. Parent Progress Cards &amp; Classroom Reports</h3>
+      </div>
+      <div class="help-step-list">
+        <div class="help-step-item">
+          <span class="help-step-num">1</span>
+          <div>
+            <strong>Parent Progress Cards:</strong> In <strong>"📄 Parent Cards"</strong>, publish monthly or periodic evaluations using the searchable student dropdown and quick remark chips. Before a parent signs off, you can <strong>✏️ Edit</strong> or <strong>🗑️ Delete</strong> any card; once signed (<code>✍️ Signed by Parent</code>), it is locked.
+          </div>
+        </div>
+        <div class="help-step-item">
+          <span class="help-step-num">2</span>
+          <div>
+            <strong>Classroom Reports Center:</strong> Open <strong>"📈 Classroom Reports"</strong> for tabular logs across 4 views (<em>Detailed Tasks Log</em>, <em>Student-wise</em>, <em>Assignment Summary</em>, <em>Parent Cards</em>) with date presets, filters, <strong>⬇️ Export CSV</strong>, <strong>🖨️ Print / PDF</strong>, and <strong>💬 WhatsApp Summary</strong>.
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Topic 8: Frequently Asked Questions (FAQ) -->
+    <div class="help-topic-card">
+      <div class="help-topic-header">
+        <span style="font-size: 22px;">❓</span>
+        <h3 class="help-topic-title">8. Frequently Asked Questions (FAQ)</h3>
+      </div>
+
+      <div class="help-faq-item">
+        <div class="help-faq-q">Q: Can a Parent approve, edit, or delete a Classroom Task?</div>
+        <div class="help-faq-a">A: No. Classroom Tasks are managed exclusively by the Teacher who created them. Parents can track whether a task is Pending, Submitted (<em>Awaiting Teacher Approval</em>), or Completed with your sticker and remarks.</div>
+      </div>
+
+      <div class="help-faq-item">
+        <div class="help-faq-q">Q: What happens to unfinished tasks when a new week starts?</div>
+        <div class="help-faq-a">A: Any task that is not yet completed automatically carries over into the new week's <strong>Active Week</strong> list so nothing is forgotten. Completed tasks from previous weeks are preserved in <strong>Classroom Reports</strong>.</div>
+      </div>
+
+      <div class="help-faq-item">
+        <div class="help-faq-q">Q: How do students see my Institution or Classroom name on their tasks?</div>
+        <div class="help-faq-a">A: Every classroom task displays <strong>🏫 Task from &lt;Classroom Name&gt; (&lt;Institution or Teacher Name&gt;)</strong> on both Student and Parent dashboards.</div>
+      </div>
+
+      <div class="help-faq-item">
+        <div class="help-faq-q">Q: Can I edit or delete a Parent Progress Card after sending it?</div>
+        <div class="help-faq-a">A: Yes, while its status is <code>⏳ Awaiting Parent Sign-off</code>, you can edit or delete it anytime. Once the parent signs off, the card is locked to preserve official records.</div>
+      </div>
+
+      <div class="help-faq-item">
+        <div class="help-faq-q">Q: Where can I view or restore an Archived Classroom?</div>
+        <div class="help-faq-a">A: Open <strong>Teacher Account → Classrooms</strong> in the sidebar and switch to the <strong>📦 Archived</strong> tab. You can inspect its details and click <strong>♻️ Restore</strong> anytime.</div>
+      </div>
+
+      <div class="help-faq-item">
+        <div class="help-faq-q">Q: How do I contact support or report an issue?</div>
+        <div class="help-faq-a">A: Reach out anytime to <strong>kidsstudytracker@gmail.com</strong> (or switch to Parent View → <em>Contact Support</em> if you have a dual Parent-Teacher account).</div>
+      </div>
+    </div>
+  `;
+}
+
 function renderTeacherView(root) {
   const currentUser = store.getCurrentUser();
   if (!currentUser) return;
@@ -2852,6 +3079,11 @@ function renderTeacherView(root) {
             <span>New Classroom</span>
           </button>
 
+          <button class="nav-item ${activeTeacherTab === 'help' ? 'active' : ''}" onclick="switchTeacherHubTab('help')">
+            <span class="nav-item-icon">❓</span>
+            <span>Help &amp; Guide</span>
+          </button>
+
           ${currentUser.role === 'parent' ? `
           <button class="nav-item" onclick="if(typeof toggleMobileSidebar==='function')toggleMobileSidebar(false); exitTeacherMode();">
             <span class="nav-item-icon">🏡</span>
@@ -2913,7 +3145,9 @@ function renderTeacherView(root) {
 
         <!-- Main Content Area -->
         <main class="dashboard-content">
-          ${activeTeacherTab === 'classrooms' ? `
+          ${activeTeacherTab === 'help' ? `
+            ${renderTeacherHelpTab(currentUser, classrooms, activeCls)}
+          ` : activeTeacherTab === 'classrooms' ? `
             ${renderTeacherClassroomsDirectory(classrooms, archivedClassrooms, activeCls)}
           ` : !activeCls ? `
             <div class="card" style="padding:40px 20px;text-align:center;">
