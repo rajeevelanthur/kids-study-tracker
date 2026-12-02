@@ -1328,6 +1328,15 @@ class DataStore {
     return this.getSupportTickets().filter(t => t.familyId === familyId);
   }
 
+  getSupportTicketsForTeacher(teacherId, familyId = null) {
+    if (!teacherId && !familyId) return [];
+    return this.getSupportTickets().filter(t => {
+      if (teacherId && (t.teacherId === teacherId || t.submittedByUserId === teacherId)) return true;
+      if (familyId && t.familyId === familyId && t.portal === 'teacher') return true;
+      return false;
+    });
+  }
+
   addSupportTicket(ticket) {
     const tickets = this.getSupportTickets();
     tickets.unshift(ticket);
