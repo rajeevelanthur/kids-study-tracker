@@ -427,7 +427,7 @@ function renderParentDashboardTab(child) {
               <div class="kpi-metric-label">Today's Focus</div>
               <div class="kpi-metric-val" style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
                 <span>${todayPending.length} Pending</span>
-                ${todayPendingPts > 0 ? `<span style="font-size: 11px; font-weight: 800; color: #d97706; background: #fffbeb; border: 1px solid #fde68a; padding: 1px 7px; border-radius: 99px; white-space: nowrap;">⭐ +${todayPendingPts} pts</span>` : ''}
+                ${todayPendingPts > 0 ? `<span style="font-size: 11px; font-weight: 800; color: #d97706; background: #fffbeb; border: 1px solid #fde68a; padding: 1px 7px; border-radius: 99px; white-space: nowrap;">⭐ +${todayPendingPts}</span>` : ''}
               </div>
               <div class="kpi-metric-sub" style="color: #16a34a; font-weight: 600;">
                 ✓ ${todayCompleted.length} Completed today
