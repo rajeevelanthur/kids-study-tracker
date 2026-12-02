@@ -270,6 +270,8 @@ function renderParentView(container) {
 var parentTaskSourceFilter = 'all'; // 'all' | 'home' | 'tuition'
 var parentOverviewSubjectSourceFilter = 'all'; // 'all' | 'home' | 'classroom'
 var parentOverviewNoticeClassroomFilter = 'all'; // 'all' | classroomId
+var parentDetailedReportSubTab = 'tasks'; // 'tasks' | 'teacher_cards'
+var parentReportCardSearch = '';
 
 function getStudentAllClassroomNotices(childId) {
   if (typeof isClassroomFeatureEnabled !== 'function' || !isClassroomFeatureEnabled()) {
@@ -393,6 +395,53 @@ function renderParentClassroomNoticesWidget(child) {
       </div>
     </div>
   `;
+}
+
+function renderParentTeacherReportCard(r, isLatest = false) {
+  const dateLabel = r.createdAt ? new Date(r.createdAt).toLocaleDateString() : '';
+  return `
+    <div class="parent-teacher-report-card-item" data-search="${escapeHtml(`${r.classroomName || ''} ${r.teacherName || ''} ${r.periodLabel || ''} ${r.remarks || ''}`)}" style="background:${isLatest ? '#eef2ff' : 'var(--bg-surface-alt)'};border:${isLatest ? '1.5px solid #818cf8' : '1px solid var(--border-color)'};border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:8px;">
+      <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;">
+        <div style="min-width:0;flex:1;">
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+            <span style="font-size:13.5px;font-weight:800;color:var(--text-main);">🏫 ${escapeHtml(r.classroomName || 'Classroom')} • ${escapeHtml(r.periodLabel)}</span>
+            ${isLatest ? `<span style="font-size:10px;font-weight:900;background:#4f46e5;color:#fff;padding:2px 7px;border-radius:99px;white-space:nowrap;">🆕 LATEST</span>` : ''}
+          </div>
+          <div style="font-size:11.5px;color:var(--text-muted);margin-top:2px;">
+            Teacher: ${escapeHtml(r.teacherName)} • Completed: ${r.stats && r.stats.completedTasks !== undefined ? `${r.stats.completedTasks}/${r.stats.totalTasks} (${r.stats.completionPct}%)` : 'N/A'} • ⭐ ${r.stats && r.stats.earnedPoints ? r.stats.earnedPoints : 0} pts${dateLabel ? ` • 📅 ${escapeHtml(dateLabel)}` : ''}
+          </div>
+        </div>
+        ${r.acknowledgedByParent ? `
+          <span style="font-size:11.5px;font-weight:800;color:#059669;background:#ecfdf5;border:1px solid #a7f3d0;padding:5px 10px;border-radius:8px;white-space:nowrap;flex-shrink:0;">
+            ✅ Acknowledged
+          </span>
+        ` : `
+          <button onclick="handleAcknowledgeTeacherReport('${escapeHtml(r.id)}')" class="btn btn-primary" style="font-size:12px;padding:6px 12px;white-space:nowrap;flex-shrink:0;">
+            ✍️ Acknowledge Report
+          </button>
+        `}
+      </div>
+      <div style="font-size:12.5px;color:var(--text-main);font-style:italic;background:var(--bg-surface);padding:8px 10px;border-radius:8px;border:1px solid var(--border-color);">
+        "${escapeHtml(r.remarks)}"
+      </div>
+    </div>
+  `;
+}
+
+function filterParentTeacherCardsList(query) {
+  parentReportCardSearch = query || '';
+  const q = parentReportCardSearch.trim().toLowerCase();
+  let visibleCount = 0;
+  document.querySelectorAll('.parent-teacher-report-card-item').forEach(card => {
+    const haystack = (card.dataset.search || '').toLowerCase();
+    const show = !q || haystack.includes(q);
+    card.style.display = show ? 'flex' : 'none';
+    if (show) visibleCount++;
+  });
+  const emptyEl = document.getElementById('parent-teacher-cards-empty');
+  if (emptyEl) {
+    emptyEl.style.display = visibleCount === 0 ? 'block' : 'none';
+  }
 }
 
 function setParentTaskSourceFilter(src) {
@@ -766,42 +815,30 @@ function renderParentDashboardTab(child) {
     <!-- Classroom Notices Widget (Supports Multiple Classrooms) -->
     ${renderParentClassroomNoticesWidget(child)}
 
-    <!-- Teacher Progress Reports Card (Shown when teacher shares reports) -->
+    <!-- Teacher Progress Reports Card (Latest First, Max 3 + View All in Detailed Reports) -->
     ${(() => {
       const cfgOk = typeof isClassroomFeatureEnabled === 'function' && isClassroomFeatureEnabled();
-      const reports = (cfgOk && typeof store.getStudentReportsForParent === 'function')
+      const rawReports = (cfgOk && typeof store.getStudentReportsForParent === 'function')
         ? store.getStudentReportsForParent(child.familyId, child.id)
         : [];
-      if (reports.length === 0) return '';
+      if (rawReports.length === 0) return '';
+      const sortedReports = [...rawReports].sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
+      const visibleReports = sortedReports.slice(0, 3);
       return `
         <div class="card" style="padding:18px;margin-bottom:16px;border-left:4px solid #4f46e5;">
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
-            <div style="font-size:15px;font-weight:800;color:var(--text-main);">📄 Teacher Progress Reports (${reports.length})</div>
-            <span style="font-size:11px;font-weight:700;color:#4f46e5;background:#eef2ff;padding:3px 8px;border-radius:99px;">Classroom Updates</span>
+          <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:12px;">
+            <div style="font-size:15px;font-weight:800;color:var(--text-main);">📄 Teacher Progress Reports (${sortedReports.length})</div>
+            <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
+              <span style="font-size:11px;font-weight:700;color:#4f46e5;background:#eef2ff;padding:3px 9px;border-radius:99px;white-space:nowrap;">Classroom Updates</span>
+              ${sortedReports.length > 3 ? `
+                <button type="button" onclick="parentDetailedReportSubTab='teacher_cards'; switchTab('report');" class="btn btn-secondary" style="height:28px;min-height:28px;padding:0 10px;font-size:11px;font-weight:700;border-radius:99px;white-space:nowrap;">
+                  View All (${sortedReports.length}) ➔
+                </button>
+              ` : ''}
+            </div>
           </div>
           <div style="display:flex;flex-direction:column;gap:10px;">
-            ${reports.map(r => `
-              <div style="background:var(--bg-surface-alt);border:1px solid var(--border-color);border-radius:12px;padding:12px;">
-                <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;">
-                  <div>
-                    <div style="font-size:13.5px;font-weight:800;">🏫 ${escapeHtml(r.classroomName || 'Classroom')} • ${escapeHtml(r.periodLabel)}</div>
-                    <div style="font-size:11.5px;color:var(--text-muted);">Teacher: ${escapeHtml(r.teacherName)} • Completed: ${r.stats && r.stats.completedTasks !== undefined ? `${r.stats.completedTasks}/${r.stats.totalTasks} (${r.stats.completionPct}%)` : 'N/A'} • ⭐ ${r.stats && r.stats.earnedPoints ? r.stats.earnedPoints : 0} pts</div>
-                  </div>
-                  ${r.acknowledgedByParent ? `
-                    <span style="font-size:11.5px;font-weight:800;color:#059669;background:#ecfdf5;border:1px solid #a7f3d0;padding:5px 10px;border-radius:8px;">
-                      ✅ Acknowledged
-                    </span>
-                  ` : `
-                    <button onclick="handleAcknowledgeTeacherReport('${escapeHtml(r.id)}')" class="btn btn-primary" style="font-size:12px;padding:6px 12px;">
-                      ✍️ Acknowledge Report
-                    </button>
-                  `}
-                </div>
-                <div style="font-size:12.5px;color:var(--text-main);font-style:italic;background:var(--bg-surface);padding:8px 10px;border-radius:8px;border:1px solid var(--border-color);">
-                  "${escapeHtml(r.remarks)}"
-                </div>
-              </div>
-            `).join('')}
+            ${visibleReports.map((r, idx) => renderParentTeacherReportCard(r, idx === 0)).join('')}
           </div>
         </div>
       `;
@@ -1511,6 +1548,61 @@ function renderParentDetailedReportsTab(child) {
     `;
   }
 
+  const cfgOk = typeof isClassroomFeatureEnabled === 'function' && isClassroomFeatureEnabled();
+  const teacherReports = (cfgOk && typeof store.getStudentReportsForParent === 'function')
+    ? [...store.getStudentReportsForParent(child.familyId, child.id)].sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0))
+    : [];
+  const showTeacherCardsTab = teacherReports.length > 0 ||
+    (typeof store.isStudentEnrolledInAnyClassroom === 'function' && store.isStudentEnrolledInAnyClassroom(child.id));
+  if (!showTeacherCardsTab) {
+    parentDetailedReportSubTab = 'tasks';
+  }
+
+  const subTabBarHtml = showTeacherCardsTab ? `
+    <div style="display: flex; flex-wrap: wrap; gap: 6px; background: var(--bg-surface); padding: 6px; border-radius: 12px; border: 1px solid var(--border-color); margin-bottom: 16px;">
+      <button type="button" onclick="parentDetailedReportSubTab='tasks';renderApp();" class="btn ${parentDetailedReportSubTab === 'tasks' ? 'btn-primary' : 'btn-secondary'}" style="height: 36px; padding: 0 14px; font-size: 12.5px; font-weight: 700;">
+        📋 Task Reports
+      </button>
+      <button type="button" onclick="parentDetailedReportSubTab='teacher_cards';renderApp();" class="btn ${parentDetailedReportSubTab === 'teacher_cards' ? 'btn-primary' : 'btn-secondary'}" style="height: 36px; padding: 0 14px; font-size: 12.5px; font-weight: 700;">
+        📄 Teacher Progress Cards (${teacherReports.length})
+      </button>
+    </div>
+  ` : '';
+
+  if (parentDetailedReportSubTab === 'teacher_cards' && showTeacherCardsTab) {
+    const q = parentReportCardSearch.trim().toLowerCase();
+    const anyVisible = teacherReports.some(r => {
+      if (!q) return true;
+      return `${r.classroomName || ''} ${r.teacherName || ''} ${r.periodLabel || ''} ${r.remarks || ''}`.toLowerCase().includes(q);
+    });
+    return `
+      ${subTabBarHtml}
+      <div class="card" style="padding: 18px; border-left: 4px solid #4f46e5;">
+        <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 14px;">
+          <div>
+            <h3 style="margin: 0; font-size: 16px; font-weight: 800; color: var(--text-main);">📄 Teacher Progress Cards (${teacherReports.length})</h3>
+            <div style="font-size: 12px; color: var(--text-muted); margin-top: 2px;">All progress evaluations shared by teachers for ${escapeHtml(child.name)}</div>
+          </div>
+          ${teacherReports.length > 0 ? `
+            <input type="text" value="${escapeHtml(parentReportCardSearch)}" oninput="filterParentTeacherCardsList(this.value)" placeholder="🔍 Search classroom, teacher, period..." style="height: 36px; box-sizing: border-box; padding: 0 12px; border: 1px solid var(--border-color); border-radius: 10px; font-size: 12.5px; font-family: inherit; background: var(--bg-surface-alt); color: var(--text-main); min-width: 220px; flex: 1; max-width: 300px;">
+          ` : ''}
+        </div>
+        ${teacherReports.length === 0 ? `
+          <div style="text-align: center; padding: 28px 16px; color: var(--text-muted); font-size: 13px; border: 1px dashed var(--border-color); border-radius: 12px;">
+            No teacher progress cards published for ${escapeHtml(child.name)} yet.
+          </div>
+        ` : `
+          <div id="parent-teacher-cards-empty" style="display: ${anyVisible ? 'none' : 'block'}; text-align: center; padding: 20px; color: var(--text-muted); font-size: 13px; border: 1px dashed var(--border-color); border-radius: 12px;">
+            No matching progress cards found.
+          </div>
+          <div style="display: flex; flex-direction: column; gap: 10px;">
+            ${teacherReports.map((r, idx) => renderParentTeacherReportCard(r, idx === 0)).join('')}
+          </div>
+        `}
+      </div>
+    `;
+  }
+
   const allTasks = store.getTasksForChild(child.id);
   const subjects = store.getSubjectsForGrade(child.grade, child.syllabus);
 
@@ -1547,6 +1639,7 @@ function renderParentDetailedReportsTab(child) {
   const pointsEarned = filtered.filter(t => t.status === 'completed').reduce((sum, t) => sum + (parseInt(t.points, 10) || 0), 0);
 
   return `
+    ${subTabBarHtml}
     <!-- Organized Report Hero Header -->
     <div class="report-hero-header">
       <div class="report-hero-top">
