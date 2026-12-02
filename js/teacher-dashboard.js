@@ -1691,10 +1691,13 @@ function getClassroomTaskBatchKey(t) {
   return t.batchId || `${t.title || ''}|${t.date || ''}|${t.subjectName || ''}`;
 }
 
-function getGroupedClassroomAssignments(clsTasks) {
+function getGroupedClassroomAssignments(scopedTasks, allClassroomTasks = null) {
+  const sourceForCounts = Array.isArray(allClassroomTasks) ? allClassroomTasks : scopedTasks;
+  const scopedKeys = new Set(scopedTasks.map(t => getClassroomTaskBatchKey(t)));
   const map = new Map();
-  clsTasks.forEach(t => {
+  sourceForCounts.forEach(t => {
     const key = getClassroomTaskBatchKey(t);
+    if (!scopedKeys.has(key)) return;
     if (!map.has(key)) {
       map.set(key, { key, sample: t, tasks: [] });
     }
@@ -3587,7 +3590,7 @@ function renderTeacherView(root) {
                     ? clsTasks
                     : weeklyTaskData.activeTasks;
 
-            const groupedAssignments = getGroupedClassroomAssignments(scopedTasks);
+            const groupedAssignments = getGroupedClassroomAssignments(scopedTasks, clsTasks);
             const studentFilteredTasks = scopedTasks.filter(t => {
               if (teacherTaskStudentFilter && t.childId !== teacherTaskStudentFilter) return false;
               if (teacherTaskStatusFilter === 'completed' && t.status !== 'completed') return false;
