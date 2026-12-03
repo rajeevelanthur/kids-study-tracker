@@ -1,10 +1,10 @@
 /**
  * Kids Study Tracker - Parent Modals (Child Profile, Task Edit/Approval, Settings)
- * Extracted from parent-dashboard.js for modularity
+ * Function-oriented UI built with ui-kit.js
  */
 
 // ==========================================
-// ADMIN EDIT TASK MODAL (Working Resiliently)
+// ADMIN EDIT TASK MODAL
 // ==========================================
 function openEditTaskModal(taskId) {
   const task = store.getTaskById(taskId);
@@ -16,62 +16,58 @@ function openEditTaskModal(taskId) {
   const subjects = store.getSubjectsForGrade(child.grade, child.syllabus);
   const categories = store.getCategories();
 
-  const modalHtml = `
-    <div class="modal-overlay" id="edit-task-modal" onclick="closeModalOnOutsideClick(event, 'edit-task-modal')">
-      <div class="modal-card">
-        <div class="modal-header">
-          <h3 class="modal-title">✏️ Edit Active Task</h3>
-          <button class="modal-close" onclick="closeModal('edit-task-modal')">✕</button>
-        </div>
+  const subjectOpts = subjects.map((s, idx) =>
+    uiTag('option', { value: idx, selected: s.name === task.subjectName }, `${s.icon || '📚'} ${escapeHtml(s.name)}`)
+  );
+  const categoryOpts = categories.map(c =>
+    uiTag('option', {
+      value: c.id,
+      'data-pts': c.defaultPoints,
+      selected: c.id === task.taskType
+    }, `${c.icon || '🏷️'} ${escapeHtml(c.label)} (Default: ${c.defaultPoints} pts)`)
+  );
 
-        <form onsubmit="handleSaveEditedTask(event, '${task.id}')">
-          <div class="form-group">
-            <label class="form-label">Task Date</label>
-            <input type="date" name="taskDate" class="form-input" value="${task.date}" required />
-          </div>
+  const bodyHtml = [
+    uiFormGroup('Task Date', uiInput({ type: 'date', name: 'taskDate', value: task.date, required: true })),
+    uiFormGroup('Subject', uiTag('select', { name: 'subjectIndex', className: 'form-select', required: true }, subjectOpts)),
+    uiFormGroup('Task Category', uiTag('select', {
+      name: 'taskType',
+      className: 'form-select',
+      required: true,
+      onchange: "handleTaskTypeChange(this, 'edit-task-points-input')"
+    }, categoryOpts)),
+    uiFormGroup('Task Instructions / Details', uiTag('textarea', {
+      name: 'title',
+      className: 'form-textarea',
+      rows: 3,
+      required: true
+    }, escapeHtml(task.title))),
+    uiFormGroup('Reward Points (Editable)', uiInput({
+      type: 'number',
+      id: 'edit-task-points-input',
+      name: 'points',
+      value: task.points,
+      min: 1,
+      max: 100,
+      required: true
+    })),
+    uiTag('div', { style: 'display: flex; gap: 10px; margin-top: 20px;' }, [
+      uiButton({ label: '💾 Save Changes', type: 'submit', variant: 'primary' }),
+      uiButton({
+        label: 'Cancel',
+        variant: '',
+        onclick: "closeModal('edit-task-modal')",
+        style: 'background: var(--slate-200); color: var(--slate-700); width: auto;'
+      })
+    ])
+  ].join('');
 
-          <div class="form-group">
-            <label class="form-label">Subject</label>
-            <select name="subjectIndex" class="form-select" required>
-              ${subjects.map((s, idx) => `
-                <option value="${idx}" ${s.name === task.subjectName ? 'selected' : ''}>${s.icon || '📚'} ${s.name}</option>
-              `).join('')}
-            </select>
-          </div>
-
-          <div class="form-group">
-            <label class="form-label">Task Category</label>
-            <select name="taskType" class="form-select" required onchange="handleTaskTypeChange(this, 'edit-task-points-input')">
-              ${categories.map(c => `
-                <option value="${c.id}" data-pts="${c.defaultPoints}" ${c.id === task.taskType ? 'selected' : ''}>${c.icon || '🏷️'} ${c.label} (Default: ${c.defaultPoints} pts)</option>
-              `).join('')}
-            </select>
-          </div>
-
-          <div class="form-group">
-            <label class="form-label">Task Instructions / Details</label>
-            <textarea name="title" class="form-textarea" rows="3" required>${escapeHtml(task.title)}</textarea>
-          </div>
-
-          <div class="form-group">
-            <label class="form-label">Reward Points (Editable)</label>
-            <input type="number" id="edit-task-points-input" name="points" class="form-input" value="${task.points}" min="1" max="100" required />
-          </div>
-
-          <div style="display: flex; gap: 10px; margin-top: 20px;">
-            <button type="submit" class="btn btn-primary">
-              💾 Save Changes
-            </button>
-            <button type="button" class="btn" style="background: var(--slate-200); color: var(--slate-700); width: auto;" onclick="closeModal('edit-task-modal')">
-              Cancel
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
-  `;
-
-  showModal(modalHtml);
+  showModal(uiFormModal({
+    id: 'edit-task-modal',
+    title: '✏️ Edit Active Task',
+    onsubmit: `handleSaveEditedTask(event, '${task.id}')`,
+    bodyHtml
+  }));
 }
 
 function handleSaveEditedTask(e, taskId) {
@@ -86,7 +82,7 @@ function handleSaveEditedTask(e, taskId) {
   const subject = subjects[parseInt(form.subjectIndex.value, 10)] || { name: task.subjectName, icon: task.subjectIcon };
   const cat = categories.find(c => c.id === form.taskType.value) || { id: task.taskType, label: task.taskTypeName };
 
-  const updates = {
+  store.updateTask(taskId, {
     date: form.taskDate.value,
     subjectName: subject.name,
     subjectIcon: subject.icon,
@@ -94,89 +90,95 @@ function handleSaveEditedTask(e, taskId) {
     taskTypeName: cat.label,
     title: form.title.value.trim(),
     points: parseInt(form.points.value, 10) || 10
-  };
-
-  store.updateTask(taskId, updates);
+  });
   closeModal('edit-task-modal');
   showToast('Task updated successfully! ✅', 'success');
   renderApp();
 }
 
 // ==========================================
-// OPTION 1: BOTTOM SHEET CHILD PROFILE SWITCHER
+// BOTTOM SHEET CHILD PROFILE SWITCHER
 // ==========================================
+function getChildSwitcherMetaText(c) {
+  let subtitleText = `⭐ ${c.totalPoints || c.weeklyPoints || 0} pts`;
+  if (typeof getChildWeeklyTaskData !== 'function') return subtitleText;
+
+  const tData = getChildWeeklyTaskData(c.id);
+  const submitted = tData.submittedTasks || [];
+  const allT = tData.allTasks || [];
+  const todayStr = typeof TODAY_STR !== 'undefined' ? TODAY_STR : (typeof getFormattedDate === 'function' ? getFormattedDate() : new Date().toISOString().split('T')[0]);
+  const todayT = allT.filter(t => t.date === todayStr);
+  const todayPending = todayT.filter(t => t.status !== 'completed');
+  const pts = c.weeklyPoints || c.totalPoints || 0;
+
+  if (submitted.length > 0) {
+    return `🔔 ${submitted.length} task${submitted.length > 1 ? 's' : ''} needs review • ⭐ ${pts} pts`;
+  }
+  if (todayPending.length > 0) {
+    return `⏳ ${todayPending.length} pending today • ⭐ ${pts} pts`;
+  }
+  if (todayT.length > 0) {
+    return `✓ All ${todayT.length} tasks done today 🎉 • ⭐ ${pts} pts`;
+  }
+  return `No tasks scheduled today • ⭐ ${pts} pts`;
+}
+
 function openChildSwitcherSheet() {
   const children = store.getChildren() || [];
   const currentChild = children.find(c => c.id === activeChildId) || (children.length > 0 ? children[0] : null);
-  const todayStr = typeof getFormattedDate === 'function' ? getFormattedDate() : (typeof TODAY_STR !== 'undefined' ? TODAY_STR : new Date().toISOString().split('T')[0]);
 
-  const modalHtml = `
-    <div class="modal-overlay sheet-overlay" id="child-switcher-sheet-modal" onclick="closeModalOnOutsideClick(event, 'child-switcher-sheet-modal')">
-      <div class="bottom-sheet-card" onclick="event.stopPropagation()">
-        <div class="bottom-sheet-drag-handle"></div>
-        
-        <div class="bottom-sheet-header">
-          <div class="bottom-sheet-header-left">
-            <h3 class="bottom-sheet-title">Switch Student Profile</h3>
-            <p class="bottom-sheet-subtitle">Select a child to view daily tasks and progress</p>
-          </div>
-          <button type="button" class="bottom-sheet-close" onclick="closeModal('child-switcher-sheet-modal')" title="Close">✕</button>
-        </div>
+  const studentItems = children.map(c => {
+    const isSelected = c.id === (currentChild ? currentChild.id : '');
+    const left = uiTag('div', { className: 'bottom-sheet-student-left' }, [
+      uiTag('div', { className: 'bottom-sheet-student-avatar' }, c.avatar || '🧒'),
+      uiTag('div', { className: 'bottom-sheet-student-info' }, [
+        uiTag('div', { className: 'bottom-sheet-student-name-row' }, [
+          uiTag('span', { className: 'bottom-sheet-student-name' }, escapeHtml(c.name)),
+          uiTag('span', { className: 'bottom-sheet-grade-badge' }, getGradeLabel(c.grade)),
+          uiTag('span', { className: 'bottom-sheet-board-badge' }, c.syllabus && c.syllabus.includes('CBSE') ? 'CBSE' : 'Kerala')
+        ]),
+        uiTag('div', { className: 'bottom-sheet-student-meta' }, escapeHtml(getChildSwitcherMetaText(c)))
+      ])
+    ]);
+    const rightBadge = isSelected
+      ? uiTag('span', { className: 'bottom-sheet-active-badge' }, '✓ Active')
+      : uiTag('span', { className: 'bottom-sheet-select-btn' }, 'Select');
 
-        <div class="bottom-sheet-students-list">
-          ${children.map(c => {
-            const isSelected = c.id === (currentChild ? currentChild.id : '');
-            let subtitleText = `⭐ ${c.totalPoints || c.weeklyPoints || 0} pts`;
-            
-            if (typeof getChildWeeklyTaskData === 'function') {
-              const tData = getChildWeeklyTaskData(c.id);
-              const submitted = tData.submittedTasks || [];
-              const allT = tData.allTasks || [];
-              const todayT = allT.filter(t => t.date === (typeof TODAY_STR !== 'undefined' ? TODAY_STR : (typeof getFormattedDate === 'function' ? getFormattedDate() : new Date().toISOString().split('T')[0])));
-              const todayPending = todayT.filter(t => t.status !== 'completed');
-              
-              if (submitted.length > 0) {
-                subtitleText = `🔔 ${submitted.length} task${submitted.length > 1 ? 's' : ''} needs review • ⭐ ${c.weeklyPoints || c.totalPoints || 0} pts`;
-              } else if (todayPending.length > 0) {
-                subtitleText = `⏳ ${todayPending.length} pending today • ⭐ ${c.weeklyPoints || c.totalPoints || 0} pts`;
-              } else if (todayT.length > 0) {
-                subtitleText = `✓ All ${todayT.length} tasks done today 🎉 • ⭐ ${c.weeklyPoints || c.totalPoints || 0} pts`;
-              } else {
-                subtitleText = `No tasks scheduled today • ⭐ ${c.weeklyPoints || c.totalPoints || 0} pts`;
-              }
-            }
+    return uiTag('div', {
+      className: `bottom-sheet-student-item ${isSelected ? 'active-item' : ''}`,
+      onclick: `switchChildFromSheet('${c.id}')`,
+      role: 'button',
+      tabindex: 0
+    }, [left, rightBadge]);
+  });
 
-            return `
-              <div class="bottom-sheet-student-item ${isSelected ? 'active-item' : ''}" onclick="switchChildFromSheet('${c.id}')" role="button" tabindex="0">
-                <div class="bottom-sheet-student-left">
-                  <div class="bottom-sheet-student-avatar">${c.avatar || '🧒'}</div>
-                  <div class="bottom-sheet-student-info">
-                    <div class="bottom-sheet-student-name-row">
-                      <span class="bottom-sheet-student-name">${escapeHtml(c.name)}</span>
-                      <span class="bottom-sheet-grade-badge">${getGradeLabel(c.grade)}</span>
-                      <span class="bottom-sheet-board-badge">${c.syllabus && c.syllabus.includes('CBSE') ? 'CBSE' : 'Kerala'}</span>
-                    </div>
-                    <div class="bottom-sheet-student-meta">${subtitleText}</div>
-                  </div>
-                </div>
-                ${isSelected ? `
-                  <span class="bottom-sheet-active-badge">✓ Active</span>
-                ` : `
-                  <span class="bottom-sheet-select-btn">Select</span>
-                `}
-              </div>
-            `;
-          }).join('')}
-        </div>
-
-        <div class="bottom-sheet-footer">
-          <button type="button" class="btn-sheet-add-child" onclick="closeModal('child-switcher-sheet-modal'); openAddChildModal();">
-            <span>➕</span> <span>Add New Child Profile</span>
-          </button>
-        </div>
-      </div>
-    </div>
-  `;
+  const modalHtml = uiTag('div', {
+    className: 'modal-overlay sheet-overlay',
+    id: 'child-switcher-sheet-modal',
+    onclick: "closeModalOnOutsideClick(event, 'child-switcher-sheet-modal')"
+  }, uiTag('div', { className: 'bottom-sheet-card', onclick: 'event.stopPropagation()' }, [
+    uiTag('div', { className: 'bottom-sheet-drag-handle' }),
+    uiTag('div', { className: 'bottom-sheet-header' }, [
+      uiTag('div', { className: 'bottom-sheet-header-left' }, [
+        uiTag('h3', { className: 'bottom-sheet-title' }, 'Switch Student Profile'),
+        uiTag('p', { className: 'bottom-sheet-subtitle' }, 'Select a child to view daily tasks and progress')
+      ]),
+      uiTag('button', {
+        type: 'button',
+        className: 'bottom-sheet-close',
+        onclick: "closeModal('child-switcher-sheet-modal')",
+        title: 'Close'
+      }, '✕')
+    ]),
+    uiTag('div', { className: 'bottom-sheet-students-list' }, studentItems),
+    uiTag('div', { className: 'bottom-sheet-footer' },
+      uiTag('button', {
+        type: 'button',
+        className: 'btn-sheet-add-child',
+        onclick: "closeModal('child-switcher-sheet-modal'); openAddChildModal();"
+      }, [uiTag('span', {}, '➕'), ' ', uiTag('span', {}, 'Add New Child Profile')])
+    )
+  ]));
 
   let container = document.getElementById('modal-container');
   if (!container) {
@@ -195,66 +197,76 @@ function switchChildFromSheet(childId) {
 // ==========================================
 // ADMIN ADD & EDIT CHILD PROFILE MODALS
 // ==========================================
+function buildChildProfileFormFields(child = null) {
+  const isEdit = Boolean(child);
+  const isCbse = isEdit && child.syllabus && child.syllabus.includes('CBSE');
+  const defaultPin = isEdit ? (child.pin || '1234') : ((typeof CURRENT_ENV_KEY !== 'undefined' && CURRENT_ENV_KEY === 'demo') ? '1234' : '');
+
+  const gradeOptions = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map(g => ({
+    value: g,
+    label: getGradeLabel(g)
+  }));
+  const syllabusOptions = [
+    { value: 'Kerala State Syllabus', label: '🌴 Kerala State Syllabus' },
+    { value: 'CBSE', label: '🏛️ CBSE (Central Board)' }
+  ];
+  const avatarOptions = [
+    { value: '👦', label: '👦 Boy' },
+    { value: '👧', label: '👧 Girl' },
+    { value: '🧒', label: '🧒 Student' },
+    { value: '⭐', label: '⭐ Star' },
+    { value: '🚀', label: '🚀 Rocket' }
+  ];
+
+  return [
+    uiFormGroup('Full Name', uiInput({
+      type: 'text',
+      name: 'name',
+      value: isEdit ? child.name : '',
+      placeholder: isEdit ? undefined : 'e.g. Rahul, Meera',
+      required: true,
+      autofocus: !isEdit
+    })),
+    uiFormGroup('Class / Standard (Classes 1 to 12 / Plus Two)', uiSelect({
+      name: 'grade',
+      options: gradeOptions,
+      value: isEdit ? child.grade : 5,
+      required: true
+    })),
+    uiFormGroup('Curriculum / Syllabus Board', uiSelect({
+      name: 'syllabus',
+      options: syllabusOptions,
+      value: isCbse ? 'CBSE' : 'Kerala State Syllabus',
+      required: true
+    })),
+    uiFormGroup('Avatar', uiSelect({
+      name: 'avatar',
+      options: avatarOptions,
+      value: isEdit ? child.avatar : '🧒'
+    })),
+    uiFormGroup('4-digit PIN', uiInput({
+      type: 'text',
+      name: 'pin',
+      value: defaultPin,
+      placeholder: isEdit ? undefined : 'e.g. 1234',
+      maxlength: 4,
+      required: true
+    }))
+  ].join('');
+}
+
 function openAddChildModal() {
-  const modalHtml = `
-    <div class="modal-overlay" id="add-child-modal" onclick="closeModalOnOutsideClick(event, 'add-child-modal')">
-      <div class="modal-card">
-        <div class="modal-header">
-          <h3 class="modal-title">➕ Add Student Profile</h3>
-          <button class="modal-close" onclick="closeModal('add-child-modal')">✕</button>
-        </div>
+  const bodyHtml = buildChildProfileFormFields(null) + uiTag('div', { style: 'display: flex; gap: 10px; margin-top: 20px;' }, [
+    uiButton({ label: '✨ Add Student', type: 'submit', variant: 'primary', style: 'flex: 1;' }),
+    uiButton({ label: 'Cancel', variant: 'outline-secondary', onclick: "closeModal('add-child-modal')" })
+  ]);
 
-        <form onsubmit="handleSaveNewChild(event)">
-          <div class="form-group">
-            <label class="form-label">Full Name</label>
-            <input type="text" name="name" class="form-input" placeholder="e.g. Rahul, Meera" required autofocus />
-          </div>
-
-          <div class="form-group">
-            <label class="form-label">Class / Standard (Classes 1 to 12 / Plus Two)</label>
-            <select name="grade" class="form-select" required>
-              ${[1,2,3,4,5,6,7,8,9,10,11,12].map(g => `
-                <option value="${g}" ${g === 5 ? 'selected' : ''}>${getGradeLabel(g)}</option>
-              `).join('')}
-            </select>
-          </div>
-
-          <div class="form-group">
-            <label class="form-label">Curriculum / Syllabus Board</label>
-            <select name="syllabus" class="form-select" required>
-              <option value="Kerala State Syllabus" selected>🌴 Kerala State Syllabus</option>
-              <option value="CBSE">🏛️ CBSE (Central Board)</option>
-            </select>
-          </div>
-
-          <div class="form-group">
-            <label class="form-label">Avatar</label>
-            <select name="avatar" class="form-select">
-              <option value="👦">👦 Boy</option>
-              <option value="👧">👧 Girl</option>
-              <option value="🧒" selected>🧒 Student</option>
-              <option value="⭐">⭐ Star</option>
-              <option value="🚀">🚀 Rocket</option>
-            </select>
-          </div>
-
-          <div class="form-group">
-            <label class="form-label">4-digit PIN</label>
-            <input type="text" name="pin" class="form-input" value="${(typeof CURRENT_ENV_KEY !== 'undefined' && CURRENT_ENV_KEY === 'demo') ? '1234' : ''}" placeholder="e.g. 1234" maxlength="4" required />
-          </div>
-
-          <div style="display: flex; gap: 10px; margin-top: 20px;">
-            <button type="submit" class="btn btn-primary" style="flex: 1;">
-              ✨ Add Student
-            </button>
-            <button type="button" class="btn btn-outline-secondary" onclick="closeModal('add-child-modal')">
-              Cancel
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
-  `;
+  const modalHtml = uiFormModal({
+    id: 'add-child-modal',
+    title: '➕ Add Student Profile',
+    onsubmit: 'handleSaveNewChild(event)',
+    bodyHtml
+  });
 
   const container = document.getElementById('modal-container') || document.body;
   const temp = document.createElement('div');
@@ -302,83 +314,33 @@ function openEditChildModal(childId) {
     return;
   }
 
-  const isCbse = child.syllabus && child.syllabus.includes('CBSE');
+  const bodyHtml = buildChildProfileFormFields(child) + uiTag('div', { style: 'display: flex; gap: 10px; margin-top: 20px;' }, [
+    uiButton({ label: '💾 Save Changes', type: 'submit', variant: 'primary' }),
+    uiButton({
+      label: '🗑️ Delete Profile',
+      variant: 'outline-danger',
+      onclick: `handleDeleteChildProfile('${child.id}', '${escapeHtml(child.name)}')`
+    })
+  ]);
 
-  const modalHtml = `
-    <div class="modal-overlay" id="edit-child-modal" onclick="closeModalOnOutsideClick(event, 'edit-child-modal')">
-      <div class="modal-card">
-        <div class="modal-header">
-          <h3 class="modal-title">✏️ Edit Profile: ${escapeHtml(child.name)}</h3>
-          <button class="modal-close" onclick="closeModal('edit-child-modal')">✕</button>
-        </div>
-
-        <form onsubmit="handleSaveEditedChild(event, '${child.id}')">
-          <div class="form-group">
-            <label class="form-label">Full Name</label>
-            <input type="text" name="name" class="form-input" value="${escapeHtml(child.name)}" required />
-          </div>
-
-          <div class="form-group">
-            <label class="form-label">Class / Standard (Classes 1 to 12 / Plus Two)</label>
-            <select name="grade" class="form-select" required>
-              ${[1,2,3,4,5,6,7,8,9,10,11,12].map(g => `
-                <option value="${g}" ${g === child.grade ? 'selected' : ''}>${getGradeLabel(g)}</option>
-              `).join('')}
-            </select>
-          </div>
-
-          <div class="form-group">
-            <label class="form-label">Curriculum / Syllabus Board</label>
-            <select name="syllabus" class="form-select" required>
-              <option value="Kerala State Syllabus" ${!isCbse ? 'selected' : ''}>🌴 Kerala State Syllabus</option>
-              <option value="CBSE" ${isCbse ? 'selected' : ''}>🏛️ CBSE (Central Board)</option>
-            </select>
-          </div>
-
-          <div class="form-group">
-            <label class="form-label">Avatar</label>
-            <select name="avatar" class="form-select">
-              <option value="👦" ${child.avatar === '👦' ? 'selected' : ''}>👦 Boy</option>
-              <option value="👧" ${child.avatar === '👧' ? 'selected' : ''}>👧 Girl</option>
-              <option value="🧒" ${child.avatar === '🧒' ? 'selected' : ''}>🧒 Student</option>
-              <option value="⭐" ${child.avatar === '⭐' ? 'selected' : ''}>⭐ Star</option>
-              <option value="🚀" ${child.avatar === '🚀' ? 'selected' : ''}>🚀 Rocket</option>
-            </select>
-          </div>
-
-          <div class="form-group">
-            <label class="form-label">4-digit PIN</label>
-            <input type="text" name="pin" class="form-input" value="${child.pin || '1234'}" maxlength="4" required />
-          </div>
-
-          <div style="display: flex; gap: 10px; margin-top: 20px;">
-            <button type="submit" class="btn btn-primary">
-              💾 Save Changes
-            </button>
-            <button type="button" class="btn btn-outline-danger" onclick="handleDeleteChildProfile('${child.id}', '${escapeHtml(child.name)}')">
-              🗑️ Delete Profile
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
-  `;
-
-  showModal(modalHtml);
+  showModal(uiFormModal({
+    id: 'edit-child-modal',
+    title: `✏️ Edit Profile: ${child.name}`,
+    onsubmit: `handleSaveEditedChild(event, '${child.id}')`,
+    bodyHtml
+  }));
 }
 
 function handleSaveEditedChild(e, childId) {
   e.preventDefault();
   const form = e.target;
-  const updates = {
+  store.updateUser(childId, {
     name: form.name.value.trim(),
     grade: parseInt(form.grade.value, 10),
     syllabus: form.syllabus ? form.syllabus.value : 'Kerala State Syllabus',
     avatar: form.avatar.value,
     pin: form.pin.value.trim()
-  };
-
-  store.updateUser(childId, updates);
+  });
   closeModal('edit-child-modal');
   showToast('Profile updated successfully! ✅', 'success');
   renderApp();
@@ -404,39 +366,38 @@ function handleDeleteChildProfile(childId, childName) {
 // ==========================================
 // IN-APP SUBJECT MODALS & HANDLERS
 // ==========================================
+function buildSubjectFormFields({ nameLabel, nameValue = '', iconValue = '📚', showHint = false }) {
+  const iconControl = uiInput({ type: 'text', name: 'icon', value: iconValue, style: 'font-size: 18px;', required: true }) +
+    (showHint ? uiTag('small', { style: 'color: var(--text-muted); font-size: 11px;' }, 'Pick an emoji icon like 📖, 🔬, 📐, ✍️, 🎨, 💻') : '');
+
+  return [
+    uiFormGroup(nameLabel, uiInput({
+      type: 'text',
+      name: 'name',
+      value: nameValue,
+      placeholder: nameValue ? undefined : 'e.g. Sanskrit, Coding, Environmental Studies',
+      required: true,
+      autofocus: true
+    })),
+    uiFormGroup('Icon / Emoji', iconControl)
+  ].join('');
+}
+
 function openAddSubjectModal(grade, syllabusType = 'kerala') {
-  const isCbse = syllabusType === 'cbse';
-  const boardName = isCbse ? 'CBSE' : 'Kerala State';
-  const modalHtml = `
-    <div class="modal-overlay" id="add-subject-modal" onclick="closeModalOnOutsideClick(event, 'add-subject-modal')">
-      <div class="modal-card" style="max-width: 440px;">
-        <div class="modal-header">
-          <h3 class="modal-title">➕ Add Subject (${boardName} Class ${grade})</h3>
-          <button class="modal-close" onclick="closeModal('add-subject-modal')">✕</button>
-        </div>
-        <form onsubmit="handleSaveNewSubject(event, ${grade}, '${syllabusType}')">
-          <div class="form-group">
-            <label class="form-label">Subject Name</label>
-            <input type="text" name="name" class="form-input" placeholder="e.g. Sanskrit, Coding, Environmental Studies" required autofocus>
-          </div>
-          <div class="form-group">
-            <label class="form-label">Icon / Emoji</label>
-            <input type="text" name="icon" class="form-input" value="📚" style="font-size: 18px;" required>
-            <small style="color: var(--text-muted); font-size: 11px;">Pick an emoji icon like 📖, 🔬, 📐, ✍️, 🎨, 💻</small>
-          </div>
-          <div style="display: flex; gap: 10px; justify-content: flex-end; margin-top: 18px;">
-            <button type="button" class="btn" style="background: var(--slate-200); color: var(--slate-700); width: auto;" onclick="closeModal('add-subject-modal')">
-              Cancel
-            </button>
-            <button type="submit" class="btn btn-primary" style="width: auto;">
-              ➕ Add Subject
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
-  `;
-  showModal(modalHtml);
+  const boardName = syllabusType === 'cbse' ? 'CBSE' : 'Kerala State';
+  const bodyHtml = buildSubjectFormFields({ nameLabel: 'Subject Name', showHint: true }) +
+    uiTag('div', { style: 'display: flex; gap: 10px; justify-content: flex-end; margin-top: 18px;' }, [
+      uiButton({ label: 'Cancel', variant: '', onclick: "closeModal('add-subject-modal')", style: 'background: var(--slate-200); color: var(--slate-700); width: auto;' }),
+      uiButton({ label: '➕ Add Subject', type: 'submit', variant: 'primary', style: 'width: auto;' })
+    ]);
+
+  showModal(uiFormModal({
+    id: 'add-subject-modal',
+    title: `➕ Add Subject (${boardName} Class ${grade})`,
+    onsubmit: `handleSaveNewSubject(event, ${grade}, '${syllabusType}')`,
+    maxWidth: '440px',
+    bodyHtml
+  }));
 }
 
 function handleSaveNewSubject(e, grade, syllabusType = 'kerala') {
@@ -446,12 +407,7 @@ function handleSaveNewSubject(e, grade, syllabusType = 'kerala') {
   const icon = form.icon.value.trim() || '📚';
   if (!name) return;
 
-  store.addSubject(grade, {
-    id: 'sub_' + Date.now(),
-    name,
-    icon,
-    color: '#4f46e5'
-  }, syllabusType);
+  store.addSubject(grade, { id: 'sub_' + Date.now(), name, icon, color: '#4f46e5' }, syllabusType);
   closeModal('add-subject-modal');
   showToast(`Subject "${name}" added to Class ${grade}! ✅`);
   renderApp();
@@ -462,35 +418,22 @@ function openEditSubjectModal(grade, subjectId, syllabusType = 'kerala') {
   const subj = subjects.find(s => s.id === subjectId);
   if (!subj) return;
 
-  const modalHtml = `
-    <div class="modal-overlay" id="edit-subject-modal" onclick="closeModalOnOutsideClick(event, 'edit-subject-modal')">
-      <div class="modal-card" style="max-width: 440px;">
-        <div class="modal-header">
-          <h3 class="modal-title">✏️ Edit Subject: ${escapeHtml(subj.name)}</h3>
-          <button class="modal-close" onclick="closeModal('edit-subject-modal')">✕</button>
-        </div>
-        <form onsubmit="handleSaveEditedSubject(event, ${grade}, '${subj.id}', '${syllabusType}')">
-          <div class="form-group">
-            <label class="form-label">Subject Name (Class ${grade})</label>
-            <input type="text" name="name" class="form-input" value="${escapeHtml(subj.name)}" required autofocus>
-          </div>
-          <div class="form-group">
-            <label class="form-label">Icon / Emoji</label>
-            <input type="text" name="icon" class="form-input" value="${escapeHtml(subj.icon || '📚')}" style="font-size: 18px;" required>
-          </div>
-          <div style="display: flex; gap: 10px; justify-content: flex-end; margin-top: 18px;">
-            <button type="button" class="btn" style="background: var(--slate-200); color: var(--slate-700); width: auto;" onclick="closeModal('edit-subject-modal')">
-              Cancel
-            </button>
-            <button type="submit" class="btn btn-primary" style="width: auto;">
-              💾 Save Changes
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
-  `;
-  showModal(modalHtml);
+  const bodyHtml = buildSubjectFormFields({
+    nameLabel: `Subject Name (Class ${grade})`,
+    nameValue: subj.name,
+    iconValue: subj.icon || '📚'
+  }) + uiTag('div', { style: 'display: flex; gap: 10px; justify-content: flex-end; margin-top: 18px;' }, [
+    uiButton({ label: 'Cancel', variant: '', onclick: "closeModal('edit-subject-modal')", style: 'background: var(--slate-200); color: var(--slate-700); width: auto;' }),
+    uiButton({ label: '💾 Save Changes', type: 'submit', variant: 'primary', style: 'width: auto;' })
+  ]);
+
+  showModal(uiFormModal({
+    id: 'edit-subject-modal',
+    title: `✏️ Edit Subject: ${subj.name}`,
+    onsubmit: `handleSaveEditedSubject(event, ${grade}, '${subj.id}', '${syllabusType}')`,
+    maxWidth: '440px',
+    bodyHtml
+  }));
 }
 
 function handleSaveEditedSubject(e, grade, subjectId, syllabusType = 'kerala') {
@@ -526,8 +469,7 @@ function handleDeleteSubject(grade, subjectId, syllabusType = 'kerala') {
 }
 
 function handleResetSubjectsForGrade(grade, syllabusType = 'kerala') {
-  const isCbse = syllabusType === 'cbse';
-  const boardName = isCbse ? 'CBSE' : 'Kerala State Syllabus';
+  const boardName = syllabusType === 'cbse' ? 'CBSE' : 'Kerala State Syllabus';
   showConfirmDialog({
     title: `Reset ${boardName} Class ${grade} Subjects?`,
     message: `This will reset all subjects for Class ${grade} back to the official default ${boardName} catalog. Custom added subjects for this class will be cleared.`,
@@ -545,41 +487,50 @@ function handleResetSubjectsForGrade(grade, syllabusType = 'kerala') {
 // ==========================================
 // IN-APP CATEGORY MODALS & HANDLERS
 // ==========================================
+function buildCategoryFormFields(cat = null) {
+  const isEdit = Boolean(cat);
+  const pointsControl = uiInput({
+    type: 'number',
+    name: 'points',
+    min: 1,
+    max: 100,
+    value: isEdit ? (cat.defaultPoints || 10) : 10,
+    required: true
+  }) + uiTag('small', { style: 'color: var(--text-muted); font-size: 11px;' }, 'Points awarded for completing tasks in this category');
+
+  return [
+    uiFormGroup('Category Name', uiInput({
+      type: 'text',
+      name: 'label',
+      value: isEdit ? cat.label : '',
+      placeholder: isEdit ? undefined : 'e.g. Handwriting, Project, Spell Bee, Quran',
+      required: true,
+      autofocus: true
+    })),
+    uiFormGroup('Default Reward Points', pointsControl),
+    uiFormGroup('Icon / Emoji', uiInput({
+      type: 'text',
+      name: 'icon',
+      value: isEdit ? (cat.icon || '🏷️') : '🏷️',
+      style: 'font-size: 18px;',
+      required: true
+    }))
+  ].join('');
+}
+
 function openAddCategoryModal() {
-  const modalHtml = `
-    <div class="modal-overlay" id="add-category-modal" onclick="closeModalOnOutsideClick(event, 'add-category-modal')">
-      <div class="modal-card" style="max-width: 440px;">
-        <div class="modal-header">
-          <h3 class="modal-title">➕ Add Task Category</h3>
-          <button class="modal-close" onclick="closeModal('add-category-modal')">✕</button>
-        </div>
-        <form onsubmit="handleSaveNewCategory(event)">
-          <div class="form-group">
-            <label class="form-label">Category Name</label>
-            <input type="text" name="label" class="form-input" placeholder="e.g. Handwriting, Project, Spell Bee, Quran" required autofocus>
-          </div>
-          <div class="form-group">
-            <label class="form-label">Default Reward Points</label>
-            <input type="number" name="points" class="form-input" min="1" max="100" value="10" required>
-            <small style="color: var(--text-muted); font-size: 11px;">Points awarded for completing tasks in this category</small>
-          </div>
-          <div class="form-group">
-            <label class="form-label">Icon / Emoji</label>
-            <input type="text" name="icon" class="form-input" value="🏷️" style="font-size: 18px;" required>
-          </div>
-          <div style="display: flex; gap: 10px; justify-content: flex-end; margin-top: 18px;">
-            <button type="button" class="btn" style="background: var(--slate-200); color: var(--slate-700); width: auto;" onclick="closeModal('add-category-modal')">
-              Cancel
-            </button>
-            <button type="submit" class="btn btn-primary" style="width: auto;">
-              ➕ Add Category
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
-  `;
-  showModal(modalHtml);
+  const bodyHtml = buildCategoryFormFields(null) + uiTag('div', { style: 'display: flex; gap: 10px; justify-content: flex-end; margin-top: 18px;' }, [
+    uiButton({ label: 'Cancel', variant: '', onclick: "closeModal('add-category-modal')", style: 'background: var(--slate-200); color: var(--slate-700); width: auto;' }),
+    uiButton({ label: '➕ Add Category', type: 'submit', variant: 'primary', style: 'width: auto;' })
+  ]);
+
+  showModal(uiFormModal({
+    id: 'add-category-modal',
+    title: '➕ Add Task Category',
+    onsubmit: 'handleSaveNewCategory(event)',
+    maxWidth: '440px',
+    bodyHtml
+  }));
 }
 
 function handleSaveNewCategory(e) {
@@ -590,56 +541,28 @@ function handleSaveNewCategory(e) {
   const icon = form.icon.value.trim() || '🏷️';
   if (!label) return;
 
-  store.addCategory({
-    id: 'cat_' + Date.now(),
-    label,
-    icon,
-    defaultPoints
-  });
+  store.addCategory({ id: 'cat_' + Date.now(), label, icon, defaultPoints });
   closeModal('add-category-modal');
   showToast(`Category "${label}" added! ✅`);
   renderApp();
 }
 
 function openEditCategoryModal(id) {
-  const categories = store.getCategories();
-  const cat = categories.find(c => c.id === id);
+  const cat = store.getCategories().find(c => c.id === id);
   if (!cat) return;
 
-  const modalHtml = `
-    <div class="modal-overlay" id="edit-category-modal" onclick="closeModalOnOutsideClick(event, 'edit-category-modal')">
-      <div class="modal-card" style="max-width: 440px;">
-        <div class="modal-header">
-          <h3 class="modal-title">✏️ Edit Category: ${escapeHtml(cat.label)}</h3>
-          <button class="modal-close" onclick="closeModal('edit-category-modal')">✕</button>
-        </div>
-        <form onsubmit="handleSaveEditedCategory(event, '${cat.id}')">
-          <div class="form-group">
-            <label class="form-label">Category Name</label>
-            <input type="text" name="label" class="form-input" value="${escapeHtml(cat.label)}" required autofocus>
-          </div>
-          <div class="form-group">
-            <label class="form-label">Default Reward Points</label>
-            <input type="number" name="points" class="form-input" min="1" max="100" value="${cat.defaultPoints || 10}" required>
-            <small style="color: var(--text-muted); font-size: 11px;">Points awarded for completing tasks in this category</small>
-          </div>
-          <div class="form-group">
-            <label class="form-label">Icon / Emoji</label>
-            <input type="text" name="icon" class="form-input" value="${escapeHtml(cat.icon || '🏷️')}" style="font-size: 18px;" required>
-          </div>
-          <div style="display: flex; gap: 10px; justify-content: flex-end; margin-top: 18px;">
-            <button type="button" class="btn" style="background: var(--slate-200); color: var(--slate-700); width: auto;" onclick="closeModal('edit-category-modal')">
-              Cancel
-            </button>
-            <button type="submit" class="btn btn-primary" style="width: auto;">
-              💾 Save Changes
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
-  `;
-  showModal(modalHtml);
+  const bodyHtml = buildCategoryFormFields(cat) + uiTag('div', { style: 'display: flex; gap: 10px; justify-content: flex-end; margin-top: 18px;' }, [
+    uiButton({ label: 'Cancel', variant: '', onclick: "closeModal('edit-category-modal')", style: 'background: var(--slate-200); color: var(--slate-700); width: auto;' }),
+    uiButton({ label: '💾 Save Changes', type: 'submit', variant: 'primary', style: 'width: auto;' })
+  ]);
+
+  showModal(uiFormModal({
+    id: 'edit-category-modal',
+    title: `✏️ Edit Category: ${cat.label}`,
+    onsubmit: `handleSaveEditedCategory(event, '${cat.id}')`,
+    maxWidth: '440px',
+    bodyHtml
+  }));
 }
 
 function handleSaveEditedCategory(e, id) {
@@ -657,8 +580,7 @@ function handleSaveEditedCategory(e, id) {
 }
 
 function handleDeleteCategory(id) {
-  const categories = store.getCategories();
-  const cat = categories.find(c => c.id === id);
+  const cat = store.getCategories().find(c => c.id === id);
   const label = cat ? cat.label : 'this category';
 
   showConfirmDialog({
@@ -723,103 +645,109 @@ function openParentApproveModal(taskId) {
   }
   const child = store.getUserById(task.childId) || { name: 'Student' };
 
-  const modalHtml = `
-    <div class="modal-overlay" id="parent-approve-modal" onclick="closeModalOnOutsideClick(event, 'parent-approve-modal')">
-      <div class="modal-card" style="max-width: 520px; width: 95%;">
-        <div class="modal-header" style="border-bottom: 1px solid var(--border-color); padding-bottom: 12px;">
-          <div style="display: flex; align-items: center; gap: 8px;">
-            <span style="font-size: 26px;">⭐</span>
-            <div>
-              <h3 class="modal-title" style="margin: 0; font-size: 17px; font-weight: 800;">Approve Task &amp; Send Sticker</h3>
-              <span style="font-size: 12px; color: var(--text-muted); font-weight: 600;">For ${escapeHtml(child.name)}</span>
-            </div>
-          </div>
-          <button class="modal-close" onclick="closeModal('parent-approve-modal')">✕</button>
-        </div>
+  const headerHtml = uiTag('div', { className: 'modal-header', style: 'border-bottom: 1px solid var(--border-color); padding-bottom: 12px;' }, [
+    uiTag('div', { style: 'display: flex; align-items: center; gap: 8px;' }, [
+      uiTag('span', { style: 'font-size: 26px;' }, '⭐'),
+      uiTag('div', {}, [
+        uiTag('h3', { className: 'modal-title', style: 'margin: 0; font-size: 17px; font-weight: 800;' }, 'Approve Task & Send Sticker'),
+        uiTag('span', { style: 'font-size: 12px; color: var(--text-muted); font-weight: 600;' }, `For ${escapeHtml(child.name)}`)
+      ])
+    ]),
+    uiTag('button', { type: 'button', className: 'modal-close', onclick: "closeModal('parent-approve-modal')" }, '✕')
+  ]);
 
-        <div style="background: var(--bg-surface-alt); border: 1px solid var(--border-color); border-radius: var(--radius-sm); padding: 12px 14px; margin: 14px 0;">
-          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
-            <span style="font-size: 12px; font-weight: 700; color: var(--primary);">${escapeHtml(task.subjectName)}</span>
-            <span class="task-points-pill" style="font-size: 12px; font-weight: 700;">+${task.points} Points</span>
-          </div>
-          <div style="font-size: 14px; font-weight: 700; color: var(--text-main);">${escapeHtml(task.title)}</div>
-        </div>
+  const preFormHtml = uiTag('div', { style: 'background: var(--bg-surface-alt); border: 1px solid var(--border-color); border-radius: var(--radius-sm); padding: 12px 14px; margin: 14px 0;' }, [
+    uiTag('div', { style: 'display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;' }, [
+      uiTag('span', { style: 'font-size: 12px; font-weight: 700; color: var(--primary);' }, escapeHtml(task.subjectName)),
+      uiTag('span', { className: 'task-points-pill', style: 'font-size: 12px; font-weight: 700;' }, `+${task.points} Points`)
+    ]),
+    uiTag('div', { style: 'font-size: 14px; font-weight: 700; color: var(--text-main);' }, escapeHtml(task.title))
+  ]);
 
-        <form onsubmit="handleSaveTaskApproval(event, '${task.id}')">
-          <!-- 1. Choose Digital Sticker -->
-          <div class="form-group">
-            <label class="form-label" style="display: flex; justify-content: space-between; align-items: center;">
-              <span>1. Choose a Digital Reward Sticker 🎨</span>
-              <span id="selected-sticker-badge" style="font-size: 11px; font-weight: 700; color: #047857; background: #ecfdf5; border: 1px solid #a7f3d0; padding: 2px 8px; border-radius: 99px;">
-                ⭐ Star Student!
-              </span>
-            </label>
-            <input type="hidden" name="sticker" id="approve-sticker-icon" value="⭐" />
-            <input type="hidden" name="stickerText" id="approve-sticker-text" value="Star Student!" />
+  const stickerCards = ENCOURAGEMENT_STICKERS.map((s, idx) =>
+    uiTag('div', {
+      className: 'sticker-select-card',
+      id: `sticker-opt-${idx}`,
+      onclick: `selectApprovalSticker('${s.icon}', '${s.label}', ${idx})`,
+      style: `cursor: pointer; border: 2px solid ${idx === 0 ? 'var(--primary)' : 'var(--border-color)'}; background: ${idx === 0 ? 'rgba(79, 70, 229, 0.08)' : 'var(--bg-surface)'}; border-radius: var(--radius-sm); padding: 8px 6px; text-align: center; transition: all 0.15s ease;`
+    }, [
+      uiTag('div', { style: 'font-size: 26px; line-height: 1; margin-bottom: 4px;' }, s.icon),
+      uiTag('div', { style: 'font-size: 11px; font-weight: 700; color: var(--text-main); line-height: 1.2;' }, escapeHtml(s.label))
+    ])
+  );
 
-            <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 6px;">
-              ${ENCOURAGEMENT_STICKERS.map((s, idx) => `
-                <div class="sticker-select-card" 
-                     id="sticker-opt-${idx}"
-                     onclick="selectApprovalSticker('${s.icon}', '${escapeHtml(s.label)}', ${idx})"
-                     style="cursor: pointer; border: 2px solid ${idx === 0 ? 'var(--primary)' : 'var(--border-color)'}; background: ${idx === 0 ? 'rgba(79, 70, 229, 0.08)' : 'var(--bg-surface)'}; border-radius: var(--radius-sm); padding: 8px 6px; text-align: center; transition: all 0.15s ease;">
-                  <div style="font-size: 26px; line-height: 1; margin-bottom: 4px;">${s.icon}</div>
-                  <div style="font-size: 11px; font-weight: 700; color: var(--text-main); line-height: 1.2;">${s.label}</div>
-                </div>
-              `).join('')}
-            </div>
-          </div>
+  const stickerSection = uiTag('div', { className: 'form-group' }, [
+    uiTag('label', { className: 'form-label', style: 'display: flex; justify-content: space-between; align-items: center;' }, [
+      uiTag('span', {}, '1. Choose a Digital Reward Sticker 🎨'),
+      uiTag('span', {
+        id: 'selected-sticker-badge',
+        style: 'font-size: 11px; font-weight: 700; color: #047857; background: #ecfdf5; border: 1px solid #a7f3d0; padding: 2px 8px; border-radius: 99px;'
+      }, '⭐ Star Student!')
+    ]),
+    uiTag('input', { type: 'hidden', name: 'sticker', id: 'approve-sticker-icon', value: '⭐' }),
+    uiTag('input', { type: 'hidden', name: 'stickerText', id: 'approve-sticker-text', value: 'Star Student!' }),
+    uiTag('div', { style: 'display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 6px;' }, stickerCards)
+  ]);
 
-          <!-- 2. Encouragement Note / Remark -->
-          <div class="form-group" style="margin-top: 14px;">
-            <label class="form-label">
-              2. Encouragement Note for ${escapeHtml(child.name)} 💬
-            </label>
-            <input type="text" 
-                   id="approve-remark-input" 
-                   name="remark" 
-                   class="form-input" 
-                   value="Excellent work! Proud of you! ⭐" 
-                   placeholder="e.g. Excellent handwriting!, Super fast!" 
-                   maxlength="150" />
-            
-            <!-- Quick Suggestion Chips -->
-            <div style="display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px;">
-              ${QUICK_REMARK_TEMPLATES.map(tmpl => `
-                <button type="button" 
-                        onclick="setApprovalRemark('${escapeHtml(tmpl)}')" 
-                        style="background: var(--bg-surface-alt); border: 1px solid var(--border-color); border-radius: 99px; padding: 3px 9px; font-size: 11px; color: var(--text-muted); cursor: pointer; transition: all 0.15s;"
-                        onmouseover="this.style.borderColor='var(--primary)'; this.style.color='var(--primary)';"
-                        onmouseout="this.style.borderColor='var(--border-color)'; this.style.color='var(--text-muted)';">
-                  + ${tmpl}
-                </button>
-              `).join('')}
-            </div>
-          </div>
+  const remarkChips = QUICK_REMARK_TEMPLATES.map(tmpl =>
+    uiTag('button', {
+      type: 'button',
+      onclick: `setApprovalRemark('${tmpl}')`,
+      style: 'background: var(--bg-surface-alt); border: 1px solid var(--border-color); border-radius: 99px; padding: 3px 9px; font-size: 11px; color: var(--text-muted); cursor: pointer; transition: all 0.15s;',
+      onmouseover: "this.style.borderColor='var(--primary)'; this.style.color='var(--primary)';",
+      onmouseout: "this.style.borderColor='var(--border-color)'; this.style.color='var(--text-muted)';"
+    }, `+ ${escapeHtml(tmpl)}`)
+  );
 
-          ${task.revisionReason ? `
-            <div style="background: #fffbeb; border: 1px solid #fde68a; border-radius: var(--radius-sm); padding: 8px 12px; margin-bottom: 12px; font-size: 12px; color: #92400e;">
-              <strong>Previous Revision Note:</strong> "${escapeHtml(task.revisionReason)}"
-            </div>
-          ` : ''}
+  const remarkSection = uiTag('div', { className: 'form-group', style: 'margin-top: 14px;' }, [
+    uiTag('label', { className: 'form-label' }, `2. Encouragement Note for ${escapeHtml(child.name)} 💬`),
+    uiInput({
+      type: 'text',
+      id: 'approve-remark-input',
+      name: 'remark',
+      value: 'Excellent work! Proud of you! ⭐',
+      placeholder: 'e.g. Excellent handwriting!, Super fast!',
+      maxlength: 150
+    }),
+    uiTag('div', { style: 'display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px;' }, remarkChips)
+  ]);
 
-          <div style="display: flex; gap: 8px; margin-top: 20px; flex-wrap: wrap;">
-            <button type="submit" class="btn btn-primary" style="flex: 1; min-width: 160px; padding: 10px 18px; font-size: 13.5px; font-weight: 700;">
-              ✨ Approve &amp; Award +${task.points} Pts
-            </button>
-            <button type="button" class="btn" onclick="closeModal('parent-approve-modal'); openParentRejectModal('${task.id}')" style="background: #fffbeb; color: #b45309; border: 1.5px solid #fde68a; font-weight: 700; padding: 10px 14px; font-size: 13px;">
-              🔄 Needs Revision
-            </button>
-            <button type="button" class="btn btn-outline-secondary" onclick="closeModal('parent-approve-modal')">
-              Cancel
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
-  `;
+  const prevRevisionBox = task.revisionReason
+    ? uiTag('div', { style: 'background: #fffbeb; border: 1px solid #fde68a; border-radius: var(--radius-sm); padding: 8px 12px; margin-bottom: 12px; font-size: 12px; color: #92400e;' }, [
+        uiTag('strong', {}, 'Previous Revision Note: '),
+        `"${escapeHtml(task.revisionReason)}"`
+      ])
+    : '';
 
-  showModal(modalHtml);
+  const actionsRow = uiTag('div', { style: 'display: flex; gap: 8px; margin-top: 20px; flex-wrap: wrap;' }, [
+    uiButton({
+      label: `✨ Approve & Award +${task.points} Pts`,
+      type: 'submit',
+      variant: 'primary',
+      style: 'flex: 1; min-width: 160px; padding: 10px 18px; font-size: 13.5px; font-weight: 700;'
+    }),
+    uiButton({
+      label: '🔄 Needs Revision',
+      variant: '',
+      onclick: `closeModal('parent-approve-modal'); openParentRejectModal('${task.id}')`,
+      style: 'background: #fffbeb; color: #b45309; border: 1.5px solid #fde68a; font-weight: 700; padding: 10px 14px; font-size: 13px;'
+    }),
+    uiButton({
+      label: 'Cancel',
+      variant: 'outline-secondary',
+      onclick: "closeModal('parent-approve-modal')"
+    })
+  ]);
+
+  showModal(uiFormModal({
+    id: 'parent-approve-modal',
+    headerHtml,
+    preFormHtml,
+    onsubmit: `handleSaveTaskApproval(event, '${task.id}')`,
+    maxWidth: '520px',
+    cardStyle: 'width: 95%;',
+    bodyHtml: [stickerSection, remarkSection, prevRevisionBox, actionsRow].join('')
+  }));
 }
 
 function selectApprovalSticker(icon, label, selectedIdx) {
@@ -833,13 +761,8 @@ function selectApprovalSticker(icon, label, selectedIdx) {
   ENCOURAGEMENT_STICKERS.forEach((_, idx) => {
     const card = document.getElementById(`sticker-opt-${idx}`);
     if (card) {
-      if (idx === selectedIdx) {
-        card.style.borderColor = 'var(--primary)';
-        card.style.background = 'rgba(79, 70, 229, 0.08)';
-      } else {
-        card.style.borderColor = 'var(--border-color)';
-        card.style.background = 'var(--bg-surface)';
-      }
+      card.style.borderColor = idx === selectedIdx ? 'var(--primary)' : 'var(--border-color)';
+      card.style.background = idx === selectedIdx ? 'rgba(79, 70, 229, 0.08)' : 'var(--bg-surface)';
     }
   });
 }
@@ -855,11 +778,11 @@ function setApprovalRemark(text) {
 function handleSaveTaskApproval(e, taskId) {
   e.preventDefault();
   const form = e.target;
-  const sticker = form.sticker.value;
-  const stickerText = form.stickerText.value;
-  const remark = form.remark.value;
-
-  const updated = store.approveTask(taskId, { sticker, stickerText, remark });
+  const updated = store.approveTask(taskId, {
+    sticker: form.sticker.value,
+    stickerText: form.stickerText.value,
+    remark: form.remark.value
+  });
   closeModal('parent-approve-modal');
   if (updated) {
     triggerConfetti();
@@ -881,73 +804,77 @@ function openParentRejectModal(taskId) {
   if (!task) return;
   const child = store.getUserById(task.childId) || { name: 'Student' };
 
-  const modalHtml = `
-    <div class="modal-overlay" id="parent-reject-modal" onclick="closeModalOnOutsideClick(event, 'parent-reject-modal')">
-      <div class="modal-card" style="max-width: 520px; width: 95%;">
-        <div class="modal-header" style="border-bottom: 1px solid var(--border-color); padding-bottom: 12px;">
-          <div style="display: flex; align-items: center; gap: 8px;">
-            <span style="font-size: 26px;">🔄</span>
-            <div>
-              <h3 class="modal-title" style="margin: 0; font-size: 17px; font-weight: 800; color: #b45309;">Request Task Revision</h3>
-              <span style="font-size: 12px; color: var(--text-muted); font-weight: 600;">For ${escapeHtml(child.name)} • ${task.subjectIcon || '📚'} ${escapeHtml(task.title)}</span>
-            </div>
-          </div>
-          <button class="modal-close" onclick="closeModal('parent-reject-modal')">✕</button>
-        </div>
+  const headerHtml = uiTag('div', { className: 'modal-header', style: 'border-bottom: 1px solid var(--border-color); padding-bottom: 12px;' }, [
+    uiTag('div', { style: 'display: flex; align-items: center; gap: 8px;' }, [
+      uiTag('span', { style: 'font-size: 26px;' }, '🔄'),
+      uiTag('div', {}, [
+        uiTag('h3', { className: 'modal-title', style: 'margin: 0; font-size: 17px; font-weight: 800; color: #b45309;' }, 'Request Task Revision'),
+        uiTag('span', { style: 'font-size: 12px; color: var(--text-muted); font-weight: 600;' }, `For ${escapeHtml(child.name)} • ${task.subjectIcon || '📚'} ${escapeHtml(task.title)}`)
+      ])
+    ]),
+    uiTag('button', { type: 'button', className: 'modal-close', onclick: "closeModal('parent-reject-modal')" }, '✕')
+  ]);
 
-        <div style="background: #fffbeb; border: 1px solid #fde68a; border-radius: var(--radius-sm); padding: 10px 14px; margin: 14px 0; display: flex; align-items: center; gap: 10px;">
-          <span style="font-size: 20px;">ℹ️</span>
-          <span style="font-size: 12.5px; color: #92400e; font-weight: 600; line-height: 1.35;">
-            This homework will be sent back to <strong>${escapeHtml(child.name)}</strong>'s pending list with your revision instructions.
-          </span>
-        </div>
+  const preFormHtml = uiTag('div', { style: 'background: #fffbeb; border: 1px solid #fde68a; border-radius: var(--radius-sm); padding: 10px 14px; margin: 14px 0; display: flex; align-items: center; gap: 10px;' }, [
+    uiTag('span', { style: 'font-size: 20px;' }, 'ℹ️'),
+    uiTag('span', { style: 'font-size: 12.5px; color: #92400e; font-weight: 600; line-height: 1.35;' }, [
+      'This homework will be sent back to ',
+      uiTag('strong', {}, escapeHtml(child.name)),
+      "'s pending list with your revision instructions."
+    ])
+  ]);
 
-        <form onsubmit="handleSaveTaskRevision(event, '${task.id}')">
-          <div class="form-group">
-            <label class="form-label" style="font-weight: 800; color: var(--text-main);">
-              Reason for Revision / Note for ${escapeHtml(child.name)} *
-            </label>
-            <textarea id="reject-reason-input" 
-                      name="reason" 
-                      class="form-input" 
-                      rows="3" 
-                      style="width: 100%; resize: vertical; min-height: 80px; font-size: 13.5px; line-height: 1.4; box-sizing: border-box;"
-                      placeholder="e.g. Please finish question 4 and 5, and write answers neatly..." 
-                      required></textarea>
-            
-            <!-- Quick Suggestion Chips -->
-            <div style="margin-top: 10px;">
-              <div style="font-size: 11px; font-weight: 700; color: var(--text-muted); margin-bottom: 6px; text-transform: uppercase; letter-spacing: 0.5px;">
-                💡 Quick suggestions (Click to add):
-              </div>
-              <div style="display: flex; flex-wrap: wrap; gap: 6px;">
-                ${REVISION_QUICK_SUGGESTIONS.map(tmpl => `
-                  <button type="button" 
-                          onclick="setRevisionReason('${escapeHtml(tmpl)}')" 
-                          style="background: var(--bg-surface-alt); border: 1px solid var(--border-color); border-radius: 99px; padding: 4px 10px; font-size: 11.5px; color: var(--text-main); font-weight: 600; cursor: pointer; transition: all 0.15s;"
-                          onmouseover="this.style.borderColor='#f59e0b'; this.style.color='#b45309'; this.style.background='#fffbeb';"
-                          onmouseout="this.style.borderColor='var(--border-color)'; this.style.color='var(--text-main)'; this.style.background='var(--bg-surface-alt)';">
-                    + ${tmpl}
-                  </button>
-                `).join('')}
-              </div>
-            </div>
-          </div>
+  const suggestionChips = REVISION_QUICK_SUGGESTIONS.map(tmpl =>
+    uiTag('button', {
+      type: 'button',
+      onclick: `setRevisionReason('${tmpl}')`,
+      style: 'background: var(--bg-surface-alt); border: 1px solid var(--border-color); border-radius: 99px; padding: 4px 10px; font-size: 11.5px; color: var(--text-main); font-weight: 600; cursor: pointer; transition: all 0.15s;',
+      onmouseover: "this.style.borderColor='#f59e0b'; this.style.color='#b45309'; this.style.background='#fffbeb';",
+      onmouseout: "this.style.borderColor='var(--border-color)'; this.style.color='var(--text-main)'; this.style.background='var(--bg-surface-alt)';"
+    }, `+ ${escapeHtml(tmpl)}`)
+  );
 
-          <div style="display: flex; gap: 10px; margin-top: 20px;">
-            <button type="submit" class="btn" style="flex: 1; padding: 11px 18px; font-size: 13.5px; font-weight: 800; background: #f59e0b; color: #ffffff; border: none; box-shadow: 0 2px 4px rgba(245, 158, 11, 0.3); border-radius: var(--radius-sm);">
-              🔄 Send Back for Revision
-            </button>
-            <button type="button" class="btn btn-outline-secondary" onclick="closeModal('parent-reject-modal')">
-              Cancel
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
-  `;
+  const bodyHtml = [
+    uiTag('div', { className: 'form-group' }, [
+      uiTag('label', { className: 'form-label', style: 'font-weight: 800; color: var(--text-main);' }, `Reason for Revision / Note for ${escapeHtml(child.name)} *`),
+      uiTag('textarea', {
+        id: 'reject-reason-input',
+        name: 'reason',
+        className: 'form-input',
+        rows: 3,
+        style: 'width: 100%; resize: vertical; min-height: 80px; font-size: 13.5px; line-height: 1.4; box-sizing: border-box;',
+        placeholder: 'e.g. Please finish question 4 and 5, and write answers neatly...',
+        required: true
+      }),
+      uiTag('div', { style: 'margin-top: 10px;' }, [
+        uiTag('div', { style: 'font-size: 11px; font-weight: 700; color: var(--text-muted); margin-bottom: 6px; text-transform: uppercase; letter-spacing: 0.5px;' }, '💡 Quick suggestions (Click to add):'),
+        uiTag('div', { style: 'display: flex; flex-wrap: wrap; gap: 6px;' }, suggestionChips)
+      ])
+    ]),
+    uiTag('div', { style: 'display: flex; gap: 10px; margin-top: 20px;' }, [
+      uiButton({
+        label: '🔄 Send Back for Revision',
+        type: 'submit',
+        variant: '',
+        style: 'flex: 1; padding: 11px 18px; font-size: 13.5px; font-weight: 800; background: #f59e0b; color: #ffffff; border: none; box-shadow: 0 2px 4px rgba(245, 158, 11, 0.3); border-radius: var(--radius-sm);'
+      }),
+      uiButton({
+        label: 'Cancel',
+        variant: 'outline-secondary',
+        onclick: "closeModal('parent-reject-modal')"
+      })
+    ])
+  ].join('');
 
-  showModal(modalHtml);
+  showModal(uiFormModal({
+    id: 'parent-reject-modal',
+    headerHtml,
+    preFormHtml,
+    onsubmit: `handleSaveTaskRevision(event, '${task.id}')`,
+    maxWidth: '520px',
+    cardStyle: 'width: 95%;',
+    bodyHtml
+  }));
   setTimeout(() => {
     const el = document.getElementById('reject-reason-input');
     if (el) el.focus();
@@ -957,19 +884,14 @@ function openParentRejectModal(taskId) {
 function setRevisionReason(text) {
   const input = document.getElementById('reject-reason-input');
   if (input) {
-    if (input.value.trim()) {
-      input.value = input.value.trim() + ', ' + text;
-    } else {
-      input.value = text;
-    }
+    input.value = input.value.trim() ? `${input.value.trim()}, ${text}` : text;
     input.focus();
   }
 }
 
 function handleSaveTaskRevision(e, taskId) {
   e.preventDefault();
-  const form = e.target;
-  const reason = form.reason.value.trim();
+  const reason = e.target.reason.value.trim();
   if (!reason) {
     showToast('Please enter a revision reason.', 'warning');
     return;

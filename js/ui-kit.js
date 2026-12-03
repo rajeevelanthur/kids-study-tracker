@@ -58,6 +58,49 @@ function uiEmptyState(message, style = '') {
   }, escapeHtml(message));
 }
 
+function uiFormGroup(label, controlHtml, style = '') {
+  return uiTag('div', { className: 'form-group', style: style || undefined }, [
+    label ? uiTag('label', { className: 'form-label' }, escapeHtml(label)) : '',
+    controlHtml
+  ]);
+}
+
+function uiInput(attrs = {}) {
+  return uiTag('input', { className: 'form-input', ...attrs });
+}
+
+function uiSelect({ options = [], value = '', ...attrs } = {}) {
+  const optsHtml = options.map(opt => {
+    const val = typeof opt === 'object' ? opt.value : opt;
+    const lbl = typeof opt === 'object' ? opt.label : String(opt);
+    return uiTag('option', { value: val, selected: String(val) === String(value) }, escapeHtml(lbl));
+  });
+  return uiTag('select', { className: 'form-select', ...attrs }, optsHtml);
+}
+
+function uiFormModal({
+  id,
+  title = '',
+  headerHtml = '',
+  onsubmit = '',
+  preFormHtml = '',
+  bodyHtml = '',
+  maxWidth = '',
+  cardStyle = ''
+}) {
+  const header = headerHtml || uiTag('div', { className: 'modal-header' }, [
+    uiTag('h3', { className: 'modal-title' }, escapeHtml(title)),
+    uiTag('button', { type: 'button', className: 'modal-close', onclick: `closeModal('${id}')` }, '✕')
+  ]);
+  const form = uiTag('form', { onsubmit }, bodyHtml);
+  const styleStr = [maxWidth ? `max-width: ${maxWidth};` : '', cardStyle].filter(Boolean).join(' ');
+  return uiTag('div', {
+    className: 'modal-overlay',
+    id,
+    onclick: `closeModalOnOutsideClick(event, '${id}')`
+  }, uiTag('div', { className: 'modal-card', style: styleStr || undefined }, [header, preFormHtml, form]));
+}
+
 function uiCloseModal(id) {
   const el = document.getElementById(id);
   if (el) el.remove();
