@@ -123,25 +123,6 @@ function handleTeacherRemoveEnrollment(enrollmentId, studentName) {
   });
 }
 
-
-
-
-
-function toggleTeacherStudentDropdown(forceState = null) {
-  const menu = document.getElementById('teacher-student-dropdown-menu');
-  if (!menu) return;
-  const shouldOpen = forceState !== null ? forceState : menu.style.display === 'none';
-  menu.style.display = shouldOpen ? 'flex' : 'none';
-  if (shouldOpen) {
-    const inp = document.getElementById('teacher-student-dropdown-search');
-    if (inp) setTimeout(() => inp.focus(), 30);
-  }
-}
-
-function filterTeacherStudentDropdown(query) {
-  filterDomItemsByQuery('.teacher-student-dd-item', query, { dataAttr: 'label' });
-}
-
 function filterTeacherStudentsList(query) {
   teacherStudentSearch = query || '';
   filterDomItemsByQuery('.teacher-student-card', teacherStudentSearch, {
@@ -159,15 +140,351 @@ function filterTeacherParentCardsList(query) {
   });
 }
 
+function renderTeacherSidebarNav({ currentUser, activeStudentsCount, groupedAssignmentsCount, noticesCount, reportsCount, classroomsCount }) {
+  const sections = [
+    {
+      title: 'This Classroom',
+      marginTop: false,
+      items: [
+        { tab: 'overview', icon: '📊', label: 'Dashboard &amp; Widgets' },
+        { tab: 'students', icon: '🎓', label: `Students (${activeStudentsCount})` },
+        { tab: 'tasks', icon: '📝', label: `Tasks (${groupedAssignmentsCount})` },
+        { tab: 'notices', icon: '📢', label: `Notices (${noticesCount})` },
+        { tab: 'reports', icon: '📄', label: `Parent Cards (${reportsCount})` },
+        { tab: 'analytics', icon: '📈', label: 'Classroom Reports' }
+      ]
+    },
+    {
+      title: 'Teacher Account',
+      marginTop: true,
+      items: [
+        { tab: 'classrooms', icon: '🏫', label: `Classrooms (${classroomsCount})` },
+        { icon: '➕', label: 'New Classroom', onclick: "if(typeof toggleMobileSidebar==='function')toggleMobileSidebar(false); openCreateClassroomModal();" },
+        { tab: 'help', icon: '❓', label: 'Help &amp; Guide' },
+        { tab: 'support', icon: '🎧', label: 'Contact Support' },
+        ...(currentUser.role === 'parent' ? [{ icon: '🏡', label: 'Back to Parent View', onclick: "if(typeof toggleMobileSidebar==='function')toggleMobileSidebar(false); exitTeacherMode();" }] : [])
+      ]
+    }
+  ];
 
-function selectTeacherStudentFromDropdown(studentId) {
-  teacherTaskStudentFilter = studentId || '';
-  const menu = document.getElementById('teacher-student-dropdown-menu');
-  if (menu) menu.style.display = 'none';
-  renderApp();
+  return uiTag('nav', { className: 'sidebar-nav' },
+    sections.flatMap(sec => [
+      uiTag('div', { className: 'sidebar-section-title', style: sec.marginTop ? 'margin-top: 14px;' : undefined }, sec.title),
+      ...sec.items.map(item =>
+        uiTag('button', {
+          className: `nav-item ${item.tab && activeTeacherTab === item.tab ? 'active' : ''}`,
+          onclick: item.onclick || `switchTeacherHubTab('${item.tab}')`
+        }, [
+          uiTag('span', { className: 'nav-item-icon' }, item.icon),
+          uiTag('span', {}, item.label)
+        ])
+      )
+    ])
+  );
 }
 
+function renderTeacherClassBannerAndKpis({ activeCls, activeStudents, pendingJoins, groupedAssignmentsCount, completionPct, reviewQueue }) {
+  const metaParts = [
+    activeCls.institution || 'Classroom',
+    activeCls.syllabus || 'General',
+    (activeCls.grade && activeCls.grade !== 'general') ? `Class ${activeCls.grade}` : '',
+    activeCls.subject || ''
+  ].filter(Boolean).join(' • ');
 
+  const banner = uiTag('div', {
+    style: 'background:linear-gradient(135deg,#059669,#0f766e);color:#fff;border-radius:16px;padding:16px 18px;margin-bottom:16px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;'
+  }, [
+    uiTag('div', {}, [
+      uiTag('div', { style: 'font-size:11px;text-transform:uppercase;letter-spacing:0.6px;opacity:0.85;font-weight:700;' }, escapeHtml(metaParts)),
+      uiTag('h2', { style: 'margin:4px 0;font-size:19px;font-weight:900;' }, escapeHtml(activeCls.name)),
+      activeCls.description ? uiTag('div', { style: 'font-size:12.5px;opacity:0.9;' }, escapeHtml(activeCls.description)) : ''
+    ]),
+    uiTag('div', { style: 'display:flex;flex-direction:column;align-items:stretch;gap:8px;min-width:230px;' }, [
+      uiTag('div', { style: 'display:flex;align-items:center;justify-content:space-between;gap:12px;background:rgba(255,255,255,0.14);padding:8px 12px;border-radius:12px;' }, [
+        uiTag('div', {}, [
+          uiTag('div', { style: 'font-size:10px;text-transform:uppercase;opacity:0.85;line-height:1.2;' }, 'Class Code'),
+          uiTag('div', { style: 'font-size:16px;font-weight:900;letter-spacing:1.5px;line-height:1.25;' }, escapeHtml(activeCls.code))
+        ]),
+        uiTag('div', { style: 'display:flex;align-items:center;gap:6px;flex-shrink:0;' }, [
+          uiButton({ label: '📋 Code', variant: '', onclick: `copyClassroomCode('${activeCls.code}', this)`, title: 'Copy Class Code', style: 'background:#fff;color:#065f46;font-size:11.5px;font-weight:800;padding:6px 10px;display:inline-flex;align-items:center;gap:4px;' }),
+          uiButton({ label: '🔗 Link', variant: '', onclick: `copyClassroomJoinLink('${activeCls.code}', this)`, title: 'Copy Join Link', style: 'background:#fff;color:#065f46;font-size:11.5px;font-weight:800;padding:6px 10px;display:inline-flex;align-items:center;gap:4px;' })
+        ])
+      ]),
+      uiTag('div', { style: 'display:grid;grid-template-columns:repeat(3,1fr);gap:6px;' }, [
+        uiButton({ label: '✏️ Edit', variant: '', onclick: `openCreateClassroomModal('${activeCls.id}')`, style: 'background:rgba(255,255,255,0.18);color:#fff;font-size:11px;font-weight:700;padding:5px 8px;border:1px solid rgba(255,255,255,0.28);display:inline-flex;align-items:center;justify-content:center;gap:4px;' }),
+        uiButton({ label: '📦 Archive', variant: '', onclick: `handleArchiveClassroom('${activeCls.id}')`, style: 'background:rgba(255,255,255,0.18);color:#fff;font-size:11px;font-weight:700;padding:5px 8px;border:1px solid rgba(255,255,255,0.28);display:inline-flex;align-items:center;justify-content:center;gap:4px;' }),
+        uiButton({ label: '🗑️ Delete', variant: '', onclick: `handleDeleteClassroom('${activeCls.id}')`, style: 'background:rgba(225,29,72,0.85);color:#fff;font-size:11px;font-weight:700;padding:5px 8px;border:1px solid rgba(255,255,255,0.2);display:inline-flex;align-items:center;justify-content:center;gap:4px;' })
+      ])
+    ])
+  ]);
+
+  const kpiItems = [
+    { label: '🎓 Students', val: activeStudents.length, color: 'var(--text-main)', lblColor: 'var(--text-muted)', onclick: "switchTeacherHubTab('students')" },
+    { label: '🚪 Requests', val: pendingJoins.length, color: '#b45309', lblColor: '#b45309', leftBorder: '#d97706' },
+    { label: '📝 Tasks', val: groupedAssignmentsCount, color: 'var(--text-main)', lblColor: 'var(--text-muted)', onclick: "switchTeacherHubTab('tasks')" },
+    { label: '📈 Done', val: `${completionPct}%`, color: '#059669', lblColor: '#059669' },
+    { label: '🔔 Review', val: reviewQueue.length, color: '#6d28d9', lblColor: '#6d28d9', leftBorder: '#7c3aed', onclick: "openTeacherTasksWithFilter('active_week','submitted')" }
+  ];
+
+  const kpiRow = uiTag('div', { style: 'display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:8px;margin-bottom:12px;' },
+    kpiItems.map(k =>
+      uiTag('div', {
+        className: 'card',
+        onclick: k.onclick || undefined,
+        style: `padding:8px 12px;border-radius:10px;${k.onclick ? 'cursor:pointer;' : ''}${k.leftBorder ? `border-left:3px solid ${k.leftBorder};` : ''}display:flex;align-items:center;justify-content:space-between;gap:6px;`
+      }, [
+        uiTag('span', { style: `font-size:11px;color:${k.lblColor};font-weight:700;white-space:nowrap;` }, k.label),
+        uiTag('strong', { style: `font-size:15px;font-weight:900;color:${k.color};` }, String(k.val))
+      ])
+    )
+  );
+
+  return banner + kpiRow;
+}
+
+function renderTeacherOverviewTab({ activeCls, activeStudents, clsTasks, weeklyTaskData, pendingJoins, reviewQueue, topPerformers, needsAttention, reports }) {
+  const pendingJoinCards = pendingJoins.length === 0
+    ? uiTag('div', { style: 'font-size:12px;color:var(--text-muted);' }, 'No pending join requests.')
+    : pendingJoins.map(req => {
+        const meta = getEnrollmentDisplayMeta(req);
+        return uiTag('div', { style: 'background:#fff;padding:10px;border-radius:10px;border:1px solid #fde68a;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;' }, [
+          uiTag('div', { style: 'min-width:160px;' }, [
+            uiTag('div', { style: 'display:flex;align-items:center;gap:5px;flex-wrap:wrap;' }, [
+              uiTag('span', { style: 'font-size:13px;font-weight:800;' }, `${meta.avatar} ${escapeHtml(req.studentName)}`),
+              meta.gradeLabel ? uiTag('span', { style: 'font-size:10px;font-weight:700;background:#eef2ff;color:#4f46e5;padding:1px 6px;border-radius:99px;' }, escapeHtml(meta.gradeLabel)) : '',
+              meta.syllabusShort ? uiTag('span', { style: 'font-size:10px;font-weight:700;background:#ecfdf5;color:#059669;padding:1px 6px;border-radius:99px;' }, escapeHtml(meta.syllabusShort)) : ''
+            ]),
+            uiTag('div', { style: 'font-size:11px;color:var(--text-muted);margin-top:2px;' }, `${meta.familyName ? `🏡 ${escapeHtml(meta.familyName)} • ` : ''}Parent: ${escapeHtml(meta.parentName)}`)
+          ]),
+          uiTag('div', { style: 'display:flex;gap:5px;align-items:center;' }, [
+            uiButton({ label: 'ℹ️ Details', variant: 'secondary', onclick: `openJoinRequestDetailsModal('${req.id}')`, style: 'padding:4px 8px;font-size:11px;', title: 'View Student Details' }),
+            uiButton({ label: '✓ Approve', variant: 'primary', onclick: `handleTeacherApproveEnrollment('${req.id}')`, style: 'padding:4px 10px;font-size:11px;' }),
+            uiButton({ label: '✕', variant: 'secondary', onclick: `handleTeacherRemoveEnrollment('${req.id}','${escapeHtml(req.studentName)}')`, style: 'padding:4px 8px;font-size:11px;' })
+          ])
+        ]);
+      }).join('');
+
+  const reviewCards = reviewQueue.length === 0
+    ? uiTag('div', { style: 'font-size:12px;color:var(--text-muted);' }, 'All submitted homework reviewed!')
+    : reviewQueue.map(t => {
+        const st = store.getUserById(t.childId);
+        return uiTag('div', { style: 'background:#fff;padding:10px;border-radius:10px;border:1px solid #ddd6fe;display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;' }, [
+          uiTag('div', {}, [
+            uiTag('div', { style: 'font-size:12.5px;font-weight:700;' }, `${escapeHtml(st ? st.name : 'Student')} • ${escapeHtml(t.title)}`),
+            uiTag('div', { style: 'font-size:11px;color:var(--text-muted);' }, `⭐ +${t.points || 10} pts`)
+          ]),
+          uiTag('div', { style: 'display:flex;gap:6px;' }, [
+            uiButton({ label: '✓ Approve', variant: 'primary', onclick: `handleTeacherApproveTask('${t.id}')`, style: 'padding:4px 10px;font-size:11px;' }),
+            uiButton({ label: '↩️', variant: 'secondary', onclick: `handleTeacherRevisionTask('${t.id}')`, style: 'padding:4px 8px;font-size:11px;' })
+          ])
+        ]);
+      }).join('');
+
+  const topList = topPerformers.length === 0
+    ? uiTag('div', { style: 'font-size:11px;color:var(--text-muted);' }, 'No data yet')
+    : topPerformers.map((s, i) => uiTag('div', { style: 'display:flex;justify-content:space-between;font-size:12px;margin-bottom:4px;' }, [
+        uiTag('span', {}, `${i + 1}. ${escapeHtml(s.studentName)}`),
+        uiTag('strong', {}, `${s.pts} pts`)
+      ])).join('');
+
+  const attentionList = needsAttention.length === 0
+    ? uiTag('div', { style: 'font-size:11px;color:var(--text-muted);' }, 'All caught up!')
+    : needsAttention.map(s => uiTag('div', { style: 'display:flex;justify-content:space-between;font-size:12px;margin-bottom:4px;' }, [
+        uiTag('span', {}, escapeHtml(s.studentName)),
+        uiTag('span', { style: 'color:#e11d48;font-weight:700;' }, `${s.pendingCount} due`)
+      ])).join('');
+
+  const quickNoticeCard = uiTag('div', { style: 'border:1px solid var(--border-color);background:var(--bg-surface-alt);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:10px;' }, [
+    uiTag('div', { style: 'font-size:13px;font-weight:800;' }, '📢 Quick Notice / Material Link'),
+    uiTag('form', { onsubmit: 'handlePostTeacherNotice(event)', style: 'display:flex;flex-direction:column;gap:6px;' }, [
+      uiTag('input', { id: 'teacher-quick-notice-msg', required: true, placeholder: 'Type class announcement...', style: 'padding:8px 10px;border:1px solid var(--border-color);border-radius:8px;font-size:12.5px;' }),
+      uiTag('div', { style: 'display:flex;gap:6px;' }, [
+        uiTag('input', { id: 'teacher-quick-notice-link', type: 'url', placeholder: 'Optional Google Drive link...', style: 'flex:1;padding:8px 10px;border:1px solid var(--border-color);border-radius:8px;font-size:12px;' }),
+        uiButton({ label: 'Post', type: 'submit', variant: 'primary', style: 'font-size:12px;' })
+      ])
+    ]),
+    uiTag('div', { style: 'border-top:1px solid var(--border-color);padding-top:8px;' }, [
+      uiTag('div', { style: 'font-size:12px;font-weight:800;margin-bottom:4px;' }, `👨‍👩‍👧 Parent Report Sign-Offs (${reports.length})`),
+      reports.slice(0, 3).map(r =>
+        uiTag('span', {
+          style: `display:inline-block;margin:2px 4px 2px 0;font-size:11px;padding:3px 8px;border-radius:6px;background:${r.acknowledgedByParent ? '#ecfdf5' : '#fffbeb'};color:${r.acknowledgedByParent ? '#065f46' : '#92400e'};border:1px solid ${r.acknowledgedByParent ? '#a7f3d0' : '#fde68a'};`
+        }, `${r.acknowledgedByParent ? '✍️' : '⏳'} ${escapeHtml(r.studentName)}`)
+      ).join('') || uiTag('span', { style: 'font-size:11px;color:var(--text-muted);' }, 'No reports sent yet.')
+    ])
+  ]);
+
+  const grid = uiTag('div', { style: 'display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:14px;' }, [
+    uiTag('div', { style: 'border:1px solid #fde68a;background:#fffbeb;border-radius:12px;padding:14px;' }, [
+      uiTag('div', { style: 'font-size:13px;font-weight:800;margin-bottom:8px;' }, `🚪 Pending Join Requests (${pendingJoins.length})`),
+      pendingJoinCards
+    ]),
+    uiTag('div', { style: 'border:1px solid #ddd6fe;background:#f5f3ff;border-radius:12px;padding:14px;' }, [
+      uiTag('div', { style: 'font-size:13px;font-weight:800;margin-bottom:8px;' }, `📥 Homework Review Queue (${reviewQueue.length})`),
+      reviewCards
+    ]),
+    uiTag('div', { style: 'border:1px solid var(--border-color);background:var(--bg-surface-alt);border-radius:12px;padding:14px;' }, [
+      uiTag('div', { style: 'font-size:13px;font-weight:800;margin-bottom:8px;' }, '🏆 Top Performers & Follow-Up'),
+      uiTag('div', { style: 'display:grid;grid-template-columns:1fr 1fr;gap:8px;' }, [
+        uiTag('div', { style: 'background:var(--bg-surface);padding:10px;border-radius:10px;border:1px solid var(--border-color);' }, [
+          uiTag('div', { style: 'font-size:10.5px;font-weight:800;color:#059669;margin-bottom:6px;' }, '🌟 TOP PERFORMERS'),
+          topList
+        ]),
+        uiTag('div', { style: 'background:var(--bg-surface);padding:10px;border-radius:10px;border:1px solid var(--border-color);' }, [
+          uiTag('div', { style: 'font-size:10.5px;font-weight:800;color:#e11d48;margin-bottom:6px;' }, '⚠️ PENDING WORK'),
+          attentionList
+        ])
+      ])
+    ]),
+    quickNoticeCard
+  ]);
+
+  return renderTeacherInteractiveWidgets(activeCls, activeStudents, clsTasks, weeklyTaskData) + grid;
+}
+
+function renderTeacherStudentsTab(activeStudents, filteredStudents, studentStats) {
+  const header = uiTag('div', { style: 'display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;' }, [
+    uiTag('div', { style: 'display:flex;align-items:center;gap:8px;' }, [
+      uiTag('span', { style: 'font-size:15px;font-weight:900;color:var(--text-main);' }, '🎓 Enrolled Students'),
+      uiTag('span', { style: 'font-size:11.5px;font-weight:800;background:#eef2ff;color:#4f46e5;padding:2px 9px;border-radius:99px;' }, String(activeStudents.length))
+    ]),
+    uiTag('input', {
+      type: 'text',
+      value: teacherStudentSearch,
+      oninput: 'filterTeacherStudentsList(this.value)',
+      placeholder: '🔍 Search student or parent...',
+      style: 'height:36px;box-sizing:border-box;padding:0 12px;border:1px solid var(--border-color);border-radius:10px;font-size:12.5px;font-family:inherit;background:var(--bg-surface);color:var(--text-main);flex:1;min-width:190px;max-width:280px;'
+    })
+  ]);
+
+  const emptyBox = uiTag('div', {
+    id: 'teacher-students-empty',
+    style: `display:${filteredStudents.length === 0 ? 'block' : 'none'};font-size:13px;color:var(--text-muted);padding:20px;text-align:center;border:1px dashed var(--border-color);border-radius:12px;`
+  }, 'No enrolled students found.');
+
+  const q = teacherStudentSearch.trim().toLowerCase();
+  const cards = activeStudents.map(s => {
+    const stStat = studentStats.find(x => x.studentId === s.studentId) || { total: 0, doneCount: 0, pts: 0 };
+    const stPct = stStat.total > 0 ? Math.round((stStat.doneCount / stStat.total) * 100) : 0;
+    const meta = getEnrollmentDisplayMeta(s);
+    const searchStr = `${s.studentName || ''} ${s.parentName || ''} ${meta.familyName || ''}`;
+    const isVisible = !q || searchStr.toLowerCase().includes(q);
+
+    return uiTag('div', {
+      className: 'teacher-student-card',
+      'data-search': searchStr,
+      style: `border:1px solid var(--border-color);background:var(--bg-surface);border-radius:14px;overflow:hidden;display:${isVisible ? 'flex' : 'none'};flex-direction:column;box-shadow:0 2px 8px rgba(15,23,42,0.04);`
+    }, [
+      uiTag('div', { style: 'padding:12px 14px;display:flex;justify-content:space-between;align-items:center;gap:10px;' }, [
+        uiTag('div', { style: 'display:flex;align-items:center;gap:10px;min-width:0;flex:1;' }, [
+          uiTag('div', { style: 'width:40px;height:40px;border-radius:12px;background:linear-gradient(135deg,#eef2ff,#e0e7ff);border:1px solid #c7d2fe;display:flex;align-items:center;justify-content:center;font-size:20px;flex-shrink:0;' }, meta.avatar),
+          uiTag('div', { style: 'min-width:0;flex:1;' }, [
+            uiTag('div', { style: 'display:flex;align-items:center;gap:6px;flex-wrap:wrap;' }, [
+              uiTag('span', { style: 'font-size:14.5px;font-weight:800;color:var(--text-main);line-height:1.2;' }, escapeHtml(s.studentName)),
+              meta.gradeLabel ? uiTag('span', { style: 'font-size:10px;font-weight:800;background:#eef2ff;color:#4f46e5;padding:2px 7px;border-radius:99px;white-space:nowrap;' }, escapeHtml(meta.gradeLabel)) : ''
+            ]),
+            uiTag('div', { style: 'font-size:11.5px;color:var(--text-muted);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;' }, `${meta.familyName ? `🏡 ${escapeHtml(meta.familyName)} • ` : ''}${escapeHtml(meta.parentName)}`)
+          ])
+        ]),
+        uiTag('div', { style: 'display:flex;flex-direction:column;align-items:flex-end;gap:4px;flex-shrink:0;' }, [
+          uiTag('span', { style: 'font-size:11px;font-weight:800;background:#ecfdf5;color:#059669;border:1px solid #a7f3d0;padding:2px 8px;border-radius:99px;white-space:nowrap;' }, `✓ ${stStat.doneCount}/${stStat.total} (${stPct}%)`),
+          uiTag('span', { style: 'font-size:11px;font-weight:800;background:#fffbeb;color:#d97706;border:1px solid #fde68a;padding:2px 8px;border-radius:99px;white-space:nowrap;' }, `⭐ ${stStat.pts} pts`)
+        ])
+      ]),
+      uiTag('div', { style: 'height:3px;background:#e2e8f0;width:100%;' },
+        uiTag('div', { style: `height:100%;width:${stPct}%;background:linear-gradient(90deg,#10b981,#4f46e5);transition:width 0.3s ease;` })
+      ),
+      uiTag('div', { style: 'display:flex;align-items:center;gap:6px;padding:8px 12px;background:var(--bg-surface-alt);border-top:1px solid var(--border-color);' }, [
+        uiButton({ label: '➕ Task', variant: 'secondary', onclick: `openAssignClassroomTaskModal('${s.studentId}')`, style: 'flex:1;height:34px;padding:0 10px;font-size:12px;font-weight:700;background:#eef2ff;color:#4f46e5;border:1px solid #c7d2fe;display:inline-flex;align-items:center;justify-content:center;gap:4px;' }),
+        uiButton({ label: '📄 Report', variant: 'secondary', onclick: `openSendProgressReportModal('${s.studentId}')`, style: 'flex:1;height:34px;padding:0 10px;font-size:12px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;gap:4px;' }),
+        uiButton({ label: 'ℹ️', variant: 'secondary', onclick: `openJoinRequestDetailsModal('${s.id}')`, style: 'width:34px;height:34px;padding:0;font-size:13px;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;', title: 'Student Details' }),
+        uiButton({ label: '🚪', variant: 'secondary', onclick: `handleTeacherRemoveEnrollment('${s.id}','${escapeHtml(s.studentName)}')`, style: 'width:34px;height:34px;padding:0;font-size:13px;color:#e11d48;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;', title: 'Remove Student' })
+      ])
+    ]);
+  });
+
+  return uiTag('div', { style: 'display:flex;flex-direction:column;gap:12px;' }, [
+    header,
+    emptyBox,
+    uiTag('div', { style: 'display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,310px),1fr));gap:12px;' }, cards)
+  ]);
+}
+
+function renderTeacherParentCardsTab(reports) {
+  const actionRow = uiTag('div', { style: 'display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;' },
+    uiTag('div', { style: 'display:flex;flex-wrap:wrap;gap:8px;' }, [
+      uiButton({ label: '📄 Publish Progress Report to Parent', variant: 'primary', onclick: 'openSendProgressReportModal()', style: 'font-size:12px;' }),
+      uiButton({ label: '⬇️ Export CSV Report', variant: 'secondary', onclick: 'exportClassroomCsv()', style: 'font-size:12px;' })
+    ])
+  );
+
+  const filterBar = reports.length > 0
+    ? uiTag('div', { style: 'display:flex;flex-wrap:wrap;align-items:center;gap:8px;background:var(--bg-surface-alt);padding:9px 12px;border-radius:12px;border:1px solid var(--border-color);' }, [
+        uiTag('input', {
+          type: 'text',
+          value: teacherParentCardSearch,
+          oninput: 'filterTeacherParentCardsList(this.value)',
+          placeholder: '🔍 Search student, period, or remarks...',
+          style: 'flex:1;min-width:190px;height:36px;box-sizing:border-box;padding:0 12px;border:1px solid var(--border-color);border-radius:9px;font-size:12.5px;font-family:inherit;background:var(--bg-surface);color:var(--text-main);'
+        }),
+        uiTag('div', { style: 'display:flex;gap:5px;flex-wrap:wrap;' }, [
+          { id: 'all', label: `All (${reports.length})` },
+          { id: 'awaiting', label: `⏳ Awaiting (${reports.filter(r => !r.acknowledgedByParent).length})` },
+          { id: 'signed', label: `✍️ Signed (${reports.filter(r => r.acknowledgedByParent).length})` }
+        ].map(f =>
+          uiButton({
+            label: f.label,
+            variant: teacherParentCardStatusFilter === f.id ? 'primary' : 'secondary',
+            onclick: `teacherParentCardStatusFilter='${f.id}';renderApp();`,
+            style: 'height:32px;padding:0 10px;font-size:11.5px;font-weight:700;border-radius:99px;'
+          })
+        ))
+      ])
+    : '';
+
+  let cardsBody = '';
+  if (reports.length === 0) {
+    cardsBody = uiTag('div', { style: 'font-size:13px;color:var(--text-muted);' }, 'No progress reports published yet.');
+  } else {
+    const q = teacherParentCardSearch.trim().toLowerCase();
+    let anyVisible = false;
+    const cardsHtml = reports.map(r => {
+      const statusKey = r.acknowledgedByParent ? 'signed' : 'awaiting';
+      const searchStr = `${r.studentName || ''} ${r.periodLabel || ''} ${r.remarks || ''}`;
+      const matchesStatus = teacherParentCardStatusFilter === 'all' || statusKey === teacherParentCardStatusFilter;
+      const matchesSearch = !q || searchStr.toLowerCase().includes(q);
+      const isVisible = matchesStatus && matchesSearch;
+      if (isVisible) anyVisible = true;
+
+      return uiTag('div', {
+        className: 'teacher-parent-card-item',
+        'data-status': statusKey,
+        'data-search': searchStr,
+        style: `border:1px solid var(--border-color);border-radius:12px;padding:12px 14px;display:${isVisible ? 'flex' : 'none'};flex-direction:column;gap:8px;background:var(--bg-surface);`
+      }, [
+        uiTag('div', { style: 'display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;' }, [
+          uiTag('div', { style: 'font-size:14px;font-weight:800;color:var(--text-main);' }, `${escapeHtml(r.studentName)} — ${escapeHtml(r.periodLabel)}`),
+          uiTag('span', {
+            style: `font-size:11px;font-weight:800;padding:3px 9px;border-radius:99px;background:${r.acknowledgedByParent ? '#ecfdf5' : '#fffbeb'};color:${r.acknowledgedByParent ? '#059669' : '#b45309'};border:1px solid ${r.acknowledgedByParent ? '#a7f3d0' : '#fde68a'};`
+          }, r.acknowledgedByParent ? '✍️ Signed by Parent' : '⏳ Awaiting Parent Sign-off')
+        ]),
+        uiTag('div', { style: 'font-size:12.5px;color:var(--text-muted);line-height:1.45;' }, `"${escapeHtml(r.remarks)}"`),
+        !r.acknowledgedByParent
+          ? uiTag('div', { style: 'display:flex;justify-content:flex-end;gap:6px;padding-top:8px;border-top:1px solid var(--border-color);' }, [
+              uiButton({ label: '✏️ Edit', variant: 'secondary', onclick: `openSendProgressReportModal(null, '${r.id}')`, style: 'height:32px;padding:0 11px;font-size:11.5px;font-weight:700;display:inline-flex;align-items:center;gap:4px;' }),
+              uiButton({ label: '🗑️ Delete', variant: 'secondary', onclick: `handleDeleteProgressReport('${r.id}', '${escapeHtml(r.studentName)}')`, style: 'height:32px;padding:0 11px;font-size:11.5px;font-weight:700;color:#dc2626;display:inline-flex;align-items:center;gap:4px;' })
+            ])
+          : ''
+      ]);
+    }).join('');
+
+    cardsBody = uiTag('div', {
+      id: 'teacher-parent-cards-empty',
+      style: `display:${anyVisible ? 'none' : 'block'};font-size:13px;color:var(--text-muted);padding:18px;text-align:center;border:1px dashed var(--border-color);border-radius:12px;`
+    }, 'No matching progress cards found.') + cardsHtml;
+  }
+
+  return uiTag('div', { style: 'display:flex;flex-direction:column;gap:12px;' }, [actionRow, filterBar, cardsBody]);
+}
 
 function renderTeacherView(root) {
   const currentUser = store.getCurrentUser();
@@ -198,11 +515,9 @@ function renderTeacherView(root) {
 
   const filteredStudents = activeStudents.filter(s => {
     const q = teacherStudentSearch.trim().toLowerCase();
-    if (!q) return true;
-    return (s.studentName || '').toLowerCase().includes(q) || (s.parentName || '').toLowerCase().includes(q);
+    return !q || (s.studentName || '').toLowerCase().includes(q) || (s.parentName || '').toLowerCase().includes(q);
   });
 
-  // Leaderboard & Needs Attention stats
   const studentStats = activeStudents.map(s => {
     const stTasks = clsTasks.filter(t => t.childId === s.studentId);
     const stActive = weeklyTaskData.activeTasks.filter(t => t.childId === s.studentId);
@@ -217,12 +532,43 @@ function renderTeacherView(root) {
   const currentFamily = store.getCurrentFamily();
   const groupedAssignmentsCount = getGroupedClassroomAssignments(weeklyTaskData.activeTasks).length;
 
+  let mainBody = '';
+  if (activeTeacherTab === 'help') mainBody = renderTeacherHelpTab(currentUser, classrooms, activeCls);
+  else if (activeTeacherTab === 'support') mainBody = renderTeacherSupportTab(currentUser, activeCls);
+  else if (activeTeacherTab === 'classrooms') mainBody = renderTeacherClassroomsDirectory(classrooms, archivedClassrooms, activeCls);
+  else if (!activeCls) {
+    mainBody = uiTag('div', { className: 'card', style: 'padding:40px 20px;text-align:center;' }, [
+      uiTag('div', { style: 'font-size:42px;margin-bottom:10px;' }, '🏫'),
+      uiTag('h2', { style: 'margin:0 0 8px;font-size:18px;font-weight:800;' }, 'Create Your First Classroom'),
+      uiTag('p', { style: 'color:var(--text-muted);font-size:13.5px;max-width:440px;margin:0 auto 18px;' },
+        'Set up a classroom with your syllabus, get a shareable Class Code (CLS-XXX), approve students, and assign tasks with Google Drive links.'
+      ),
+      uiButton({ label: '➕ Create Classroom', variant: 'primary', onclick: 'openCreateClassroomModal()' })
+    ]);
+  } else {
+    const overviewHeader = activeTeacherTab === 'overview'
+      ? renderTeacherClassBannerAndKpis({ activeCls, activeStudents, pendingJoins, groupedAssignmentsCount, completionPct, reviewQueue })
+      : '';
+    let tabBody = '';
+    if (activeTeacherTab === 'overview') {
+      tabBody = renderTeacherOverviewTab({ activeCls, activeStudents, clsTasks, weeklyTaskData, pendingJoins, reviewQueue, topPerformers, needsAttention, reports });
+    } else if (activeTeacherTab === 'students') {
+      tabBody = renderTeacherStudentsTab(activeStudents, filteredStudents, studentStats);
+    } else if (activeTeacherTab === 'tasks') {
+      tabBody = renderTeacherTasksTab(activeStudents, clsTasks, weeklyTaskData);
+    } else if (activeTeacherTab === 'notices') {
+      tabBody = renderTeacherNoticesTab(notices);
+    } else if (activeTeacherTab === 'analytics') {
+      tabBody = renderClassroomReportsCenter(activeCls, activeStudents, clsTasks, reports);
+    } else {
+      tabBody = renderTeacherParentCardsTab(reports);
+    }
+    mainBody = overviewHeader + uiTag('div', { className: 'card', style: 'padding:16px;' }, tabBody);
+  }
+
   root.innerHTML = `
     <div class="dashboard-layout">
-      <!-- Mobile Backdrop -->
       <div class="sidebar-backdrop" id="sidebar-backdrop" onclick="toggleMobileSidebar(false)"></div>
-
-      <!-- Left Sidebar Navigation (matching Parent Dashboard) -->
       <aside class="sidebar" id="sidebar">
         <div class="sidebar-header">
           <span class="sidebar-logo-icon">🧑‍🏫</span>
@@ -231,7 +577,6 @@ function renderTeacherView(root) {
             <div class="sidebar-brand-sub">${escapeHtml((currentUser.institution) || (currentFamily && currentFamily.name) || 'Classroom Portal')}</div>
           </div>
         </div>
-
         ${activeCls ? `
           <div style="padding:10px 12px 4px;">
             <button type="button" onclick="if(typeof toggleMobileSidebar==='function')toggleMobileSidebar(false); openClassroomSwitcherSheet();" title="Switch Classroom" style="width:100%;text-align:left;padding:9px 11px;border-radius:12px;border:1.5px solid #10b981;background:#ecfdf5;cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:8px;font-family:inherit;transition:all 0.15s;">
@@ -246,71 +591,14 @@ function renderTeacherView(root) {
             </button>
           </div>
         ` : ''}
-
-        <nav class="sidebar-nav">
-          <div class="sidebar-section-title">This Classroom</div>
-
-          <button class="nav-item ${activeTeacherTab === 'overview' ? 'active' : ''}" onclick="switchTeacherHubTab('overview')">
-            <span class="nav-item-icon">📊</span>
-            <span>Dashboard &amp; Widgets</span>
-          </button>
-
-          <button class="nav-item ${activeTeacherTab === 'students' ? 'active' : ''}" onclick="switchTeacherHubTab('students')">
-            <span class="nav-item-icon">🎓</span>
-            <span>Students (${activeStudents.length})</span>
-          </button>
-
-          <button class="nav-item ${activeTeacherTab === 'tasks' ? 'active' : ''}" onclick="switchTeacherHubTab('tasks')">
-            <span class="nav-item-icon">📝</span>
-            <span>Tasks (${groupedAssignmentsCount})</span>
-          </button>
-
-          <button class="nav-item ${activeTeacherTab === 'notices' ? 'active' : ''}" onclick="switchTeacherHubTab('notices')">
-            <span class="nav-item-icon">📢</span>
-            <span>Notices (${notices.length})</span>
-          </button>
-
-          <button class="nav-item ${activeTeacherTab === 'reports' ? 'active' : ''}" onclick="switchTeacherHubTab('reports')">
-            <span class="nav-item-icon">📄</span>
-            <span>Parent Cards (${reports.length})</span>
-          </button>
-
-          <button class="nav-item ${activeTeacherTab === 'analytics' ? 'active' : ''}" onclick="switchTeacherHubTab('analytics')">
-            <span class="nav-item-icon">📈</span>
-            <span>Classroom Reports</span>
-          </button>
-
-          <div class="sidebar-section-title" style="margin-top: 14px;">Teacher Account</div>
-
-          <button class="nav-item ${activeTeacherTab === 'classrooms' ? 'active' : ''}" onclick="switchTeacherHubTab('classrooms')">
-            <span class="nav-item-icon">🏫</span>
-            <span>Classrooms (${classrooms.length})</span>
-          </button>
-
-          <button class="nav-item" onclick="if(typeof toggleMobileSidebar==='function')toggleMobileSidebar(false); openCreateClassroomModal();">
-            <span class="nav-item-icon">➕</span>
-            <span>New Classroom</span>
-          </button>
-
-          <button class="nav-item ${activeTeacherTab === 'help' ? 'active' : ''}" onclick="switchTeacherHubTab('help')">
-            <span class="nav-item-icon">❓</span>
-            <span>Help &amp; Guide</span>
-          </button>
-
-          <button class="nav-item ${activeTeacherTab === 'support' ? 'active' : ''}" onclick="switchTeacherHubTab('support')">
-            <span class="nav-item-icon">🎧</span>
-            <span>Contact Support</span>
-          </button>
-
-          ${currentUser.role === 'parent' ? `
-          <button class="nav-item" onclick="if(typeof toggleMobileSidebar==='function')toggleMobileSidebar(false); exitTeacherMode();">
-            <span class="nav-item-icon">🏡</span>
-            <span>Back to Parent View</span>
-          </button>
-          ` : ''}
-        </nav>
-
-        <!-- Sidebar Footer -->
+        ${renderTeacherSidebarNav({
+          currentUser,
+          activeStudentsCount: activeStudents.length,
+          groupedAssignmentsCount,
+          noticesCount: notices.length,
+          reportsCount: reports.length,
+          classroomsCount: classrooms.length
+        })}
         <div class="sidebar-footer">
           <div class="sidebar-user-info">
             <span class="sidebar-avatar">${currentUser.avatar || '🧑‍🏫'}</span>
@@ -319,34 +607,23 @@ function renderTeacherView(root) {
               <div class="sidebar-user-role">${currentFamily ? escapeHtml(currentFamily.code) : 'Teacher'}</div>
             </div>
           </div>
-          <button class="btn-sidebar-signout" onclick="handleSignOut()" title="Sign Out">
-            🚪 Exit
-          </button>
+          <button class="btn-sidebar-signout" onclick="handleSignOut()" title="Sign Out">🚪 Exit</button>
         </div>
       </aside>
-
-      <!-- Main Wrapper -->
       <div class="main-wrapper">
-        <!-- Clean 2-Row Topbar -->
         <header class="topbar" style="padding:10px 16px;">
           <div class="topbar-upper" style="display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;flex-wrap:wrap;">
             <div style="display:flex;align-items:center;gap:10px;min-width:160px;flex:1 1 auto;">
-              <button class="mobile-menu-btn" onclick="toggleMobileSidebar(true)" title="Open Menu" style="flex-shrink:0;">
-                ☰
-              </button>
+              <button class="mobile-menu-btn" onclick="toggleMobileSidebar(true)" title="Open Menu" style="flex-shrink:0;">☰</button>
               <h2 class="page-heading" style="margin:0;font-size:16.5px;font-weight:800;line-height:1.25;color:var(--text-main);">${getTeacherPageHeading(activeTeacherTab)}</h2>
             </div>
-
             <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;flex-shrink:0;">
               <span class="topbar-parent-greeting" style="font-size:10.5px;padding:2px 8px;">👋 ${escapeHtml(currentUser.name)}</span>
               ${typeof CURRENT_ENV_CONFIG !== 'undefined' ? `
-                <span class="topbar-env-badge" style="font-size:10.5px;padding:2px 8px;color: ${CURRENT_ENV_CONFIG.color}; background: ${CURRENT_ENV_CONFIG.bgColor}; border: 1px solid ${CURRENT_ENV_CONFIG.borderColor};">
-                  ${CURRENT_ENV_CONFIG.badge}
-                </span>
+                <span class="topbar-env-badge" style="font-size:10.5px;padding:2px 8px;color: ${CURRENT_ENV_CONFIG.color}; background: ${CURRENT_ENV_CONFIG.bgColor}; border: 1px solid ${CURRENT_ENV_CONFIG.borderColor};">${CURRENT_ENV_CONFIG.badge}</span>
               ` : ''}
             </div>
           </div>
-
           ${activeCls ? `
             <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px;padding-top:8px;border-top:1px solid var(--border-color);width:100%;">
               <button type="button" onclick="openClassroomSwitcherSheet()" style="flex:1;min-width:0;max-width:fit-content;background:#ecfdf5;color:#065f46;border:1px solid #a7f3d0;border-radius:99px;min-height:32px;padding:4px 11px;font-size:12px;font-weight:700;cursor:pointer;font-family:inherit;display:inline-flex;align-items:center;gap:5px;" title="Switch Classroom">
@@ -360,451 +637,7 @@ function renderTeacherView(root) {
             </div>
           ` : ''}
         </header>
-
-        <!-- Main Content Area -->
-        <main class="dashboard-content">
-          ${activeTeacherTab === 'help' ? `
-            ${renderTeacherHelpTab(currentUser, classrooms, activeCls)}
-          ` : activeTeacherTab === 'support' ? `
-            ${renderTeacherSupportTab(currentUser, activeCls)}
-          ` : activeTeacherTab === 'classrooms' ? `
-            ${renderTeacherClassroomsDirectory(classrooms, archivedClassrooms, activeCls)}
-          ` : !activeCls ? `
-            <div class="card" style="padding:40px 20px;text-align:center;">
-              <div style="font-size:42px;margin-bottom:10px;">🏫</div>
-              <h2 style="margin:0 0 8px;font-size:18px;font-weight:800;">Create Your First Classroom</h2>
-              <p style="color:var(--text-muted);font-size:13.5px;max-width:440px;margin:0 auto 18px;">
-                Set up a classroom with your syllabus, get a shareable Class Code (CLS-XXX), approve students, and assign tasks with Google Drive links.
-              </p>
-              <button onclick="openCreateClassroomModal()" class="btn btn-primary">➕ Create Classroom</button>
-            </div>
-          ` : `
-            ${activeTeacherTab === 'overview' ? `
-              <!-- Slim Class Info Bar (Dashboard only) -->
-              <div style="background:linear-gradient(135deg,#059669,#0f766e);color:#fff;border-radius:16px;padding:16px 18px;margin-bottom:16px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;">
-                <div>
-                  <div style="font-size:11px;text-transform:uppercase;letter-spacing:0.6px;opacity:0.85;font-weight:700;">
-                    ${escapeHtml(activeCls.institution || 'Classroom')} • ${escapeHtml(activeCls.syllabus || 'General')}${activeCls.grade && activeCls.grade !== 'general' ? ` • Class ${escapeHtml(activeCls.grade)}` : ''}${activeCls.subject ? ` • ${escapeHtml(activeCls.subject)}` : ''}
-                  </div>
-                  <h2 style="margin:4px 0;font-size:19px;font-weight:900;">${escapeHtml(activeCls.name)}</h2>
-                  ${activeCls.description ? `<div style="font-size:12.5px;opacity:0.9;">${escapeHtml(activeCls.description)}</div>` : ''}
-                </div>
-                <div style="display:flex;flex-direction:column;align-items:stretch;gap:8px;min-width:230px;">
-                  <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;background:rgba(255,255,255,0.14);padding:8px 12px;border-radius:12px;">
-                    <div>
-                      <div style="font-size:10px;text-transform:uppercase;opacity:0.85;line-height:1.2;">Class Code</div>
-                      <div style="font-size:16px;font-weight:900;letter-spacing:1.5px;line-height:1.25;">${escapeHtml(activeCls.code)}</div>
-                    </div>
-                    <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
-                      <button type="button" onclick="copyClassroomCode('${escapeHtml(activeCls.code)}', this)" class="btn" title="Copy Class Code" style="background:#fff;color:#065f46;font-size:11.5px;font-weight:800;padding:6px 10px;display:inline-flex;align-items:center;gap:4px;">
-                        📋 Code
-                      </button>
-                      <button type="button" onclick="copyClassroomJoinLink('${escapeHtml(activeCls.code)}', this)" class="btn" title="Copy Join Link" style="background:#fff;color:#065f46;font-size:11.5px;font-weight:800;padding:6px 10px;display:inline-flex;align-items:center;gap:4px;">
-                        🔗 Link
-                      </button>
-                    </div>
-                  </div>
-                  <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;">
-                    <button onclick="openCreateClassroomModal('${escapeHtml(activeCls.id)}')" class="btn" style="background:rgba(255,255,255,0.18);color:#fff;font-size:11px;font-weight:700;padding:5px 8px;border:1px solid rgba(255,255,255,0.28);display:inline-flex;align-items:center;justify-content:center;gap:4px;">✏️ Edit</button>
-                    <button onclick="handleArchiveClassroom('${escapeHtml(activeCls.id)}')" class="btn" style="background:rgba(255,255,255,0.18);color:#fff;font-size:11px;font-weight:700;padding:5px 8px;border:1px solid rgba(255,255,255,0.28);display:inline-flex;align-items:center;justify-content:center;gap:4px;">📦 Archive</button>
-                    <button onclick="handleDeleteClassroom('${escapeHtml(activeCls.id)}')" class="btn" style="background:rgba(225,29,72,0.85);color:#fff;font-size:11px;font-weight:700;padding:5px 8px;border:1px solid rgba(255,255,255,0.2);display:inline-flex;align-items:center;justify-content:center;gap:4px;">🗑️ Delete</button>
-                  </div>
-                </div>
-              </div>
-
-              <!-- Slim Single-Row KPI Summary -->
-              <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:8px;margin-bottom:12px;">
-                <div class="card" onclick="switchTeacherHubTab('students')" style="padding:8px 12px;border-radius:10px;cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:6px;">
-                  <span style="font-size:11px;color:var(--text-muted);font-weight:700;white-space:nowrap;">🎓 Students</span>
-                  <strong style="font-size:15px;font-weight:900;color:var(--text-main);">${activeStudents.length}</strong>
-                </div>
-                <div class="card" style="padding:8px 12px;border-radius:10px;border-left:3px solid #d97706;display:flex;align-items:center;justify-content:space-between;gap:6px;">
-                  <span style="font-size:11px;color:#b45309;font-weight:700;white-space:nowrap;">🚪 Requests</span>
-                  <strong style="font-size:15px;font-weight:900;color:#b45309;">${pendingJoins.length}</strong>
-                </div>
-                <div class="card" onclick="switchTeacherHubTab('tasks')" style="padding:8px 12px;border-radius:10px;cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:6px;">
-                  <span style="font-size:11px;color:var(--text-muted);font-weight:700;white-space:nowrap;">📝 Tasks</span>
-                  <strong style="font-size:15px;font-weight:900;color:var(--text-main);">${groupedAssignmentsCount}</strong>
-                </div>
-                <div class="card" style="padding:8px 12px;border-radius:10px;display:flex;align-items:center;justify-content:space-between;gap:6px;">
-                  <span style="font-size:11px;color:#059669;font-weight:700;white-space:nowrap;">📈 Done</span>
-                  <strong style="font-size:15px;font-weight:900;color:#059669;">${completionPct}%</strong>
-                </div>
-                <div class="card" onclick="openTeacherTasksWithFilter('active_week','submitted')" style="padding:8px 12px;border-radius:10px;border-left:3px solid #7c3aed;cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:6px;">
-                  <span style="font-size:11px;color:#6d28d9;font-weight:700;white-space:nowrap;">🔔 Review</span>
-                  <strong style="font-size:15px;font-weight:900;color:#6d28d9;">${reviewQueue.length}</strong>
-                </div>
-              </div>
-            ` : ''}
-
-            <div class="card" style="padding:16px;">
-
-          ${activeTeacherTab === 'overview' ? `
-            ${renderTeacherInteractiveWidgets(activeCls, activeStudents, clsTasks, weeklyTaskData)}
-            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:14px;">
-              <!-- Pending Join Requests -->
-              <div style="border:1px solid #fde68a;background:#fffbeb;border-radius:12px;padding:14px;">
-                <div style="font-size:13px;font-weight:800;margin-bottom:8px;">🚪 Pending Join Requests (${pendingJoins.length})</div>
-                ${pendingJoins.length === 0 ? `<div style="font-size:12px;color:var(--text-muted);">No pending join requests.</div>` : pendingJoins.map(req => {
-                  const meta = getEnrollmentDisplayMeta(req);
-                  return `
-                  <div style="background:#fff;padding:10px;border-radius:10px;border:1px solid #fde68a;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;">
-                    <div style="min-width:160px;">
-                      <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
-                        <span style="font-size:13px;font-weight:800;">${meta.avatar} ${escapeHtml(req.studentName)}</span>
-                        ${meta.gradeLabel ? `<span style="font-size:10px;font-weight:700;background:#eef2ff;color:#4f46e5;padding:1px 6px;border-radius:99px;">${escapeHtml(meta.gradeLabel)}</span>` : ''}
-                        ${meta.syllabusShort ? `<span style="font-size:10px;font-weight:700;background:#ecfdf5;color:#059669;padding:1px 6px;border-radius:99px;">${escapeHtml(meta.syllabusShort)}</span>` : ''}
-                      </div>
-                      <div style="font-size:11px;color:var(--text-muted);margin-top:2px;">
-                        ${meta.familyName ? `🏡 ${escapeHtml(meta.familyName)} • ` : ''}Parent: ${escapeHtml(meta.parentName)}
-                      </div>
-                    </div>
-                    <div style="display:flex;gap:5px;align-items:center;">
-                      <button onclick="openJoinRequestDetailsModal('${escapeHtml(req.id)}')" class="btn btn-secondary" style="padding:4px 8px;font-size:11px;" title="View Student Details">ℹ️ Details</button>
-                      <button onclick="handleTeacherApproveEnrollment('${escapeHtml(req.id)}')" class="btn btn-primary" style="padding:4px 10px;font-size:11px;">✓ Approve</button>
-                      <button onclick="handleTeacherRemoveEnrollment('${escapeHtml(req.id)}','${escapeHtml(req.studentName)}')" class="btn btn-secondary" style="padding:4px 8px;font-size:11px;">✕</button>
-                    </div>
-                  </div>
-                `;
-                }).join('')}
-              </div>
-
-              <!-- Homework Review Queue -->
-              <div style="border:1px solid #ddd6fe;background:#f5f3ff;border-radius:12px;padding:14px;">
-                <div style="font-size:13px;font-weight:800;margin-bottom:8px;">📥 Homework Review Queue (${reviewQueue.length})</div>
-                ${reviewQueue.length === 0 ? `<div style="font-size:12px;color:var(--text-muted);">All submitted homework reviewed!</div>` : reviewQueue.map(t => {
-                  const st = store.getUserById(t.childId);
-                  return `
-                    <div style="background:#fff;padding:10px;border-radius:10px;border:1px solid #ddd6fe;display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;">
-                      <div>
-                        <div style="font-size:12.5px;font-weight:700;">${escapeHtml(st ? st.name : 'Student')} • ${escapeHtml(t.title)}</div>
-                        <div style="font-size:11px;color:var(--text-muted);">⭐ +${t.points || 10} pts</div>
-                      </div>
-                      <div style="display:flex;gap:6px;">
-                        <button onclick="handleTeacherApproveTask('${escapeHtml(t.id)}')" class="btn btn-primary" style="padding:4px 10px;font-size:11px;">✓ Approve</button>
-                        <button onclick="handleTeacherRevisionTask('${escapeHtml(t.id)}')" class="btn btn-secondary" style="padding:4px 8px;font-size:11px;">↩️</button>
-                      </div>
-                    </div>
-                  `;
-                }).join('')}
-              </div>
-
-              <!-- Leaderboard & Needs Attention -->
-              <div style="border:1px solid var(--border-color);background:var(--bg-surface-alt);border-radius:12px;padding:14px;">
-                <div style="font-size:13px;font-weight:800;margin-bottom:8px;">🏆 Top Performers & Follow-Up</div>
-                <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
-                  <div style="background:var(--bg-surface);padding:10px;border-radius:10px;border:1px solid var(--border-color);">
-                    <div style="font-size:10.5px;font-weight:800;color:#059669;margin-bottom:6px;">🌟 TOP PERFORMERS</div>
-                    ${topPerformers.length === 0 ? `<div style="font-size:11px;color:var(--text-muted);">No data yet</div>` : topPerformers.map((s, i) => `
-                      <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:4px;">
-                        <span>${i + 1}. ${escapeHtml(s.studentName)}</span>
-                        <strong>${s.pts} pts</strong>
-                      </div>
-                    `).join('')}
-                  </div>
-                  <div style="background:var(--bg-surface);padding:10px;border-radius:10px;border:1px solid var(--border-color);">
-                    <div style="font-size:10.5px;font-weight:800;color:#e11d48;margin-bottom:6px;">⚠️ PENDING WORK</div>
-                    ${needsAttention.length === 0 ? `<div style="font-size:11px;color:var(--text-muted);">All caught up!</div>` : needsAttention.map(s => `
-                      <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:4px;">
-                        <span>${escapeHtml(s.studentName)}</span>
-                        <span style="color:#e11d48;font-weight:700;">${s.pendingCount} due</span>
-                      </div>
-                    `).join('')}
-                  </div>
-                </div>
-              </div>
-
-              <!-- Quick Notice & Report Sign-Off Tracker -->
-              <div style="border:1px solid var(--border-color);background:var(--bg-surface-alt);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:10px;">
-                <div style="font-size:13px;font-weight:800;">📢 Quick Notice / Material Link</div>
-                <form onsubmit="handlePostTeacherNotice(event)" style="display:flex;flex-direction:column;gap:6px;">
-                  <input id="teacher-quick-notice-msg" required placeholder="Type class announcement..." style="padding:8px 10px;border:1px solid var(--border-color);border-radius:8px;font-size:12.5px;">
-                  <div style="display:flex;gap:6px;">
-                    <input id="teacher-quick-notice-link" type="url" placeholder="Optional Google Drive link..." style="flex:1;padding:8px 10px;border:1px solid var(--border-color);border-radius:8px;font-size:12px;">
-                    <button type="submit" class="btn btn-primary" style="font-size:12px;">Post</button>
-                  </div>
-                </form>
-                <div style="border-top:1px solid var(--border-color);padding-top:8px;">
-                  <div style="font-size:12px;font-weight:800;margin-bottom:4px;">👨‍👩‍👧 Parent Report Sign-Offs (${reports.length})</div>
-                  ${reports.slice(0, 3).map(r => `
-                    <span style="display:inline-block;margin:2px 4px 2px 0;font-size:11px;padding:3px 8px;border-radius:6px;background:${r.acknowledgedByParent ? '#ecfdf5' : '#fffbeb'};color:${r.acknowledgedByParent ? '#065f46' : '#92400e'};border:1px solid ${r.acknowledgedByParent ? '#a7f3d0' : '#fde68a'};">
-                      ${r.acknowledgedByParent ? '✍️' : '⏳'} ${escapeHtml(r.studentName)}
-                    </span>
-                  `).join('') || `<span style="font-size:11px;color:var(--text-muted);">No reports sent yet.</span>`}
-                </div>
-              </div>
-            </div>
-          ` : activeTeacherTab === 'students' ? `
-            <div style="display:flex;flex-direction:column;gap:12px;">
-              <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;">
-                <div style="display:flex;align-items:center;gap:8px;">
-                  <span style="font-size:15px;font-weight:900;color:var(--text-main);">🎓 Enrolled Students</span>
-                  <span style="font-size:11.5px;font-weight:800;background:#eef2ff;color:#4f46e5;padding:2px 9px;border-radius:99px;">${activeStudents.length}</span>
-                </div>
-                <input type="text" value="${escapeHtml(teacherStudentSearch)}" oninput="filterTeacherStudentsList(this.value)" placeholder="🔍 Search student or parent..." style="height:36px;box-sizing:border-box;padding:0 12px;border:1px solid var(--border-color);border-radius:10px;font-size:12.5px;font-family:inherit;background:var(--bg-surface);color:var(--text-main);flex:1;min-width:190px;max-width:280px;">
-              </div>
-              <div id="teacher-students-empty" style="display:${filteredStudents.length === 0 ? 'block' : 'none'};font-size:13px;color:var(--text-muted);padding:20px;text-align:center;border:1px dashed var(--border-color);border-radius:12px;">No enrolled students found.</div>
-              <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,310px),1fr));gap:12px;">
-                ${activeStudents.map(s => {
-                  const stStat = studentStats.find(x => x.studentId === s.studentId) || { total: 0, doneCount: 0, pts: 0 };
-                  const stPct = stStat.total > 0 ? Math.round((stStat.doneCount / stStat.total) * 100) : 0;
-                  const meta = getEnrollmentDisplayMeta(s);
-                  const q = teacherStudentSearch.trim().toLowerCase();
-                  const searchStr = `${s.studentName || ''} ${s.parentName || ''} ${meta.familyName || ''}`;
-                  const isVisible = !q || searchStr.toLowerCase().includes(q);
-                  return `
-                    <div class="teacher-student-card" data-search="${escapeHtml(searchStr)}" style="border:1px solid var(--border-color);background:var(--bg-surface);border-radius:14px;overflow:hidden;display:${isVisible ? 'flex' : 'none'};flex-direction:column;box-shadow:0 2px 8px rgba(15,23,42,0.04);">
-                      <div style="padding:12px 14px;display:flex;justify-content:space-between;align-items:center;gap:10px;">
-                        <div style="display:flex;align-items:center;gap:10px;min-width:0;flex:1;">
-                          <div style="width:40px;height:40px;border-radius:12px;background:linear-gradient(135deg,#eef2ff,#e0e7ff);border:1px solid #c7d2fe;display:flex;align-items:center;justify-content:center;font-size:20px;flex-shrink:0;">${meta.avatar}</div>
-                          <div style="min-width:0;flex:1;">
-                            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-                              <span style="font-size:14.5px;font-weight:800;color:var(--text-main);line-height:1.2;">${escapeHtml(s.studentName)}</span>
-                              ${meta.gradeLabel ? `<span style="font-size:10px;font-weight:800;background:#eef2ff;color:#4f46e5;padding:2px 7px;border-radius:99px;white-space:nowrap;">${escapeHtml(meta.gradeLabel)}</span>` : ''}
-                            </div>
-                            <div style="font-size:11.5px;color:var(--text-muted);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
-                              ${meta.familyName ? `🏡 ${escapeHtml(meta.familyName)} • ` : ''}${escapeHtml(meta.parentName)}
-                            </div>
-                          </div>
-                        </div>
-                        <div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px;flex-shrink:0;">
-                          <span style="font-size:11px;font-weight:800;background:#ecfdf5;color:#059669;border:1px solid #a7f3d0;padding:2px 8px;border-radius:99px;white-space:nowrap;">✓ ${stStat.doneCount}/${stStat.total} (${stPct}%)</span>
-                          <span style="font-size:11px;font-weight:800;background:#fffbeb;color:#d97706;border:1px solid #fde68a;padding:2px 8px;border-radius:99px;white-space:nowrap;">⭐ ${stStat.pts} pts</span>
-                        </div>
-                      </div>
-                      <div style="height:3px;background:#e2e8f0;width:100%;">
-                        <div style="height:100%;width:${stPct}%;background:linear-gradient(90deg,#10b981,#4f46e5);transition:width 0.3s ease;"></div>
-                      </div>
-                      <div style="display:flex;align-items:center;gap:6px;padding:8px 12px;background:var(--bg-surface-alt);border-top:1px solid var(--border-color);">
-                        <button type="button" onclick="openAssignClassroomTaskModal('${escapeHtml(s.studentId)}')" class="btn btn-secondary" style="flex:1;height:34px;padding:0 10px;font-size:12px;font-weight:700;background:#eef2ff;color:#4f46e5;border:1px solid #c7d2fe;display:inline-flex;align-items:center;justify-content:center;gap:4px;">➕ Task</button>
-                        <button type="button" onclick="openSendProgressReportModal('${escapeHtml(s.studentId)}')" class="btn btn-secondary" style="flex:1;height:34px;padding:0 10px;font-size:12px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;gap:4px;">📄 Report</button>
-                        <button type="button" onclick="openJoinRequestDetailsModal('${escapeHtml(s.id)}')" class="btn btn-secondary" style="width:34px;height:34px;padding:0;font-size:13px;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;" title="Student Details">ℹ️</button>
-                        <button type="button" onclick="handleTeacherRemoveEnrollment('${escapeHtml(s.id)}','${escapeHtml(s.studentName)}')" class="btn btn-secondary" style="width:34px;height:34px;padding:0;font-size:13px;color:#e11d48;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;" title="Remove Student">🚪</button>
-                      </div>
-                    </div>
-                  `;
-                }).join('')}
-              </div>
-            </div>
-          ` : activeTeacherTab === 'tasks' ? (() => {
-            const scopedTasks = teacherTaskWeekScope === 'due_today'
-              ? weeklyTaskData.dueTodayTasks
-              : teacherTaskWeekScope === 'overdue'
-                ? weeklyTaskData.overdueTasks
-                : teacherTaskWeekScope === 'completed_week'
-                  ? weeklyTaskData.completedThisWeekTasks
-                  : teacherTaskWeekScope === 'all_history'
-                    ? clsTasks
-                    : weeklyTaskData.activeTasks;
-
-            const groupedAssignments = getGroupedClassroomAssignments(scopedTasks, clsTasks);
-            const studentFilteredTasks = scopedTasks.filter(t => {
-              if (teacherTaskStudentFilter && t.childId !== teacherTaskStudentFilter) return false;
-              if (teacherTaskStatusFilter === 'completed' && t.status !== 'completed') return false;
-              if (teacherTaskStatusFilter === 'submitted' && t.status !== 'submitted') return false;
-              if (teacherTaskStatusFilter === 'pending' && (t.status === 'completed' || t.status === 'submitted')) return false;
-              return true;
-            });
-            const selStudentTasks = teacherTaskStudentFilter ? scopedTasks.filter(t => t.childId === teacherTaskStudentFilter) : scopedTasks;
-            const selStudentCompletedWeek = teacherTaskStudentFilter
-              ? weeklyTaskData.completedThisWeekTasks.filter(t => t.childId === teacherTaskStudentFilter)
-              : weeklyTaskData.completedThisWeekTasks;
-            const stDone = teacherTaskWeekScope === 'active_week'
-              ? selStudentCompletedWeek.length
-              : selStudentTasks.filter(t => t.status === 'completed').length;
-            const stRev = selStudentTasks.filter(t => t.status === 'submitted').length;
-            const stPend = selStudentTasks.filter(t => t.status !== 'completed' && t.status !== 'submitted').length;
-
-            return `
-            <div style="display:flex;flex-direction:column;gap:12px;">
-              <!-- Row 1: View Toggle + Single Week/Due Dropdown -->
-              <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;">
-                <div style="display:inline-flex;background:var(--bg-surface-alt);padding:3px;border-radius:10px;border:1px solid var(--border-color);gap:4px;">
-                  <button type="button" onclick="teacherTaskViewMode='grouped';renderApp();" class="btn ${teacherTaskViewMode === 'grouped' ? 'btn-primary' : 'btn-secondary'}" style="height:32px;padding:0 12px;font-size:12px;font-weight:700;">
-                    📚 By Assignment (${groupedAssignments.length})
-                  </button>
-                  <button type="button" onclick="teacherTaskViewMode='student';renderApp();" class="btn ${teacherTaskViewMode === 'student' ? 'btn-primary' : 'btn-secondary'}" style="height:32px;padding:0 12px;font-size:12px;font-weight:700;">
-                    🎓 By Student
-                  </button>
-                </div>
-                <select onchange="teacherTaskWeekScope=this.value;if(this.value==='completed_week'&&(teacherTaskStatusFilter==='submitted'||teacherTaskStatusFilter==='pending')){teacherTaskStatusFilter='all';}else if((this.value==='active_week'||this.value==='due_today'||this.value==='overdue')&&teacherTaskStatusFilter==='completed'){teacherTaskStatusFilter='all';}renderApp();" title="Filter by Week or Due Date" style="height:36px;min-height:36px;box-sizing:border-box;padding:6px 12px;line-height:1.35;border:1px solid var(--border-color);border-radius:10px;font-size:12px;font-weight:700;font-family:inherit;background:var(--bg-surface);color:var(--text-main);">
-                  <option value="active_week" ${teacherTaskWeekScope === 'active_week' ? 'selected' : ''}>📅 Active Week (${weeklyTaskData.activeTasks.length})</option>
-                  <option value="due_today" ${teacherTaskWeekScope === 'due_today' ? 'selected' : ''}>🟡 Due Today (${weeklyTaskData.dueTodayTasks.length})</option>
-                  <option value="overdue" ${teacherTaskWeekScope === 'overdue' ? 'selected' : ''}>🔴 Overdue (${weeklyTaskData.overdueTasks.length})</option>
-                  <option value="completed_week" ${teacherTaskWeekScope === 'completed_week' ? 'selected' : ''}>✅ Done This Week (${weeklyTaskData.completedThisWeekTasks.length})</option>
-                  <option value="all_history" ${teacherTaskWeekScope === 'all_history' ? 'selected' : ''}>🗂️ All History (${clsTasks.length})</option>
-                </select>
-              </div>
-
-              ${teacherTaskViewMode === 'grouped' ? `
-                ${groupedAssignments.length === 0 ? `<div style="font-size:13px;color:var(--text-muted);padding:18px;text-align:center;border:1px dashed var(--border-color);border-radius:12px;">No tasks found in this view.</div>` : groupedAssignments.map(g => {
-                  const t = g.sample;
-                  const firstSt = store.getUserById(t.childId);
-                  const scopeLabel = g.total === 1
-                    ? `👤 ${escapeHtml(firstSt ? firstSt.name : '1 Student')} only`
-                    : (t.targetScope === 'all' ? `👥 Whole Class (${g.total})` : `🎯 ${g.total} Students`);
-                  const dueBadge = getClassroomDueBadgeHtml({ ...t, status: g.completed === g.total ? 'completed' : 'pending' });
-                  return `
-                    <div style="border:1px solid var(--border-color);border-radius:12px;padding:12px 14px;background:var(--bg-surface-alt);display:flex;flex-direction:column;gap:8px;">
-                      <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:8px;">
-                        <div>
-                          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-                            <span style="font-size:14px;font-weight:800;color:var(--text-main);">${t.subjectIcon || '📝'} ${escapeHtml(t.title)}</span>
-                            <span style="font-size:10.5px;font-weight:700;background:#eef2ff;color:#4f46e5;padding:2px 8px;border-radius:99px;">${scopeLabel}</span>
-                            ${dueBadge}
-                            <span style="font-size:11px;font-weight:700;color:#d97706;">⭐ +${t.points || 10} pts</span>
-                          </div>
-                          ${t.description ? `<div style="font-size:12px;color:var(--text-muted);margin-top:3px;">${escapeHtml(t.description)}</div>` : ''}
-                          <div style="font-size:11.5px;color:var(--text-muted);margin-top:4px;">
-                            ${escapeHtml(t.subjectName || '')} • ${escapeHtml(t.taskTypeName || t.category || 'Task')} • Due: ${escapeHtml(t.date || '')}
-                          </div>
-                          ${t.attachmentUrl ? `<a href="${escapeHtml(t.attachmentUrl)}" target="_blank" rel="noopener noreferrer" style="font-size:11.5px;color:#4f46e5;font-weight:700;display:inline-block;margin-top:4px;">📎 Open Worksheet Link</a>` : ''}
-                        </div>
-                        <div style="display:flex;gap:6px;align-items:center;">
-                          <button onclick="openTaskBatchStudentsModal('${escapeHtml(g.key)}')" class="btn btn-primary" style="font-size:11.5px;padding:6px 10px;">
-                            👥 Track &amp; Review (${g.total})
-                          </button>
-                          <button onclick="handleDeleteTaskBatch('${escapeHtml(g.key)}')" class="btn btn-secondary" style="font-size:11.5px;padding:6px 8px;color:#dc2626;" title="Delete Unfinished Tasks">🗑️</button>
-                        </div>
-                      </div>
-                      <div style="display:flex;flex-wrap:wrap;gap:8px;font-size:11.5px;font-weight:700;padding-top:6px;border-top:1px solid var(--border-color);">
-                        <span style="color:#059669;">✅ ${g.completed} Done</span>
-                        <span style="color:#6d28d9;">🔔 ${g.submitted} Review</span>
-                        <span style="color:#b45309;">⏳ ${g.pending} Pending</span>
-                      </div>
-                    </div>
-                  `;
-                }).join('')}
-              ` : `
-                <!-- Row 2: Unified Student Selector + Interactive Status Count Pills -->
-                <div style="display:flex;flex-direction:column;gap:8px;background:var(--bg-surface-alt);padding:10px 12px;border-radius:12px;border:1px solid var(--border-color);">
-                  <div style="position:relative;width:100%;">
-                    <button type="button" onclick="toggleTeacherStudentDropdown()" style="width:100%;height:36px;padding:0 12px;border:1px solid var(--border-color);border-radius:9px;font-size:12.5px;font-family:inherit;background:var(--bg-surface);color:var(--text-main);display:flex;align-items:center;justify-content:space-between;cursor:pointer;font-weight:700;">
-                      <span>${teacherTaskStudentFilter ? `🎓 ${escapeHtml((activeStudents.find(s => s.studentId === teacherTaskStudentFilter) || {}).studentName || 'Student')}` : `👥 All Enrolled Students (${activeStudents.length})`}</span>
-                      <span style="font-size:11px;color:var(--text-muted);">▾</span>
-                    </button>
-                    <div id="teacher-student-dropdown-menu" style="display:none;position:absolute;top:40px;left:0;right:0;z-index:50;background:var(--bg-surface);border:1px solid var(--border-color);border-radius:10px;box-shadow:0 12px 28px rgba(15,23,42,0.16);padding:6px;flex-direction:column;gap:4px;">
-                      <input id="teacher-student-dropdown-search" type="text" oninput="filterTeacherStudentDropdown(this.value)" placeholder="🔍 Search student name..." style="width:100%;height:34px;padding:0 9px;border:1px solid var(--border-color);border-radius:7px;font-size:12px;font-family:inherit;background:var(--bg-surface-alt);box-sizing:border-box;">
-                      <div style="max-height:170px;overflow-y:auto;display:flex;flex-direction:column;gap:2px;">
-                        <button type="button" class="teacher-student-dd-item" data-label="all enrolled students" onclick="selectTeacherStudentFromDropdown('')" style="width:100%;text-align:left;padding:7px 9px;border:none;border-radius:7px;font-size:12px;font-family:inherit;cursor:pointer;display:flex;justify-content:space-between;align-items:center;background:${!teacherTaskStudentFilter ? '#eef2ff' : 'transparent'};color:${!teacherTaskStudentFilter ? '#4f46e5' : 'var(--text-main)'};font-weight:${!teacherTaskStudentFilter ? '800' : '600'};">
-                          <span>👥 All Enrolled Students (${activeStudents.length})</span>
-                          ${!teacherTaskStudentFilter ? '<span>✓</span>' : ''}
-                        </button>
-                        ${activeStudents.map(s => {
-                          const isSel = teacherTaskStudentFilter === s.studentId;
-                          return `
-                            <button type="button" class="teacher-student-dd-item" data-label="${escapeHtml(s.studentName)} ${escapeHtml(s.parentName)}" onclick="selectTeacherStudentFromDropdown('${escapeHtml(s.studentId)}')" style="width:100%;text-align:left;padding:7px 9px;border:none;border-radius:7px;font-size:12px;font-family:inherit;cursor:pointer;display:flex;justify-content:space-between;align-items:center;background:${isSel ? '#eef2ff' : 'transparent'};color:${isSel ? '#4f46e5' : 'var(--text-main)'};font-weight:${isSel ? '800' : '600'};">
-                              <span>🎓 ${escapeHtml(s.studentName)} <span style="font-size:10.5px;color:var(--text-muted);font-weight:500;">(${escapeHtml(s.parentName)})</span></span>
-                              ${isSel ? '<span>✓</span>' : ''}
-                            </button>
-                          `;
-                        }).join('')}
-                      </div>
-                    </div>
-                  </div>
-                  <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
-                    ${[
-                      { id: 'all', label: `All (${selStudentTasks.length})` },
-                      { id: 'submitted', label: `🔔 Review (${stRev})` },
-                      { id: 'pending', label: `⏳ Pending (${stPend})` },
-                      { id: 'completed', label: `✅ Done (${stDone})` }
-                    ].map(f => `
-                      <button type="button" onclick="if('${f.id}'==='completed'&&teacherTaskWeekScope==='active_week'){teacherTaskWeekScope='completed_week';}else if(('${f.id}'==='submitted'||'${f.id}'==='pending')&&teacherTaskWeekScope==='completed_week'){teacherTaskWeekScope='active_week';}teacherTaskStatusFilter='${f.id}';renderApp();" class="btn ${teacherTaskStatusFilter === f.id ? 'btn-primary' : 'btn-secondary'}" style="height:32px;padding:0 11px;font-size:11.5px;font-weight:700;border-radius:99px;">${f.label}</button>
-                    `).join('')}
-                  </div>
-                </div>
-
-                ${studentFilteredTasks.length === 0 ? `<div style="font-size:13px;color:var(--text-muted);padding:16px;">No matching tasks found for this filter.</div>` : studentFilteredTasks.map(t => {
-                  const st = store.getUserById(t.childId);
-                  return `
-                    <div style="border:1px solid var(--border-color);border-radius:12px;padding:10px 12px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;">
-                      <div>
-                        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:13.5px;font-weight:800;">
-                          <span>${t.subjectIcon || '📝'} ${escapeHtml(t.title)}</span>
-                          ${getClassroomDueBadgeHtml(t)}
-                          <span style="font-size:11px;color:#d97706;">(⭐ +${t.points || 10} pts)</span>
-                        </div>
-                        ${t.description ? `<div style="font-size:11.5px;color:var(--text-muted);margin-top:2px;">${escapeHtml(t.description)}</div>` : ''}
-                        <div style="font-size:11.5px;color:var(--text-muted);margin-top:2px;">
-                          Student: <strong>${escapeHtml(st ? st.name : 'Student')}</strong> • Due: ${escapeHtml(t.date || '')} • Status: <strong>${escapeHtml(t.status)}</strong>
-                        </div>
-                      </div>
-                      <div style="display:flex;gap:6px;align-items:center;">
-                        ${t.status === 'submitted' ? `
-                          <button onclick="handleTeacherApproveTask('${escapeHtml(t.id)}')" class="btn btn-primary" style="font-size:11.5px;padding:5px 10px;">✓ Approve</button>
-                          <button onclick="handleTeacherRevisionTask('${escapeHtml(t.id)}')" class="btn btn-secondary" style="font-size:11.5px;padding:5px 8px;">↩️</button>
-                        ` : ''}
-                        ${t.status !== 'completed' ? `<button onclick="handleDeleteSingleClassroomTask('${escapeHtml(t.id)}','${escapeHtml(t.title)}')" class="btn btn-secondary" style="font-size:11.5px;padding:5px 8px;color:#dc2626;" title="Delete Task">🗑️</button>` : ''}
-                      </div>
-                    </div>
-                  `;
-                }).join('')}
-              `}
-            </div>
-            `;
-          })() : activeTeacherTab === 'notices' ? `
-            ${renderTeacherNoticesTab(notices)}
-          ` : activeTeacherTab === 'analytics' ? `
-            ${renderClassroomReportsCenter(activeCls, activeStudents, clsTasks, reports)}
-          ` : `
-            <div style="display:flex;flex-direction:column;gap:12px;">
-              <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;">
-                <div style="display:flex;flex-wrap:wrap;gap:8px;">
-                  <button onclick="openSendProgressReportModal()" class="btn btn-primary" style="font-size:12px;">📄 Publish Progress Report to Parent</button>
-                  <button onclick="exportClassroomCsv()" class="btn btn-secondary" style="font-size:12px;">⬇️ Export CSV Report</button>
-                </div>
-              </div>
-
-              ${reports.length > 0 ? `
-                <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;background:var(--bg-surface-alt);padding:9px 12px;border-radius:12px;border:1px solid var(--border-color);">
-                  <input type="text" value="${escapeHtml(teacherParentCardSearch)}" oninput="filterTeacherParentCardsList(this.value)" placeholder="🔍 Search student, period, or remarks..." style="flex:1;min-width:190px;height:36px;box-sizing:border-box;padding:0 12px;border:1px solid var(--border-color);border-radius:9px;font-size:12.5px;font-family:inherit;background:var(--bg-surface);color:var(--text-main);">
-                  <div style="display:flex;gap:5px;flex-wrap:wrap;">
-                    ${[
-                      { id: 'all', label: `All (${reports.length})` },
-                      { id: 'awaiting', label: `⏳ Awaiting (${reports.filter(r => !r.acknowledgedByParent).length})` },
-                      { id: 'signed', label: `✍️ Signed (${reports.filter(r => r.acknowledgedByParent).length})` }
-                    ].map(f => `
-                      <button type="button" onclick="teacherParentCardStatusFilter='${f.id}';renderApp();" class="btn ${teacherParentCardStatusFilter === f.id ? 'btn-primary' : 'btn-secondary'}" style="height:32px;padding:0 10px;font-size:11.5px;font-weight:700;border-radius:99px;">${f.label}</button>
-                    `).join('')}
-                  </div>
-                </div>
-              ` : ''}
-
-              ${reports.length === 0 ? `<div style="font-size:13px;color:var(--text-muted);">No progress reports published yet.</div>` : (() => {
-                const q = teacherParentCardSearch.trim().toLowerCase();
-                let anyVisible = false;
-                const cardsHtml = reports.map(r => {
-                  const statusKey = r.acknowledgedByParent ? 'signed' : 'awaiting';
-                  const searchStr = `${r.studentName || ''} ${r.periodLabel || ''} ${r.remarks || ''}`;
-                  const matchesStatus = teacherParentCardStatusFilter === 'all' || statusKey === teacherParentCardStatusFilter;
-                  const matchesSearch = !q || searchStr.toLowerCase().includes(q);
-                  const isVisible = matchesStatus && matchesSearch;
-                  if (isVisible) anyVisible = true;
-                  return `
-                    <div class="teacher-parent-card-item" data-status="${statusKey}" data-search="${escapeHtml(searchStr)}" style="border:1px solid var(--border-color);border-radius:12px;padding:12px 14px;display:${isVisible ? 'flex' : 'none'};flex-direction:column;gap:8px;background:var(--bg-surface);">
-                      <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;">
-                        <div style="font-size:14px;font-weight:800;color:var(--text-main);">${escapeHtml(r.studentName)} — ${escapeHtml(r.periodLabel)}</div>
-                        <span style="font-size:11px;font-weight:800;padding:3px 9px;border-radius:99px;background:${r.acknowledgedByParent ? '#ecfdf5' : '#fffbeb'};color:${r.acknowledgedByParent ? '#059669' : '#b45309'};border:1px solid ${r.acknowledgedByParent ? '#a7f3d0' : '#fde68a'};">
-                          ${r.acknowledgedByParent ? '✍️ Signed by Parent' : '⏳ Awaiting Parent Sign-off'}
-                        </span>
-                      </div>
-                      <div style="font-size:12.5px;color:var(--text-muted);line-height:1.45;">"${escapeHtml(r.remarks)}"</div>
-                      ${!r.acknowledgedByParent ? `
-                        <div style="display:flex;justify-content:flex-end;gap:6px;padding-top:8px;border-top:1px solid var(--border-color);">
-                          <button type="button" onclick="openSendProgressReportModal(null, '${escapeHtml(r.id)}')" class="btn btn-secondary" style="height:32px;padding:0 11px;font-size:11.5px;font-weight:700;display:inline-flex;align-items:center;gap:4px;">✏️ Edit</button>
-                          <button type="button" onclick="handleDeleteProgressReport('${escapeHtml(r.id)}', '${escapeHtml(r.studentName)}')" class="btn btn-secondary" style="height:32px;padding:0 11px;font-size:11.5px;font-weight:700;color:#dc2626;display:inline-flex;align-items:center;gap:4px;">🗑️ Delete</button>
-                        </div>
-                      ` : ''}
-                    </div>
-                  `;
-                }).join('');
-                return `<div id="teacher-parent-cards-empty" style="display:${anyVisible ? 'none' : 'block'};font-size:13px;color:var(--text-muted);padding:18px;text-align:center;border:1px dashed var(--border-color);border-radius:12px;">No matching progress cards found.</div>${cardsHtml}`;
-              })()}
-            </div>
-          `}
-            </div>
-          `}
-        </main>
+        <main class="dashboard-content">${mainBody}</main>
       </div>
     </div>
   `;
