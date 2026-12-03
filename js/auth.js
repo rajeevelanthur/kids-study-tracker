@@ -56,49 +56,53 @@ function renderLandingAuthPage(container) {
   }
   const selectedUser = store.getUserById(selectedLoginUserId) || familyUsers[0] || null;
 
+  const isCreateMode = authTab === 'register_family' || authTab === 'register_teacher';
+  const classroomEnabled = typeof isClassroomFeatureEnabled === 'function' && isClassroomFeatureEnabled();
+
   container.innerHTML = `
     <div class="auth-page-container">
       <div class="auth-wrapper">
         ${(typeof CURRENT_ENV_KEY !== 'undefined' && CURRENT_ENV_KEY === 'demo') ? `
-          <div style="display: flex; justify-content: center; margin-bottom: 8px;">
-            <span style="font-size: 11px; font-weight: 700; color: #d97706; background: #fffbeb; border: 1px solid #fde68a; padding: 2px 10px; border-radius: 99px;">
-              🧪 Showcase &amp; Staging Portal (Demo Environment)
-            </span>
+          <div class="auth-m-demo-badge-row">
+            <span class="auth-m-demo-badge">🧪 Demo Environment</span>
           </div>
         ` : ''}
 
-        <div class="landing-hero">
-          <div class="landing-icon">🎓</div>
-          <h2 class="landing-title">Kids Study Tracker</h2>
-          <p class="landing-subtitle">Kerala State &amp; CBSE Syllabus (Classes 1 - 12 / Plus Two) • Multi-Family Study &amp; Rewards Portal</p>
-
-          <div class="auth-tabs-nav">
-            <button class="auth-tab-btn ${authTab === 'signin' ? 'active' : ''}" onclick="switchAuthTab('signin')">
-              🔑 Sign In
-            </button>
-            <button class="auth-tab-btn ${authTab === 'register_family' ? 'active' : ''}" onclick="switchAuthTab('register_family')">
-              🏡 Register Family
-            </button>
-            ${typeof isClassroomFeatureEnabled === 'function' && isClassroomFeatureEnabled() ? `
-            <button class="auth-tab-btn ${authTab === 'register_teacher' ? 'active' : ''}" onclick="switchAuthTab('register_teacher')">
-              🧑‍🏫 Teacher
-            </button>
-            ` : ''}
-          </div>
+        <div class="auth-m-brand">
+          <div class="auth-m-logo">🎓</div>
+          <h2 class="auth-m-title">Kids Study Tracker</h2>
+          <p class="auth-m-tagline">Smart Study &amp; Classroom Portal &bull; Classes 1&ndash;12</p>
         </div>
 
-        ${pendingRegistration
-          ? renderEmailVerificationPendingCard()
-          : (authTab === 'signin'
-              ? renderSignInView(currentFamily, familyUsers, selectedUser)
-              : (authTab === 'register_teacher'
-                  ? renderRegisterTeacherCard()
-                  : renderRegisterFamilyCard()))
-        }
+        <div class="auth-m-card">
+          ${pendingRegistration ? '' : `
+            <div class="auth-m-seg">
+              <button type="button" class="auth-m-seg-btn ${!isCreateMode ? 'active' : ''}" onclick="switchAuthTab('signin')">
+                Sign In
+              </button>
+              <button type="button" class="auth-m-seg-btn ${isCreateMode ? 'active' : ''}" onclick="switchAuthTab('${authTab === 'register_teacher' && classroomEnabled ? 'register_teacher' : 'register_family'}')">
+                Create Account
+              </button>
+            </div>
+          `}
 
-        <div style="margin-top: 10px; padding-top: 6px; text-align: center;">
-          <button type="button" onclick="openSuperAdminLoginModal()" style="background: none; border: none; cursor: pointer; font-size: 11.5px; color: var(--slate-400); font-weight: 600; display: inline-flex; align-items: center; gap: 4px; transition: color 0.2s;" onmouseover="this.style.color='var(--primary)'" onmouseout="this.style.color='var(--slate-400)'">
-            <span>🛡️</span> <span>Platform Super Admin</span>
+          ${pendingRegistration
+            ? renderEmailVerificationPendingCard()
+            : (authTab === 'signin'
+                ? renderSignInView(currentFamily, familyUsers, selectedUser)
+                : (authTab === 'register_teacher' && classroomEnabled
+                    ? renderRegisterTeacherCard()
+                    : renderRegisterFamilyCard()))
+          }
+        </div>
+
+        <div class="auth-m-footer-row">
+          <button type="button" class="btn-theme-pill auth-m-theme-btn" onclick="openThemeModal()" title="Switch Color Theme">
+            🎨 <span>Theme</span>
+          </button>
+          <span class="auth-m-footer-sep">&bull;</span>
+          <button type="button" class="auth-m-super-admin-btn" onclick="openSuperAdminLoginModal()">
+            Platform Super Admin
           </button>
         </div>
       </div>
@@ -126,152 +130,150 @@ function renderFamilyCodeEntryCard() {
 
   if (!families || families.length === 0) {
     return `
-      <div class="auth-card" style="max-width: 440px; margin: 0 auto; text-align: center;">
-        <div style="font-size: 40px; margin-bottom: 8px;">🏡✨</div>
-        <h3 style="font-size: 18px; font-weight: 800; color: var(--slate-900); margin-bottom: 6px;">
-          Welcome to Kids Study Tracker!
-        </h3>
-        <p style="font-size: 13px; color: var(--slate-600); margin-bottom: 20px; line-height: 1.5;">
-          No families are registered in the cloud database yet. Create your private family workspace to start tracking studies and rewards!
-        </p>
-
-        <button type="button" class="btn btn-primary" onclick="switchAuthTab('register_family')" style="width: 100%; padding: 13px; font-size: 15px; font-weight: 700;">
-          ✨ Register Your Family
+      <div style="text-align: center;">
+        <h3 class="auth-m-heading">Welcome!</h3>
+        <p class="auth-m-sub">No workspaces registered yet. Create your Family or Teacher account to get started.</p>
+        <button type="button" class="auth-m-cta" onclick="switchAuthTab('register_family')">
+          Create Account &rarr;
         </button>
-
-        <div style="margin-top: 18px; font-size: 12px; color: var(--slate-500);">
-          ${typeof CURRENT_ENV_CONFIG !== 'undefined' ? `${CURRENT_ENV_CONFIG.badge} (${CURRENT_ENV_CONFIG.projectId}) Connected` : '☁️ Cloud Connected'}
-        </div>
       </div>
     `;
   }
 
   return `
-    <div class="auth-card" style="max-width: 440px; margin: 0 auto; text-align: center;">
-      <div style="font-size: 28px; margin-bottom: 4px;">🏡</div>
-      <h3 style="font-size: 16px; font-weight: 800; color: var(--slate-900); margin-bottom: 4px;">
-        Enter Family or Teacher Code
-      </h3>
-      <p style="font-size: 12px; color: var(--slate-600); margin-bottom: 12px; line-height: 1.4;">
-        Enter your Family Code (<strong>KIDS...</strong>) or Teacher Code (<strong>TCH...</strong>) to access your portal.
-      </p>
+    <div>
+      <h3 class="auth-m-heading">Welcome back</h3>
+      <p class="auth-m-sub">Enter your Workspace Code (starts with KIDS or TCH)</p>
 
       <form onsubmit="handleVerifyFamilyCode(event)">
-        <div class="form-group" style="margin-bottom: 12px;">
-          <input 
-            type="text" 
-            id="family-code-input-field" 
-            class="form-input" 
-            style="text-align: center; font-size: 18px; font-weight: 800; letter-spacing: 2px; text-transform: uppercase; padding: 9px 12px; border: 2px solid var(--primary);" 
-            placeholder="${isDemo ? 'e.g. KIDS101 or TCH...' : 'Family / Teacher Code'}" 
-            required 
-            autofocus 
+        <div class="form-group">
+          <label class="form-label">Workspace Code</label>
+          <input
+            type="text"
+            id="family-code-input-field"
+            class="form-input auth-m-code-input"
+            placeholder="${isDemo ? 'KIDS101 or TCH464' : 'Enter KIDS or TCH code'}"
+            required
+            autofocus
           />
         </div>
 
-        <button type="submit" class="btn btn-primary" style="width: 100%; padding: 11px; font-size: 14px; font-weight: 700;">
-          Continue to Portal ➔
+        <button type="submit" class="auth-m-cta">
+          Continue &rarr;
         </button>
       </form>
 
       ${isDemo ? `
-        <div style="margin-top: 12px; padding: 8px 10px; background: #fffbeb; border-radius: var(--radius-sm); border: 1px dashed #f59e0b; font-size: 11.5px; color: #92400e; line-height: 1.4; text-align: left;">
-          💡 <strong>Demo Codes for Testing:</strong><br/>
-          • Enter <strong>KIDS101</strong> (Rajeev's Family - Arjun &amp; Ananya)<br/>
-          • Enter <strong>KIDS202</strong> (Anand's Family - Rahul)
+        <div class="auth-m-demo-row">
+          <span class="auth-m-demo-lbl">Demo:</span>
+          <button type="button" class="auth-m-demo-chip" onclick="quickDemoCodeLogin('KIDS101')">KIDS101</button>
+          <button type="button" class="auth-m-demo-chip" onclick="quickDemoCodeLogin('KIDS202')">KIDS202</button>
+          <button type="button" class="auth-m-demo-chip" onclick="quickDemoCodeLogin('TCH464')">TCH464</button>
         </div>
       ` : ''}
-
-      <div style="margin-top: 12px; font-size: 12px; color: var(--slate-600);">
-        Don't have a family workspace yet? 
-        <a href="javascript:void(0)" onclick="switchAuthTab('register_family')" style="color: var(--primary); font-weight: 700; text-decoration: none;">
-          Register Here
-        </a>
-      </div>
     </div>
   `;
 }
 
+function quickDemoCodeLogin(code) {
+  const input = document.getElementById('family-code-input-field');
+  if (input) input.value = code;
+  handleVerifyFamilyCode({ preventDefault: () => {} });
+}
+
 /**
- * Private Family Member Profiles Screen
+ * Private Family & Teacher Member Profiles PIN Screen
  */
 function renderFamilyProfilesCard(currentFamily, familyUsers, selectedUser) {
-  return `
-    <div class="auth-card">
-      <!-- Verified Family Banner with Change Code Option -->
-      <div class="family-info-banner" style="margin-bottom: 10px;">
-        <div>
-          <span style="font-size: 10.5px; font-weight: 700; color: #15803d; text-transform: uppercase; letter-spacing: 0.5px;">${currentFamily.type === 'teacher' ? 'Teacher Workspace' : 'Family Workspace'}</span>
-          <div style="font-size: 15px; font-weight: 800; color: #14532d;">${currentFamily.type === 'teacher' ? '🧑‍🏫' : '🏡'} ${escapeHtml(currentFamily.name)}</div>
-        </div>
-        <div style="display: flex; align-items: center; gap: 6px;">
-          <span class="family-code-badge">${currentFamily.code}</span>
-          <button 
-            type="button" 
-            class="btn btn-outline-primary" 
-            style="padding: 3px 8px; font-size: 10.5px; background: #ffffff;" 
-            onclick="handleChangeFamilyCode()" 
-            title="Switch or enter a different Family or Teacher Code"
-          >
-            🔄 ${currentFamily.type === 'teacher' ? 'Switch Account' : 'Switch Family'}
-          </button>
-        </div>
-      </div>
+  const isTeacherWs = currentFamily.type === 'teacher';
+  const isDemo = (typeof CURRENT_ENV_KEY !== 'undefined' && CURRENT_ENV_KEY === 'demo');
+  const teacherSubtitle = isTeacherWs && selectedUser
+    ? (selectedUser.isFreelancer || currentFamily.isFreelancer
+        ? 'Freelance Educator'
+        : (currentFamily.institutionCode ? 'Verified Institution Teacher' : 'Teacher Workspace'))
+    : '';
 
-      <!-- Member Profile Selection -->
-      <div style="font-size: 12.5px; font-weight: 700; color: var(--slate-900); margin-bottom: 4px;">
-        Select Profile to Sign In:
+  return `
+    <div>
+      <div class="auth-m-ws-head">
+        <div class="auth-m-ws-title">
+          <span>${isTeacherWs ? '🏫' : '🏡'}</span>
+          <span class="auth-m-ws-name">${escapeHtml(currentFamily.name)}</span>
+          <span class="auth-m-ws-code ${isTeacherWs ? 'is-teacher' : ''}">${escapeHtml(currentFamily.code)}</span>
+        </div>
+        <button type="button" class="auth-m-switch-link" onclick="handleChangeFamilyCode()" title="Switch Family or Teacher Code">
+          Switch
+        </button>
       </div>
 
       ${familyUsers.length === 0 ? `
-        <div style="text-align: center; padding: 16px 12px; background: var(--slate-50); border-radius: var(--radius-sm); border: 1px dashed var(--slate-300); margin: 8px 0;">
-          <p style="font-size: 12px; color: var(--slate-500); margin: 0;">No profiles found for this family. Please register or switch family.</p>
+        <div style="text-align: center; padding: 16px 12px; background: var(--slate-50); border-radius: 12px; border: 1px dashed var(--slate-300); margin: 8px 0;">
+          <p style="font-size: 12px; color: var(--slate-500); margin: 0;">No profiles found for this workspace.</p>
+        </div>
+      ` : (isTeacherWs && selectedUser ? `
+        <div class="auth-m-teacher-card">
+          <div class="auth-m-teacher-avatar">${selectedUser.avatar || '🧑‍🏫'}</div>
+          <div>
+            <div class="auth-m-teacher-name">${escapeHtml(selectedUser.name)}</div>
+            <div class="auth-m-teacher-role">${escapeHtml(teacherSubtitle)}</div>
+          </div>
         </div>
       ` : `
+        <div style="font-size: 12.5px; font-weight: 700; color: #0f172a; margin-bottom: 6px;">Select Profile</div>
         <div class="user-select-grid">
           ${familyUsers.map(u => `
             <div class="user-select-card ${selectedUser && u.id === selectedUser.id ? 'selected' : ''}" onclick="selectLoginUser('${u.id}')">
               <div class="user-select-avatar">${u.avatar || '👤'}</div>
               <div class="user-select-name">${escapeHtml(u.name)}</div>
-              <span class="user-select-badge">${u.role === 'parent' ? '👨‍👩‍👧 Parent' : `Class ${u.grade}`}</span>
+              <span class="user-select-badge">${u.role === 'parent' ? 'Parent' : `Class ${u.grade}`}</span>
             </div>
           `).join('')}
         </div>
-      `}
+      `)}
 
-      <!-- PIN Verification -->
       ${selectedUser ? `
         <form onsubmit="handleSignInSubmit(event)">
-          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
-            <span style="font-size: 12.5px; font-weight: 700; color: var(--slate-900);">
-              Enter 4-digit PIN for ${escapeHtml(selectedUser.name)}:
-            </span>
-            ${(typeof CURRENT_ENV_KEY !== 'undefined' && CURRENT_ENV_KEY === 'demo') ? `
-              <span style="font-size: 11px; color: #b45309; background: #fffbeb; padding: 2px 7px; border-radius: 4px; border: 1px dashed #f59e0b;">
-                PIN: <strong>${selectedUser.pin || '1234'}</strong>
+          <div class="auth-m-pin-head">
+            <span class="auth-m-pin-label">Enter 4-Digit PIN</span>
+            ${isDemo ? `
+              <span style="font-size: 11px; color: #b45309; background: #fffbeb; padding: 2px 7px; border-radius: 99px; border: 1px dashed #f59e0b;">
+                Demo PIN: <strong>${escapeHtml(selectedUser.pin || '1234')}</strong>
               </span>
             ` : ''}
           </div>
 
-          <div class="pin-input-box">
-            <input 
-              type="password" 
-              id="login-pin-input" 
-              class="pin-display-input" 
-              maxlength="4" 
-              inputmode="numeric" 
-              placeholder="••••" 
-              value="${(typeof CURRENT_ENV_KEY !== 'undefined' && CURRENT_ENV_KEY === 'demo') ? (selectedUser.pin || '') : ''}" 
-              required 
-              autofocus 
-            />
-          </div>
+          <input
+            type="password"
+            id="login-pin-input"
+            class="auth-m-pin-input"
+            maxlength="4"
+            inputmode="numeric"
+            placeholder="••••"
+            value="${isDemo ? escapeHtml(selectedUser.pin || '') : ''}"
+            required
+            autofocus
+          />
 
-          <button type="submit" class="btn btn-primary" style="font-size: 14px; font-weight: 700; padding: 11px; width: 100%; border-radius: var(--radius-sm); box-shadow: 0 2px 4px rgba(5, 150, 105, 0.2);">
-            🚀 Sign In as ${escapeHtml(selectedUser.name)}
+          <button type="submit" class="auth-m-cta">
+            ${isTeacherWs ? 'Unlock Teacher Portal &rarr;' : 'Unlock Dashboard &rarr;'}
           </button>
         </form>
       ` : ''}
+    </div>
+  `;
+}
+
+function renderAuthRoleSelector(activeRole) {
+  const classroomEnabled = typeof isClassroomFeatureEnabled === 'function' && isClassroomFeatureEnabled();
+  if (!classroomEnabled) return '';
+  return `
+    <div class="auth-m-role-grid">
+      <button type="button" class="auth-m-role-btn ${activeRole === 'family' ? 'active' : ''}" onclick="switchAuthTab('register_family')">
+        <span>🏡</span> <span>Family / Parent</span>
+      </button>
+      <button type="button" class="auth-m-role-btn ${activeRole === 'teacher' ? 'active' : ''}" onclick="switchAuthTab('register_teacher')">
+        <span>🧑‍🏫</span> <span>Teacher / Educator</span>
+      </button>
     </div>
   `;
 }
@@ -281,56 +283,17 @@ function renderFamilyProfilesCard(currentFamily, familyUsers, selectedUser) {
  */
 function renderRegisterFamilyCard() {
   return `
-    <div class="auth-card">
-      <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 8px;">
-        <span style="font-size: 28px;">🏡</span>
-        <div>
-          <h3 style="font-size: 18px; font-weight: 800; color: var(--slate-900); margin: 0;">
-            Register New Family Workspace
-          </h3>
-          <p style="font-size: 13px; color: var(--slate-600); margin: 0;">
-            Creates a private, isolated workspace with a unique Family Code.
-          </p>
-        </div>
-      </div>
-
-      <div style="background: var(--slate-50); border-left: 4px solid var(--primary); padding: 10px 14px; border-radius: 4px; margin: 14px 0 18px; font-size: 13px; color: var(--slate-700);">
-        💡 As Parent Admin, you will manage tasks, approve completed work, and add your children's profiles inside your dashboard.
-      </div>
-
+    <div>
+      ${renderAuthRoleSelector('family')}
       <form onsubmit="handleRegisterFamilySubmit(event)">
         <div class="form-group">
-          <label class="form-label">Family Name</label>
-          <input 
-            type="text" 
-            name="familyName" 
-            class="form-input" 
-            placeholder="e.g. Suresh's Family, The Varmas" 
-            required 
-          />
+          <label class="form-label">Family Name <span style="color: #dc2626;">*</span></label>
+          <input type="text" name="familyName" class="form-input" placeholder="e.g. Suresh's Family, The Varmas" required />
         </div>
 
         <div class="form-group">
-          <label class="form-label">Parent / Admin Full Name</label>
-          <input 
-            type="text" 
-            name="parentName" 
-            class="form-input" 
-            placeholder="e.g. Suresh Kumar, Deepa" 
-            required 
-          />
-        </div>
-
-        <div class="form-group">
-          <label class="form-label">Parent Email Address <span style="color: #dc2626;">*</span></label>
-          <input 
-            type="email" 
-            name="parentEmail" 
-            class="form-input" 
-            placeholder="e.g. parent@gmail.com" 
-            required 
-          />
-          <small style="color: var(--slate-500); font-size: 11px;">🔒 We'll send a one-time verification link to secure your workspace &amp; recover PIN if needed.</small>
+          <label class="form-label">Parent / Admin Full Name <span style="color: #dc2626;">*</span></label>
+          <input type="text" name="parentName" class="form-input" placeholder="e.g. Suresh Kumar" required />
         </div>
 
         <div class="form-group">
@@ -344,59 +307,46 @@ function renderRegisterFamilyCard() {
           </select>
         </div>
 
-        <div class="form-group">
-          <label class="form-label">Set Parent Admin 4-digit PIN</label>
-          <input 
-            type="password" 
-            name="pin" 
-            class="form-input" 
-            maxlength="4" 
-            inputmode="numeric" 
-            placeholder="e.g. 5678" 
-            value="${(typeof CURRENT_ENV_KEY !== 'undefined' && CURRENT_ENV_KEY === 'demo') ? '1234' : ''}" 
-            required 
-          />
-          <small style="color: var(--slate-500); font-size: 11px;">This PIN secures parent controls like assigning tasks & approving completions.</small>
+        <div class="auth-m-two-col">
+          <div class="form-group">
+            <label class="form-label">Email Address <span style="color: #dc2626;">*</span></label>
+            <input type="email" name="parentEmail" class="form-input" placeholder="e.g. parent@gmail.com" required />
+          </div>
+          <div class="form-group">
+            <label class="form-label">4-Digit PIN <span style="color: #dc2626;">*</span></label>
+            <input
+              type="password"
+              name="pin"
+              class="form-input"
+              maxlength="4"
+              inputmode="numeric"
+              placeholder="e.g. 5678"
+              value="${(typeof CURRENT_ENV_KEY !== 'undefined' && CURRENT_ENV_KEY === 'demo') ? '1234' : ''}"
+              required
+            />
+          </div>
         </div>
 
-        <button type="submit" id="reg-submit-btn" class="btn btn-success" style="font-size: 15px; padding: 14px; width: 100%; margin-top: 10px; font-weight: 700;">
-          ✉️ Verify Email &amp; Create Family ➔
+        <button type="submit" id="reg-submit-btn" class="auth-m-cta" style="margin-top: 4px;">
+          Verify Email &amp; Create Account &rarr;
         </button>
       </form>
-
-      <div style="margin-top: 18px; text-align: center; font-size: 13px; color: var(--slate-600);">
-        Already have a Family Code? 
-        <a href="javascript:void(0)" onclick="switchAuthTab('signin')" style="color: var(--primary); font-weight: 700; text-decoration: none;">
-          Sign In Here
-        </a>
-      </div>
     </div>
   `;
 }
 
 function renderRegisterTeacherCard() {
   return `
-    <div class="auth-card">
-      <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 8px;">
-        <span style="font-size: 28px;">🧑‍🏫</span>
-        <div>
-          <h3 style="font-size: 18px; font-weight: 800; color: var(--slate-900); margin: 0;">
-            Teacher &amp; Classroom Portal Registration
-          </h3>
-          <p style="font-size: 13px; color: var(--slate-600); margin: 0;">
-            Create your Teacher Workspace to get a unique Teacher Code (TCH...) &amp; manage classrooms.
-          </p>
-        </div>
-      </div>
-
-      <form onsubmit="handleRegisterTeacherSubmit(event)" style="margin-top: 14px;">
+    <div>
+      ${renderAuthRoleSelector('teacher')}
+      <form onsubmit="handleRegisterTeacherSubmit(event)">
         <div class="form-group">
-          <label class="form-label">Teacher Full Name <span style="color: #dc2626;">*</span></label>
+          <label class="form-label">Full Name <span style="color: #dc2626;">*</span></label>
           <input type="text" name="teacherName" class="form-input" placeholder="e.g. Deepa Menon" required />
         </div>
 
         <div class="form-group" id="reg-teacher-inst-code-group">
-          <label class="form-label">Institution ID / Code <span id="reg-teacher-inst-code-req" style="color: #dc2626;">*</span></label>
+          <label class="form-label">Institution ID <span id="reg-teacher-inst-code-req" style="color: #dc2626;">*</span></label>
           <input
             type="text"
             id="reg-teacher-inst-code"
@@ -407,15 +357,13 @@ function renderRegisterTeacherCard() {
             oninput="handleTeacherInstCodeInput(this.value)"
             required
           />
-          <div id="reg-teacher-inst-status" style="font-size: 11.5px; margin-top: 4px; min-height: 16px; color: var(--slate-500);">
+          <div id="reg-teacher-inst-status" style="font-size: 11px; margin-top: 4px; min-height: 15px; color: var(--slate-500);">
             Enter the 6-digit Institution Code provided by your school/centre.
           </div>
 
-          <div style="margin-top: 8px; padding: 9px 12px; border-radius: 10px; background: var(--bg-surface-alt, #f8fafc); border: 1px solid var(--border-color, #e2e8f0);">
-            <div style="font-size: 11.5px; color: var(--slate-600); margin-bottom: 5px;">
-              If you don't have the Institution ID:
-            </div>
-            <label style="display: inline-flex; align-items: center; gap: 8px; cursor: pointer; font-size: 13px; font-weight: 700; color: var(--slate-800);">
+          <div style="margin-top: 6px; padding: 7px 10px; border-radius: 10px; background: var(--bg-surface-alt, #f8fafc); border: 1px solid var(--border-color, #e2e8f0); display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;">
+            <span style="font-size: 11.5px; color: var(--slate-600);">No Institution ID?</span>
+            <label style="display: inline-flex; align-items: center; gap: 6px; cursor: pointer; font-size: 12.5px; font-weight: 700; color: var(--slate-800);">
               <input type="checkbox" id="reg-teacher-freelance-chk" name="isFreelancer" onchange="handleToggleTeacherFreelancer(this.checked)" />
               <span>Join as a Freelancer</span>
             </label>
@@ -432,7 +380,6 @@ function renderRegisterTeacherCard() {
             style="font-family: monospace; font-weight: 800; letter-spacing: 1px; background: #ecfdf5; color: #065f46; border-color: #a7f3d0;"
             readonly
           />
-          <small style="color: #047857; font-size: 11px;">✅ Unique Freelance ID assigned for your independent classroom workspace.</small>
         </div>
 
         <div class="form-group">
@@ -449,37 +396,30 @@ function renderRegisterTeacherCard() {
           />
         </div>
 
-        <div class="form-group">
-          <label class="form-label">Teacher Email Address <span style="color: #dc2626;">*</span></label>
-          <input type="email" name="teacherEmail" class="form-input" placeholder="e.g. teacher@gmail.com" required />
-          <small style="color: var(--slate-500); font-size: 11px;">🔒 We'll send your Teacher Code &amp; PIN after email verification.</small>
+        <div class="auth-m-two-col">
+          <div class="form-group">
+            <label class="form-label">Email Address <span style="color: #dc2626;">*</span></label>
+            <input type="email" name="teacherEmail" class="form-input" placeholder="e.g. teacher@gmail.com" required />
+          </div>
+          <div class="form-group">
+            <label class="form-label">4-Digit PIN <span style="color: #dc2626;">*</span></label>
+            <input
+              type="password"
+              name="pin"
+              class="form-input"
+              maxlength="4"
+              inputmode="numeric"
+              placeholder="e.g. 4321"
+              value="${(typeof CURRENT_ENV_KEY !== 'undefined' && CURRENT_ENV_KEY === 'demo') ? '1234' : ''}"
+              required
+            />
+          </div>
         </div>
 
-        <div class="form-group">
-          <label class="form-label">Set Teacher 4-digit PIN <span style="color: #dc2626;">*</span></label>
-          <input
-            type="password"
-            name="pin"
-            class="form-input"
-            maxlength="4"
-            inputmode="numeric"
-            placeholder="e.g. 4321"
-            value="${(typeof CURRENT_ENV_KEY !== 'undefined' && CURRENT_ENV_KEY === 'demo') ? '1234' : ''}"
-            required
-          />
-        </div>
-
-        <button type="submit" id="teacher-reg-submit-btn" class="btn btn-success" style="font-size: 15px; padding: 14px; width: 100%; margin-top: 8px; font-weight: 700;">
-          ✉️ Verify Email &amp; Create Teacher Account ➔
+        <button type="submit" id="teacher-reg-submit-btn" class="auth-m-cta" style="margin-top: 4px;">
+          Verify Email &amp; Create Account &rarr;
         </button>
       </form>
-
-      <div style="margin-top: 16px; text-align: center; font-size: 13px; color: var(--slate-600);">
-        Already have a Teacher Code (TCH...)?
-        <a href="javascript:void(0)" onclick="switchAuthTab('signin')" style="color: var(--primary); font-weight: 700; text-decoration: none;">
-          Sign In with Code &amp; PIN
-        </a>
-      </div>
     </div>
   `;
 }

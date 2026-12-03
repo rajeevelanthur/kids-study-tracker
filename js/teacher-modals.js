@@ -26,7 +26,7 @@ function openTeacherFormModal({
 
   const titleRow = uiTag('div', { style: 'display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:0;' }, [
     uiTag('h3', { style: 'margin:0;font-size:14.5px;font-weight:800;color:var(--text-main);' }, escapeHtml(title)),
-    badge ? uiTag('span', { style: 'font-size:10.5px;font-weight:700;color:#059669;background:#ecfdf5;padding:1px 7px;border-radius:99px;white-space:nowrap;' }, escapeHtml(badge)) : ''
+    badge ? uiTag('span', { style: 'font-size:10.5px;font-weight:700;color:var(--primary);background:var(--primary-light);padding:1px 7px;border-radius:99px;white-space:nowrap;' }, escapeHtml(badge)) : ''
   ]);
 
   const headerLeft = uiTag('div', { style: 'display:flex;align-items:center;gap:9px;min-width:0;' }, [

@@ -131,9 +131,9 @@ function renderChildWeeklyJourneyWidget({ currentWeek, week7Days, allTasks, comp
 
     if (isPast) {
       if (dayTasks.length > 0 && dayDone === dayTasks.length) {
-        bg = '#ecfdf5'; border = '#a7f3d0'; color = '#047857'; badgeText = '✓ Done';
+        bg = 'var(--success-light)'; border = 'var(--success)'; color = 'var(--success-dark)'; badgeText = '✓ Done';
       } else if (dayTasks.length > 0) {
-        bg = '#fffbeb'; border = '#fde68a'; color = '#b45309'; badgeText = `${dayDone}/${dayTasks.length}`;
+        bg = 'var(--warning-light)'; border = 'var(--warning)'; color = 'var(--warning-dark)'; badgeText = `${dayDone}/${dayTasks.length}`;
       } else {
         badgeText = day.isWeekend ? '🌴 Rest' : '—';
       }
@@ -145,7 +145,7 @@ function renderChildWeeklyJourneyWidget({ currentWeek, week7Days, allTasks, comp
     const tileStyle = `background:${bg};border:${isToday ? '2px solid var(--primary)' : `1px solid ${border}`};box-shadow:${isToday ? '0 0 0 3px var(--primary-glow)' : 'none'};`;
     return uiTag('div', { className: 'cw-day-tile', style: tileStyle }, [
       uiTag('span', { className: 'cw-day-name', style: `color:${color};` }, day.name),
-      uiTag('span', { className: 'cw-day-num' }, String(day.dateNum)),
+      uiTag('span', { className: 'cw-day-num', style: `color:${isToday ? 'var(--primary)' : 'var(--text-main)'};` }, String(day.dateNum)),
       uiTag('span', { className: 'cw-day-badge', style: `color:${color};` }, badgeText)
     ]);
   }).join('');
@@ -222,7 +222,7 @@ function renderChildSubjectDonutWidget(completedThisWeekTasks) {
         </svg>
         <div style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:none;">
           <span style="font-size:20px;font-weight:800;color:var(--text-main);line-height:1;">${totalDone}</span>
-          <span style="font-size:10px;font-weight:700;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.5px;margin-top:3px;">Tasks Done</span>
+          <span style="font-size:10px;font-weight:700;color:var(--slate-700);text-transform:uppercase;letter-spacing:0.5px;margin-top:3px;">Tasks Done</span>
         </div>
       </div>
       <div class="cw-donut-legend">${legendRows}</div>

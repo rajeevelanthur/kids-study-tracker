@@ -6,21 +6,30 @@
 function renderTeacherHelpTab(currentUser, classrooms, activeCls) {
   const sampleCode = escapeHtml(activeCls ? activeCls.code : (classrooms[0] ? classrooms[0].code : 'CLS-101'));
   const instName = escapeHtml((activeCls && activeCls.institution) || (currentUser && currentUser.institution) || (currentUser && currentUser.name) || 'Your Institution');
+  const quotaCfg = (typeof store !== 'undefined' && typeof store.getClassroomQuotaConfig === 'function')
+    ? store.getClassroomQuotaConfig()
+    : {
+        rules: { maxActiveClassrooms: 10, maxArchivedClassrooms: 25, maxStudentsPerClassroom: 50 },
+        freelancerRules: { maxActiveClassrooms: 1, maxArchivedClassrooms: 5, maxStudentsPerClassroom: 10 }
+      };
+  const fRules = quotaCfg.freelancerRules;
+  const iRules = quotaCfg.rules;
 
   const heroBanner = uiTag('div', { className: 'help-hero-card' }, [
     uiTag('div', { style: 'font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 1px; opacity: 0.9;' }, 'Teacher Hub Manual &amp; FAQ'),
     uiTag('h2', { style: 'font-size: 20px; font-weight: 800; margin: 4px 0 6px; color: #ffffff;' }, '❓ Teacher Help &amp; Learning Center'),
     uiTag('p', { style: 'font-size: 13px; margin: 0; opacity: 0.95; line-height: 1.45;' },
-      'Everything you need to know about creating classrooms, approving students, assigning weekly &amp; daily tasks, reviewing homework with stickers, posting notices, and generating classroom reports.'
+      'Everything you need to know about Institution &amp; Freelancer workspaces, creating classrooms, approving students, assigning tasks, reviewing homework with stickers, posting notices, and generating reports.'
     )
   ]);
 
   const topics = [
     {
       icon: '🏫',
-      title: '1. Getting Started &amp; Classroom Setup',
+      title: '1. Getting Started, Institutions &amp; Classroom Setup',
       steps: [
-        `<strong>Create a Classroom:</strong> Click <strong>"➕ New Classroom"</strong> in the sidebar or inside <strong>"🏫 Classrooms"</strong>. Enter your Classroom Name, mandatory <strong>Institution / School / Centre Name</strong> (currently <code>${instName}</code>), Syllabus, Class/Standard, and Subject.`,
+        `<strong>Institution vs. Freelancer Workspace:</strong> Teachers linked to a registered <strong>Institution ID</strong> (<code>INST-XXXXXX</code>) get full capacity (up to <strong>${iRules.maxActiveClassrooms}</strong> active classrooms, <strong>${iRules.maxStudentsPerClassroom}</strong> students/class) with their Institution Name (<code>${instName}</code>) locked for consistency. Independent tutors joining as a <strong>Freelancer</strong> (<code>FREE-XXXXXXXX</code>) can manage up to <strong>${fRules.maxActiveClassrooms}</strong> active classroom, <strong>${fRules.maxArchivedClassrooms}</strong> archived classrooms, and <strong>${fRules.maxStudentsPerClassroom}</strong> students per class.`,
+        `<strong>Create a Classroom:</strong> Click <strong>"➕ New Classroom"</strong> in the sidebar or inside <strong>"🏫 Classrooms"</strong>. Enter your Classroom Name, Syllabus, Class/Standard, and Subject (your Institution Name is auto-filled; locked 🔒 for Institution teachers, editable for Freelancers).`,
         `<strong>Share Class Code &amp; Invite Link:</strong> Every classroom gets a unique code (e.g., <code>${sampleCode}</code>). Use <strong>"📋 Code"</strong> to copy just the code, or <strong>"🔗 Link"</strong> to copy a direct join link for WhatsApp/Parent groups.`,
         '<strong>Switch Classrooms Anytime:</strong> Click the green <strong>Classroom Pill</strong> in the sidebar or top bar to open the <strong>Switch Classroom</strong> sheet and jump between your active classrooms.'
       ]
@@ -98,6 +107,14 @@ function renderTeacherHelpTab(currentUser, classrooms, activeCls) {
     [
       'Q: Where can I view or restore an Archived Classroom?',
       'A: Open <strong>Teacher Account → Classrooms</strong> in the sidebar and switch to the <strong>📦 Archived</strong> tab. You can inspect its details and click <strong>♻️ Restore</strong> anytime.'
+    ],
+    [
+      'Q: Why is the Institution Name field locked (🔒) when I create or edit a classroom?',
+      'A: When your Teacher account is linked to a registered Institution (<code>INST-XXXXXX</code>), the Institution Name is locked so all teachers and classrooms in your school stay consistent. Freelancer accounts can edit their Centre Name freely.'
+    ],
+    [
+      'Q: How can a Freelancer Teacher create another classroom or unlock higher student limits?',
+      `A: Under the Freelancer Plan (currently <strong>${fRules.maxActiveClassrooms}</strong> active, <strong>${fRules.maxArchivedClassrooms}</strong> archived, <strong>${fRules.maxStudentsPerClassroom}</strong> students/class), you can archive your finished batch to start a new one, or ask your Super Admin to link your account to an Institution ID (<code>INST-XXXXXX</code>) to unlock full capacity.`
     ],
     [
       'Q: How do I contact support or report an issue?',

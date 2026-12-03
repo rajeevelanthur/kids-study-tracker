@@ -14,7 +14,7 @@ const THEMES = [
   { id: 'indigo', name: 'Royal Indigo', desc: 'Twilight Navy & Violet', icon: '🌌', colors: ['#4f46e5', '#1e1b4b', '#f1f5f9'] },
   { id: 'emerald', name: 'Forest Emerald', desc: 'Calming Sage & Mint', icon: '🌿', colors: ['#059669', '#064e3b', '#f0fdf4'] },
   { id: 'sunset', name: 'Sunset Amber', desc: 'Warm Mahogany & Coral', icon: '🌅', colors: ['#ea580c', '#431407', '#fffbeb'] },
-  { id: 'ocean', name: 'Oceanic Blue', desc: 'Ice Blue & Deep Cyan', icon: '🌊', colors: ['#0284c7', '#082f49', '#f0f9ff'] },
+  { id: 'ocean', name: 'Classic Blue', desc: 'Clean Blue & Crisp Gray', icon: '💙', colors: ['#1877f2', '#182b49', '#f0f2f5'] },
   { id: 'candy', name: 'Candy Violet', desc: 'Playful Grape & Pink', icon: '🦄', colors: ['#9333ea', '#3b0764', '#faf5ff'] },
   { id: 'midnight', name: 'Midnight Dark', desc: 'Cozy Low-Light Mode', icon: '🌙', colors: ['#818cf8', '#090d16', '#0b1120'] }
 ];

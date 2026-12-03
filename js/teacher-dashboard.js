@@ -204,7 +204,7 @@ function renderTeacherClassBannerAndKpis({ activeCls, activeStudents, pendingJoi
     : '';
 
   const banner = uiTag('div', {
-    style: 'background:linear-gradient(135deg,#059669,#0f766e);color:#fff;border-radius:16px;padding:16px 18px;margin-bottom:16px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;'
+    style: 'background:var(--banner-gradient);color:#fff;border-radius:16px;padding:16px 18px;margin-bottom:16px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;'
   }, [
     uiTag('div', {}, [
       uiTag('div', { style: 'font-size:11px;text-transform:uppercase;letter-spacing:0.6px;opacity:0.85;font-weight:700;' }, escapeHtml(metaParts)),
@@ -219,8 +219,8 @@ function renderTeacherClassBannerAndKpis({ activeCls, activeStudents, pendingJoi
           uiTag('div', { style: 'font-size:16px;font-weight:900;letter-spacing:1.5px;line-height:1.25;' }, escapeHtml(activeCls.code))
         ]),
         uiTag('div', { style: 'display:flex;align-items:center;gap:6px;flex-shrink:0;' }, [
-          uiButton({ label: '📋 Code', variant: '', onclick: `copyClassroomCode('${activeCls.code}', this)`, title: 'Copy Class Code', style: 'background:#fff;color:#065f46;font-size:11.5px;font-weight:800;padding:6px 10px;display:inline-flex;align-items:center;gap:4px;' }),
-          uiButton({ label: '🔗 Link', variant: '', onclick: `copyClassroomJoinLink('${activeCls.code}', this)`, title: 'Copy Join Link', style: 'background:#fff;color:#065f46;font-size:11.5px;font-weight:800;padding:6px 10px;display:inline-flex;align-items:center;gap:4px;' })
+          uiButton({ label: '📋 Code', variant: '', onclick: `copyClassroomCode('${activeCls.code}', this)`, title: 'Copy Class Code', style: 'background:var(--bg-surface);color:var(--primary);font-size:11.5px;font-weight:800;padding:6px 10px;display:inline-flex;align-items:center;gap:4px;' }),
+          uiButton({ label: '🔗 Link', variant: '', onclick: `copyClassroomJoinLink('${activeCls.code}', this)`, title: 'Copy Join Link', style: 'background:var(--bg-surface);color:var(--primary);font-size:11.5px;font-weight:800;padding:6px 10px;display:inline-flex;align-items:center;gap:4px;' })
         ])
       ]),
       uiTag('div', { style: 'display:grid;grid-template-columns:repeat(3,1fr);gap:6px;' }, [
@@ -327,12 +327,12 @@ function renderTeacherOverviewTab({ activeCls, activeStudents, clsTasks, weeklyT
   ]);
 
   const grid = uiTag('div', { style: 'display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:14px;' }, [
-    uiTag('div', { style: 'border:1px solid #fde68a;background:#fffbeb;border-radius:12px;padding:14px;' }, [
-      uiTag('div', { style: 'font-size:13px;font-weight:800;margin-bottom:8px;' }, `🚪 Pending Join Requests (${pendingJoins.length})`),
+    uiTag('div', { style: 'border:1px solid rgba(245,158,11,0.35);background:var(--warning-light);color:var(--text-main);border-radius:12px;padding:14px;' }, [
+      uiTag('div', { style: 'font-size:13px;font-weight:800;margin-bottom:8px;color:var(--warning-dark);' }, `🚪 Pending Join Requests (${pendingJoins.length})`),
       pendingJoinCards
     ]),
-    uiTag('div', { style: 'border:1px solid #ddd6fe;background:#f5f3ff;border-radius:12px;padding:14px;' }, [
-      uiTag('div', { style: 'font-size:13px;font-weight:800;margin-bottom:8px;' }, `📥 Homework Review Queue (${reviewQueue.length})`),
+    uiTag('div', { style: 'border:1px solid rgba(139,92,246,0.35);background:var(--purple-light);color:var(--text-main);border-radius:12px;padding:14px;' }, [
+      uiTag('div', { style: 'font-size:13px;font-weight:800;margin-bottom:8px;color:var(--primary);' }, `📥 Homework Review Queue (${reviewQueue.length})`),
       reviewCards
     ]),
     uiTag('div', { style: 'border:1px solid var(--border-color);background:var(--bg-surface-alt);border-radius:12px;padding:14px;' }, [
@@ -602,15 +602,15 @@ function renderTeacherView(root) {
         </div>
         ${activeCls ? `
           <div style="padding:10px 12px 4px;">
-            <button type="button" onclick="if(typeof toggleMobileSidebar==='function')toggleMobileSidebar(false); openClassroomSwitcherSheet();" title="Switch Classroom" style="width:100%;text-align:left;padding:9px 11px;border-radius:12px;border:1.5px solid #10b981;background:#ecfdf5;cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:8px;font-family:inherit;transition:all 0.15s;">
+            <button type="button" onclick="if(typeof toggleMobileSidebar==='function')toggleMobileSidebar(false); openClassroomSwitcherSheet();" title="Switch Classroom" style="width:100%;text-align:left;padding:9px 11px;border-radius:12px;border:1.5px solid var(--primary);background:var(--primary-light);cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:8px;font-family:inherit;transition:all 0.15s;">
               <div style="display:flex;align-items:center;gap:8px;min-width:0;">
                 <span style="font-size:18px;flex-shrink:0;">🏫</span>
                 <div style="min-width:0;">
-                  <div style="font-size:12.5px;font-weight:800;color:#065f46;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(activeCls.name)}</div>
-                  <div style="font-size:10.5px;font-weight:700;color:#047857;">${escapeHtml(activeCls.code)} • ${activeStudents.length} Student${activeStudents.length === 1 ? '' : 's'}</div>
+                  <div style="font-size:12.5px;font-weight:800;color:var(--primary-hover);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(activeCls.name)}</div>
+                  <div style="font-size:10.5px;font-weight:700;color:var(--primary);">${escapeHtml(activeCls.code)} • ${activeStudents.length} Student${activeStudents.length === 1 ? '' : 's'}</div>
                 </div>
               </div>
-              <span style="font-size:11px;font-weight:800;color:#059669;flex-shrink:0;">▾</span>
+              <span style="font-size:11px;font-weight:800;color:var(--primary);flex-shrink:0;">▾</span>
             </button>
           </div>
         ` : ''}
@@ -641,6 +641,9 @@ function renderTeacherView(root) {
               <h2 class="page-heading" style="margin:0;font-size:16.5px;font-weight:800;line-height:1.25;color:var(--text-main);">${getTeacherPageHeading(activeTeacherTab)}</h2>
             </div>
             <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;flex-shrink:0;">
+              <button class="btn-theme-pill" onclick="openThemeModal()" title="Switch Color Theme">
+                🎨 <span class="theme-btn-text">Theme</span>
+              </button>
               <span class="topbar-parent-greeting" style="font-size:10.5px;padding:2px 8px;">👋 ${escapeHtml(currentUser.name)}</span>
               ${typeof CURRENT_ENV_CONFIG !== 'undefined' ? `
                 <span class="topbar-env-badge" style="font-size:10.5px;padding:2px 8px;color: ${CURRENT_ENV_CONFIG.color}; background: ${CURRENT_ENV_CONFIG.bgColor}; border: 1px solid ${CURRENT_ENV_CONFIG.borderColor};">${CURRENT_ENV_CONFIG.badge}</span>
@@ -649,7 +652,7 @@ function renderTeacherView(root) {
           </div>
           ${activeCls ? `
             <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px;padding-top:8px;border-top:1px solid var(--border-color);width:100%;">
-              <button type="button" onclick="openClassroomSwitcherSheet()" style="flex:1;min-width:0;max-width:fit-content;background:#ecfdf5;color:#065f46;border:1px solid #a7f3d0;border-radius:99px;min-height:32px;padding:4px 11px;font-size:12px;font-weight:700;cursor:pointer;font-family:inherit;display:inline-flex;align-items:center;gap:5px;" title="Switch Classroom">
+              <button type="button" onclick="openClassroomSwitcherSheet()" style="flex:1;min-width:0;max-width:fit-content;background:var(--primary-light);color:var(--primary-hover);border:1px solid var(--primary);border-radius:99px;min-height:32px;padding:4px 11px;font-size:12px;font-weight:700;cursor:pointer;font-family:inherit;display:inline-flex;align-items:center;gap:5px;" title="Switch Classroom">
                 <span style="flex-shrink:0;">🏫</span>
                 <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(activeCls.name)} (${escapeHtml(activeCls.code)})</span>
                 <span style="flex-shrink:0;">▾</span>

@@ -114,7 +114,7 @@ function renderChildClassroomNoticeBanner(hasJoinedClassroom, classroomNotices) 
     <div style="background:#fffbeb;border:1px solid #fde68a;border-radius:var(--radius-md);padding:12px 14px;margin-bottom:16px;display:flex;flex-direction:column;gap:4px;">
       <div style="font-size:12px;font-weight:800;color:#92400e;">📢 ${escapeHtml(latest.classroomName)} Announcement:</div>
       <div style="font-size:13px;font-weight:600;color:#78350f;">${escapeHtml(latest.message)}</div>
-      ${latest.attachmentUrl ? `<a href="${escapeHtml(latest.attachmentUrl)}" target="_blank" rel="noopener noreferrer" style="font-size:12px;font-weight:700;color:#4f46e5;">📎 Open Study Material</a>` : ''}
+      ${latest.attachmentUrl ? `<a href="${escapeHtml(latest.attachmentUrl)}" target="_blank" rel="noopener noreferrer" style="font-size:12px;font-weight:700;color:var(--primary);">📎 Open Study Material</a>` : ''}
     </div>
   `;
 }

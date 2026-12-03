@@ -135,9 +135,9 @@ function renderTeacherClassroomDirectoryCard(cls, { isArchivedView, isCurrent })
       : ''
   ]);
 
-  const codePill = uiTag('span', { style: 'font-size:11px;font-weight:800;background:#ecfdf5;color:#065f46;border:1px solid #a7f3d0;padding:3px 8px;border-radius:7px;letter-spacing:0.5px;flex-shrink:0;' }, escapeHtml(cls.code));
+  const codePill = uiTag('span', { style: 'font-size:11px;font-weight:800;background:var(--primary-light);color:var(--primary-hover);border:1px solid var(--border-color);padding:3px 8px;border-radius:7px;letter-spacing:0.5px;flex-shrink:0;' }, escapeHtml(cls.code));
 
-  const statBadgeStyle = `font-size:11px;font-weight:700;background:${isCurrent ? '#fff' : 'var(--bg-surface-alt)'};border:1px solid ${isCurrent ? '#bbf7d0' : 'var(--border-color)'};padding:3px 8px;border-radius:99px;`;
+  const statBadgeStyle = `font-size:11px;font-weight:700;background:${isCurrent ? 'var(--bg-surface)' : 'var(--bg-surface-alt)'};border:1px solid ${isCurrent ? 'var(--primary)' : 'var(--border-color)'};padding:3px 8px;border-radius:99px;`;
   const statsGroup = uiTag('div', { style: 'display:flex;align-items:center;gap:6px;flex-wrap:wrap;' }, [
     uiTag('span', { style: statBadgeStyle }, `🎓 ${clsStudents.length}`),
     uiTag('span', { style: statBadgeStyle }, `📝 ${clsTaskCount}`),
@@ -160,10 +160,10 @@ function renderTeacherClassroomDirectoryCard(cls, { isArchivedView, isCurrent })
 
   return uiTag('div', {
     className: 'card',
-    style: `padding:12px 14px;border-radius:12px;display:flex;flex-direction:column;gap:10px;border:${isCurrent ? '1.5px solid #10b981' : (isArchivedView ? '1px solid #cbd5e1' : '1px solid var(--border-color)')};background:${isCurrent ? '#f0fdf4' : (isArchivedView ? 'var(--bg-surface-alt)' : 'var(--bg-surface)')};`
+    style: `padding:12px 14px;border-radius:12px;display:flex;flex-direction:column;gap:10px;border:${isCurrent ? '1.5px solid var(--primary)' : '1px solid var(--border-color)'};background:${isCurrent ? 'var(--primary-light)' : (isArchivedView ? 'var(--bg-surface-alt)' : 'var(--bg-surface)')};`
   }, [
     uiTag('div', { style: 'display:flex;justify-content:space-between;align-items:flex-start;gap:10px;' }, [topLeft, codePill]),
-    uiTag('div', { style: `display:flex;justify-content:space-between;align-items:center;gap:8px;padding-top:8px;border-top:1px solid ${isCurrent ? '#bbf7d0' : 'var(--border-color)'};flex-wrap:wrap;` }, [
+    uiTag('div', { style: 'display:flex;justify-content:space-between;align-items:center;gap:8px;padding-top:8px;border-top:1px solid var(--border-color);flex-wrap:wrap;' }, [
       statsGroup,
       uiTag('div', { style: 'display:flex;align-items:center;gap:5px;flex-shrink:0;' }, actionBtns)
     ])
@@ -176,7 +176,7 @@ function renderTeacherClassroomsDirectory(classrooms, archivedClassrooms = [], a
 
   const headerCard = uiTag('div', { className: 'card', style: 'padding:12px 16px;border-radius:12px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;' }, [
     uiTag('div', { style: 'display:flex;align-items:center;gap:10px;min-width:0;' }, [
-      uiTag('div', { style: 'width:36px;height:36px;border-radius:10px;background:#ecfdf5;border:1px solid #a7f3d0;display:flex;align-items:center;justify-content:center;font-size:17px;flex-shrink:0;' }, '🏫'),
+      uiTag('div', { style: 'width:36px;height:36px;border-radius:10px;background:var(--primary-light);border:1px solid var(--border-color);display:flex;align-items:center;justify-content:center;font-size:17px;flex-shrink:0;' }, '🏫'),
       uiTag('div', { style: 'min-width:0;' }, [
         uiTag('div', { style: 'font-size:15px;font-weight:800;color:var(--text-main);' }, 'My Classrooms'),
         uiTag('div', { style: 'font-size:12px;color:var(--text-muted);' }, 'Manage active classrooms or view &amp; restore archived classrooms.')
