@@ -922,7 +922,7 @@ class DataStore {
   }
 
   // Phase 2: Wipe All Cloud Test Data for Fresh Production Launch
-  async wipeAllCloudData() {
+  async wipeAllCloudData({ keepSession = false } = {}) {
     if (CloudSync.isReady()) {
       const collections = [
         'tasks',
@@ -976,10 +976,12 @@ class DataStore {
       cbse: DEFAULT_CBSE_SYLLABUS
     });
     this.save(STORAGE_KEYS.CATEGORIES, DEFAULT_TASK_CATEGORIES);
-    try {
-      sessionStorage.clear();
-    } catch (e) {}
-    this.logout();
+    if (!keepSession) {
+      try {
+        sessionStorage.clear();
+      } catch (e) {}
+      this.logout();
+    }
   }
 
   // Backup & Restore (Data Portability between Laptop, Mobile & Future Cloud)
@@ -1020,6 +1022,119 @@ class DataStore {
     if (backupData.syllabus && typeof backupData.syllabus === 'object') this.save(STORAGE_KEYS.SYLLABUS, backupData.syllabus);
     if (Array.isArray(backupData.categories)) this.save(STORAGE_KEYS.CATEGORIES, backupData.categories);
     return true;
+  }
+
+  async exportCloudBackup() {
+    if (!CloudSync.isReady()) {
+      return this.exportBackup();
+    }
+    const fetchCol = async (colName) => {
+      const snap = await firestoreDb.collection(colName).get();
+      const items = [];
+      snap.forEach(doc => items.push({ ...doc.data(), id: doc.id }));
+      return items;
+    };
+    const [
+      families, users, tasks, rewards,
+      classrooms, classroomEnrollments, classroomNotices,
+      progressReports, supportTickets, platformAdmins
+    ] = await Promise.all([
+      fetchCol('families'),
+      fetchCol('users'),
+      fetchCol('tasks'),
+      fetchCol('rewards'),
+      fetchCol('classrooms'),
+      fetchCol('classroom_enrollments'),
+      fetchCol('classroom_notices'),
+      fetchCol('progress_reports'),
+      fetchCol('support_tickets'),
+      fetchCol('platform_admins')
+    ]);
+
+    return JSON.stringify({
+      app: 'KidsStudyTracker',
+      version: 3,
+      source: 'firebase_cloud',
+      exportedAt: new Date().toISOString(),
+      families,
+      users,
+      tasks,
+      rewards,
+      classrooms,
+      classroomEnrollments,
+      classroomNotices,
+      progressReports,
+      supportTickets,
+      platformAdmins,
+      syllabus: this.get(STORAGE_KEYS.SYLLABUS),
+      categories: this.getCategories()
+    }, null, 2);
+  }
+
+  async restoreCloudBackup(backupData, mode = 'merge') {
+    if (!backupData || !Array.isArray(backupData.users) || !Array.isArray(backupData.tasks)) {
+      throw new Error('Invalid backup format: missing users or tasks array');
+    }
+    if (mode === 'replace') {
+      await this.wipeAllCloudData({ keepSession: true });
+    }
+
+    const colMap = [
+      { storageKey: STORAGE_KEYS.FAMILIES, backupKey: 'families', cloudCol: 'families' },
+      { storageKey: STORAGE_KEYS.USERS, backupKey: 'users', cloudCol: 'users' },
+      { storageKey: STORAGE_KEYS.TASKS, backupKey: 'tasks', cloudCol: 'tasks' },
+      { storageKey: STORAGE_KEYS.REWARDS, backupKey: 'rewards', cloudCol: 'rewards' },
+      { storageKey: STORAGE_KEYS.CLASSROOMS, backupKey: 'classrooms', cloudCol: 'classrooms' },
+      { storageKey: STORAGE_KEYS.CLASSROOM_ENROLLMENTS, backupKey: 'classroomEnrollments', cloudCol: 'classroom_enrollments' },
+      { storageKey: STORAGE_KEYS.CLASSROOM_NOTICES, backupKey: 'classroomNotices', cloudCol: 'classroom_notices' },
+      { storageKey: STORAGE_KEYS.PROGRESS_REPORTS, backupKey: 'progressReports', cloudCol: 'progress_reports' },
+      { storageKey: STORAGE_KEYS.SUPPORT_TICKETS, backupKey: 'supportTickets', cloudCol: 'support_tickets' }
+    ];
+
+    this._memCache = {};
+    let totalDocs = 0;
+
+    for (const { storageKey, backupKey, cloudCol } of colMap) {
+      const incoming = Array.isArray(backupData[backupKey]) ? backupData[backupKey] : [];
+      if (!storageKey) continue;
+
+      if (mode === 'merge') {
+        const existing = this.get(storageKey) || [];
+        const mergedMap = new Map();
+        existing.forEach(item => { if (item && item.id) mergedMap.set(item.id, item); });
+        incoming.forEach(item => { if (item && item.id) mergedMap.set(item.id, item); });
+        this.save(storageKey, Array.from(mergedMap.values()));
+      } else {
+        this.save(storageKey, incoming);
+      }
+
+      if (CloudSync.isReady() && incoming.length > 0) {
+        for (let i = 0; i < incoming.length; i += 400) {
+          const chunk = incoming.slice(i, i + 400);
+          const batch = firestoreDb.batch();
+          chunk.forEach(doc => {
+            if (doc && doc.id) {
+              batch.set(firestoreDb.collection(cloudCol).doc(String(doc.id)), doc, { merge: mode === 'merge' });
+            }
+          });
+          await batch.commit();
+        }
+      }
+      totalDocs += incoming.length;
+    }
+
+    if (CloudSync.isReady() && Array.isArray(backupData.platformAdmins) && backupData.platformAdmins.length > 0) {
+      const batch = firestoreDb.batch();
+      backupData.platformAdmins.forEach(adm => {
+        if (adm && adm.id) batch.set(firestoreDb.collection('platform_admins').doc(String(adm.id)), adm, { merge: true });
+      });
+      await batch.commit();
+      totalDocs += backupData.platformAdmins.length;
+    }
+
+    if (backupData.syllabus && typeof backupData.syllabus === 'object') this.save(STORAGE_KEYS.SYLLABUS, backupData.syllabus);
+    if (Array.isArray(backupData.categories)) this.save(STORAGE_KEYS.CATEGORIES, backupData.categories);
+    return { mode, totalDocs };
   }
 
   // Support Tickets & Contact Requests

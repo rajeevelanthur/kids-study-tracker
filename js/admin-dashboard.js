@@ -107,12 +107,6 @@ function renderSuperAdminView(container) {
           </div>
 
           <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
-            <button class="btn btn-primary" onclick="openSuperAdminAddFamilyModal()" style="font-size: 13px; padding: 7px 14px;">
-              ➕ Add New Family
-            </button>
-            <button class="btn btn-outline-secondary" onclick="exportSuperAdminBackup()" style="font-size: 13px; padding: 7px 14px;" title="Export entire platform database as JSON">
-              📥 Backup JSON
-            </button>
             <button class="btn btn-outline-danger" onclick="handleExitSuperAdmin()" style="font-size: 13px; padding: 7px 14px;">
               🚪 Exit Admin
             </button>
@@ -226,31 +220,36 @@ function renderSuperAdminFamiliesTab({ families, parents, children, tasks, filte
       </div>
     </div>
 
-    <!-- Search Bar with Live Filter & Search Button -->
-    <form onsubmit="handleSuperAdminSearchSubmit(event)" style="background: var(--bg-surface); padding: 10px 16px; border-radius: var(--radius-md); border: 1px solid var(--border-color); margin-bottom: 20px; display: flex; align-items: center; gap: 10px; box-shadow: var(--shadow-sm);">
-      <span style="font-size: 18px; color: var(--text-muted);">🔍</span>
-      <input 
-        type="text" 
-        id="sa-search-input"
-        class="form-input" 
-        style="border: none; background: transparent; padding: 8px 4px; font-size: 14px; flex: 1; outline: none; box-shadow: none;" 
-        placeholder="Search families by Name, Family Code, or Parent Email (e.g. KIDS101, Rajeev)..." 
-        value="${escapeHtml(superAdminSearchQuery)}" 
-        oninput="handleSuperAdminLiveSearch(this.value)" 
-      />
-      <button 
-        type="button" 
-        id="sa-search-clear-btn"
-        class="btn btn-outline-secondary" 
-        style="padding: 5px 10px; font-size: 12px; display: ${superAdminSearchQuery ? 'inline-block' : 'none'};" 
-        onclick="handleSuperAdminClearSearch()"
-      >
-        ✕ Clear
+    <!-- Search Bar & Add Family Toolbar -->
+    <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 20px;">
+      <form onsubmit="handleSuperAdminSearchSubmit(event)" style="background: var(--bg-surface); padding: 8px 14px; border-radius: var(--radius-md); border: 1px solid var(--border-color); display: flex; align-items: center; gap: 8px; flex: 1; min-width: 260px; box-shadow: var(--shadow-sm);">
+        <span style="font-size: 18px; color: var(--text-muted);">🔍</span>
+        <input 
+          type="text" 
+          id="sa-search-input"
+          class="form-input" 
+          style="border: none; background: transparent; padding: 6px 4px; font-size: 14px; flex: 1; outline: none; box-shadow: none;" 
+          placeholder="Search families by Name, Family Code, or Parent Email (e.g. KIDS101, Rajeev)..." 
+          value="${escapeHtml(superAdminSearchQuery)}" 
+          oninput="handleSuperAdminLiveSearch(this.value)" 
+        />
+        <button 
+          type="button" 
+          id="sa-search-clear-btn"
+          class="btn btn-outline-secondary" 
+          style="padding: 5px 10px; font-size: 12px; display: ${superAdminSearchQuery ? 'inline-block' : 'none'};" 
+          onclick="handleSuperAdminClearSearch()"
+        >
+          ✕ Clear
+        </button>
+        <button type="submit" class="btn btn-primary" style="padding: 6px 14px; font-size: 13px; font-weight: 700;">
+          Search
+        </button>
+      </form>
+      <button type="button" class="btn btn-primary" onclick="openSuperAdminAddFamilyModal()" style="height: 44px; padding: 0 16px; font-size: 13.5px; font-weight: 700; white-space: nowrap; flex-shrink: 0;">
+        ➕ Add New Family
       </button>
-      <button type="submit" class="btn btn-primary" style="padding: 6px 16px; font-size: 13px; font-weight: 700;">
-        Search
-      </button>
-    </form>
+    </div>
 
     <!-- Families Management List -->
     <div id="super-admin-families-list">
@@ -436,6 +435,13 @@ function renderSuperAdminCloudCard() {
       </div>
 
       <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center;">
+        <button type="button" id="sa-backup-json-btn" class="btn btn-outline-secondary" onclick="exportSuperAdminBackup()" style="font-size: 12px; padding: 7px 14px; font-weight: 700;" title="Download full platform backup directly from Firebase Cloud (or local cache if offline)">
+          📥 Backup JSON
+        </button>
+        <button type="button" class="btn btn-outline-primary" onclick="document.getElementById('sa-restore-file-input').click()" style="font-size: 12px; padding: 7px 14px; font-weight: 700;" title="Restore platform data from a saved Backup JSON file">
+          📤 Restore Backup
+        </button>
+        <input type="file" id="sa-restore-file-input" accept=".json,application/json" style="display: none;" onchange="handleSuperAdminRestoreFileSelect(event)" />
         ${(typeof CURRENT_ENV_KEY !== 'undefined' && CURRENT_ENV_KEY === 'demo') ? `
           <button type="button" class="btn btn-outline-secondary" onclick="handleSuperAdminLoadDemoData()" style="font-size: 12px; padding: 7px 14px; font-weight: 600;" title="Reload sample demo families, teachers, classrooms and tasks for testing">
             📦 Reset Demo Data
@@ -1472,19 +1478,150 @@ async function handleSuperAdminSavePassword(e) {
   }
 }
 
-// 6. Platform Backup Export
-function exportSuperAdminBackup() {
-  const jsonStr = store.exportBackup();
-  const blob = new Blob([jsonStr], { type: 'application/json' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `KidsStudyTracker_SuperAdmin_Backup_${new Date().toISOString().slice(0, 10)}.json`;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  URL.revokeObjectURL(url);
-  showToast('Full Platform Backup exported! 📥', 'success');
+// 6. Platform Cloud Backup Export & Restore
+var pendingRestoreBackupData = null;
+
+async function exportSuperAdminBackup() {
+  const btn = document.getElementById('sa-backup-json-btn');
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = '⏳ Exporting...';
+  }
+  try {
+    const isCloud = typeof CloudSync !== 'undefined' && CloudSync.isReady();
+    if (isCloud) showToast('⏳ Downloading fresh backup from Firebase Cloud...', 'info');
+    const jsonStr = typeof store.exportCloudBackup === 'function'
+      ? await store.exportCloudBackup()
+      : store.exportBackup();
+    const blob = new Blob([jsonStr], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `KidsStudyTracker_SuperAdmin_Backup_${new Date().toISOString().slice(0, 10)}.json`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    showToast(isCloud ? 'Full Firebase Cloud Backup exported! 📥' : 'Full Platform Backup exported! 📥', 'success');
+  } catch (err) {
+    console.error('Backup export error:', err);
+    showToast('Backup export failed: ' + err.message, 'error');
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = '📥 Backup JSON';
+    }
+  }
+}
+
+function handleSuperAdminRestoreFileSelect(event) {
+  const file = event.target && event.target.files && event.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = (e) => {
+    try {
+      const parsed = JSON.parse(e.target.result);
+      if (!parsed || !Array.isArray(parsed.users) || !Array.isArray(parsed.tasks)) {
+        throw new Error('Missing required users or tasks data.');
+      }
+      pendingRestoreBackupData = parsed;
+      openSuperAdminRestoreModal(parsed, file.name);
+    } catch (err) {
+      showToast('Invalid backup JSON file: ' + err.message, 'error');
+    } finally {
+      event.target.value = '';
+    }
+  };
+  reader.readAsText(file);
+}
+
+function openSuperAdminRestoreModal(backupData, fileName) {
+  const famCount = Array.isArray(backupData.families) ? backupData.families.filter(f => f.type !== 'teacher').length : 0;
+  const tchCount = Array.isArray(backupData.families) ? backupData.families.filter(f => f.type === 'teacher').length : 0;
+  const clsCount = Array.isArray(backupData.classrooms) ? backupData.classrooms.length : 0;
+  const usrCount = Array.isArray(backupData.users) ? backupData.users.length : 0;
+  const tskCount = Array.isArray(backupData.tasks) ? backupData.tasks.length : 0;
+
+  const bodyHtml = `
+    <div style="display:flex;flex-direction:column;gap:12px;">
+      <div style="background:var(--bg-surface-alt);border:1px solid var(--border-color);border-radius:10px;padding:10px 12px;font-size:12.5px;">
+        <div style="font-weight:800;color:var(--text-main);margin-bottom:4px;">📄 ${escapeHtml(fileName || 'backup.json')}</div>
+        <div style="color:var(--text-muted);line-height:1.5;">
+          🏡 Families: <strong>${famCount}</strong> • 👩‍🏫 Teachers: <strong>${tchCount}</strong> • 🏫 Classrooms: <strong>${clsCount}</strong><br/>
+          👥 Users: <strong>${usrCount}</strong> • 📋 Tasks: <strong>${tskCount}</strong>
+          ${backupData.exportedAt ? ` • 📅 ${escapeHtml(new Date(backupData.exportedAt).toLocaleString())}` : ''}
+        </div>
+      </div>
+
+      <form onsubmit="handleSuperAdminRestoreSubmit(event)" style="display:flex;flex-direction:column;gap:10px;">
+        <div style="font-size:12.5px;font-weight:800;color:var(--text-main);">Choose Restore Mode:</div>
+        <label style="display:flex;align-items:flex-start;gap:8px;padding:10px;border:1.5px solid #a7f3d0;background:#ecfdf5;border-radius:10px;cursor:pointer;">
+          <input type="radio" name="saRestoreMode" value="merge" checked style="margin-top:3px;" />
+          <div style="font-size:12px;">
+            <div style="font-weight:800;color:#065f46;">🔀 Merge with Current Data (Recommended)</div>
+            <div style="color:#047857;">Restores missing/backed-up records while keeping any newer data created since this backup.</div>
+          </div>
+        </label>
+        <label style="display:flex;align-items:flex-start;gap:8px;padding:10px;border:1.5px solid #fecaca;background:#fef2f2;border-radius:10px;cursor:pointer;">
+          <input type="radio" name="saRestoreMode" value="replace" style="margin-top:3px;" />
+          <div style="font-size:12px;">
+            <div style="font-weight:800;color:#991b1b;">⚠️ Full Replace (Wipe &amp; Restore)</div>
+            <div style="color:#b91c1c;">Deletes all current data created after the backup and restores this exact snapshot.</div>
+          </div>
+        </label>
+
+        <div class="form-group" style="margin-bottom:0;">
+          <label class="form-label">Confirm Super Admin Password *</label>
+          <input type="password" id="sa-restore-password" class="form-input" required placeholder="Enter Super Admin password" />
+        </div>
+
+        <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:6px;">
+          <button type="button" class="btn btn-secondary" onclick="uiCloseModal('sa-restore-backup-modal')" style="width:auto;">Cancel</button>
+          <button type="submit" id="sa-restore-submit-btn" class="btn btn-primary" style="width:auto;font-weight:800;">📤 Start Restore</button>
+        </div>
+      </form>
+    </div>
+  `;
+
+  uiOpenModal({
+    id: 'sa-restore-backup-modal',
+    title: '📤 Restore Platform Backup',
+    subtitle: 'Upload backup to Local & Firebase Cloud',
+    bodyHtml,
+    maxWidth: '500px',
+    zIndex: 10050
+  });
+}
+
+async function handleSuperAdminRestoreSubmit(e) {
+  e.preventDefault();
+  if (!pendingRestoreBackupData) return;
+  const pass = document.getElementById('sa-restore-password')?.value || '';
+  if (!store.verifySuperAdminPassword(pass)) {
+    showToast('Incorrect Super Admin password.', 'error');
+    return;
+  }
+  const modeRadio = document.querySelector('input[name="saRestoreMode"]:checked');
+  const mode = modeRadio ? modeRadio.value : 'merge';
+  const btn = document.getElementById('sa-restore-submit-btn');
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = '⏳ Restoring...';
+  }
+  try {
+    const res = await store.restoreCloudBackup(pendingRestoreBackupData, mode);
+    pendingRestoreBackupData = null;
+    uiCloseModal('sa-restore-backup-modal');
+    showToast(`✅ Restored ${res.totalDocs} records (${mode} mode)!`, 'success');
+    renderApp();
+  } catch (err) {
+    console.error('Restore error:', err);
+    showToast('Restore failed: ' + err.message, 'error');
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = '📤 Start Restore';
+    }
+  }
 }
 
 // 7. Phase 2: Wipe All Cloud Test Data with Strict Secondary Verification
