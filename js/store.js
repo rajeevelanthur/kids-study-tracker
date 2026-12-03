@@ -58,117 +58,9 @@ function getDemoSeedData() {
   };
 }
 
-// ==========================================
-// FIREBASE CLOUD FIRESTORE SYNC HELPER (Phase 2)
-// ==========================================
-const CloudSync = {
-  isReady() {
-    return typeof firestoreDb !== 'undefined' && firestoreDb !== null && isFirebaseActive;
-  },
-
-  getProjectId() {
-    return (typeof CURRENT_ENV_CONFIG !== 'undefined' && CURRENT_ENV_CONFIG.projectId)
-      ? CURRENT_ENV_CONFIG.projectId
-      : 'kids-study-tracker';
-  },
-
-  toRestFields(obj) {
-    const fields = {};
-    Object.keys(obj || {}).forEach(k => {
-      const v = obj[k];
-      if (v === undefined || v === null) return;
-      if (typeof v === 'boolean') fields[k] = { booleanValue: v };
-      else if (typeof v === 'number') fields[k] = Number.isInteger(v) ? { integerValue: String(v) } : { doubleValue: v };
-      else if (typeof v === 'object') fields[k] = { stringValue: JSON.stringify(v) };
-      else fields[k] = { stringValue: String(v) };
-    });
-    return fields;
-  },
-
-  fromRestDoc(doc) {
-    const id = (doc.name || '').split('/').pop();
-    const out = { id };
-    const fields = doc.fields || {};
-    Object.keys(fields).forEach(k => {
-      const val = fields[k];
-      if ('stringValue' in val) {
-        const s = val.stringValue;
-        if ((s.startsWith('{') && s.endsWith('}')) || (s.startsWith('[') && s.endsWith(']'))) {
-          try { out[k] = JSON.parse(s); return; } catch (e) {}
-        }
-        out[k] = s;
-      } else if ('booleanValue' in val) out[k] = val.booleanValue;
-      else if ('integerValue' in val) out[k] = Number(val.integerValue);
-      else if ('doubleValue' in val) out[k] = Number(val.doubleValue);
-    });
-    return out;
-  },
-
-  async restSetDoc(collectionName, id, data) {
-    try {
-      const url = `https://firestore.googleapis.com/v1/projects/${this.getProjectId()}/databases/(default)/documents/${collectionName}/${encodeURIComponent(String(id))}`;
-      const res = await fetch(url, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ fields: this.toRestFields(data) })
-      });
-      return res.ok;
-    } catch (e) {
-      console.warn(`[CloudSync] restSetDoc error [${collectionName}/${id}]:`, e);
-      return false;
-    }
-  },
-
-  async restListCollection(collectionName) {
-    try {
-      const url = `https://firestore.googleapis.com/v1/projects/${this.getProjectId()}/databases/(default)/documents/${collectionName}?pageSize=200`;
-      const res = await fetch(url);
-      if (!res.ok) return [];
-      const json = await res.json();
-      return (json.documents || []).map(d => this.fromRestDoc(d));
-    } catch (e) {
-      console.warn(`[CloudSync] restListCollection error [${collectionName}]:`, e);
-      return [];
-    }
-  },
-
-  setDoc(collectionName, id, data) {
-    if (!id) return Promise.resolve(false);
-    if (!this.isReady()) {
-      return this.restSetDoc(collectionName, id, data);
-    }
-    try {
-      const sdkPromise = firestoreDb.collection(collectionName).doc(String(id)).set(data, { merge: true })
-        .then(() => true)
-        .catch(err => {
-          console.warn(`[CloudSync] setDoc error [${collectionName}/${id}], trying REST fallback:`, err);
-          return this.restSetDoc(collectionName, id, data);
-        });
-      // For shared cross-device collections, also push via REST so IndexedDB persistence never delays server visibility
-      if (['classrooms', 'families', 'users', 'classroom_enrollments'].includes(collectionName)) {
-        return Promise.all([sdkPromise, this.restSetDoc(collectionName, id, data)])
-          .then(([sdkOk, restOk]) => sdkOk || restOk);
-      }
-      return sdkPromise;
-    } catch (e) {
-      console.warn(`[CloudSync] setDoc exception [${collectionName}/${id}], trying REST fallback:`, e);
-      return this.restSetDoc(collectionName, id, data);
-    }
-  },
-
-  deleteDoc(collectionName, id) {
-    if (!this.isReady() || !id) return;
-    try {
-      firestoreDb.collection(collectionName).doc(String(id)).delete()
-        .catch(err => console.warn(`[CloudSync] deleteDoc error [${collectionName}/${id}]:`, err));
-    } catch (e) {
-      console.warn(`[CloudSync] deleteDoc exception [${collectionName}/${id}]:`, e);
-    }
-  }
-};
-
 class DataStore {
   constructor() {
+    this._memCache = {};
     this.init();
   }
 
@@ -363,9 +255,14 @@ class DataStore {
   }
 
   get(key) {
+    if (this._memCache && Object.prototype.hasOwnProperty.call(this._memCache, key)) {
+      return this._memCache[key];
+    }
     try {
       const data = localStorage.getItem(key);
-      return data ? JSON.parse(data) : null;
+      const parsed = data ? JSON.parse(data) : null;
+      if (this._memCache) this._memCache[key] = parsed;
+      return parsed;
     } catch (e) {
       console.error('Storage read error', e);
       return null;
@@ -374,10 +271,38 @@ class DataStore {
 
   save(key, val) {
     try {
+      if (this._memCache) this._memCache[key] = val;
       localStorage.setItem(key, JSON.stringify(val));
     } catch (e) {
       console.error('Storage write error', e);
     }
+  }
+
+  _updateInCollection(storageKey, cloudCollection, id, updatesOrFn) {
+    const list = this.get(storageKey) || [];
+    let updatedItem = null;
+    const nextList = list.map(item => {
+      if (item.id !== id) return item;
+      const patch = typeof updatesOrFn === 'function' ? updatesOrFn(item) : updatesOrFn;
+      updatedItem = { ...item, ...patch };
+      return updatedItem;
+    });
+    if (updatedItem) {
+      this.save(storageKey, nextList);
+      if (cloudCollection) CloudSync.setDoc(cloudCollection, id, updatedItem);
+    }
+    return updatedItem;
+  }
+
+  _deleteInCollection(storageKey, cloudCollection, id) {
+    const list = this.get(storageKey) || [];
+    const nextList = list.filter(item => item.id !== id);
+    if (nextList.length !== list.length) {
+      this.save(storageKey, nextList);
+      if (cloudCollection) CloudSync.deleteDoc(cloudCollection, id);
+      return true;
+    }
+    return false;
   }
 
   // Families (Multi-Family Engine)
@@ -990,308 +915,6 @@ class DataStore {
     }
   }
 
-  // Tasks
-  getTasks() {
-    return this.get(STORAGE_KEYS.TASKS) || [];
-  }
-
-  getTaskById(taskId) {
-    return this.getTasks().find(t => t.id === taskId);
-  }
-
-  getTasksForChild(childId) {
-    return this.getTasks().filter(t => t.childId === childId);
-  }
-
-  getTasksForChildBySource(childId, source = 'all') {
-    const tasks = this.getTasksForChild(childId);
-    if (source === 'home') return tasks.filter(t => !t.source || t.source === 'home');
-    if (source === 'classroom') return tasks.filter(t => t.source === 'classroom');
-    return tasks;
-  }
-
-  getTasksForClassroom(classroomId) {
-    if (!classroomId) return [];
-    return this.getTasks().filter(t => t.classroomId === classroomId);
-  }
-
-  addTask(task) {
-    const tasks = this.getTasks();
-    if (!task.familyId && task.childId) {
-      const child = this.getUserById(task.childId);
-      if (child && child.familyId) {
-        task.familyId = child.familyId;
-      }
-    }
-    const validPriorities = ['high', 'medium', 'low'];
-    task.priority = validPriorities.includes(String(task.priority || '').toLowerCase())
-      ? String(task.priority).toLowerCase()
-      : 'medium';
-    if (!Array.isArray(task.comments)) task.comments = [];
-    if (typeof task.likedByChild !== 'boolean') task.likedByChild = false;
-    tasks.unshift(task);
-    this.save(STORAGE_KEYS.TASKS, tasks);
-    CloudSync.setDoc('tasks', task.id, task);
-    return task;
-  }
-
-  addTaskComment(taskId, text, author = null) {
-    const cleanText = String(text || '').trim();
-    if (!cleanText) return null;
-    const task = this.getTaskById(taskId);
-    if (!task || task.status === 'completed') return null;
-    const user = author || this.getCurrentUser();
-    const role = (user && user.role) ? user.role : 'parent';
-    const name = (user && user.name) ? user.name : (role === 'teacher' ? 'Teacher' : role === 'child' ? 'Student' : 'Parent');
-    const comment = {
-      id: 'cmt_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
-      authorId: user ? user.id : '',
-      authorName: name,
-      authorRole: role,
-      text: cleanText,
-      createdAt: new Date().toISOString()
-    };
-    const nextComments = Array.isArray(task.comments) ? [...task.comments, comment] : [comment];
-    return this.updateTask(taskId, { comments: nextComments });
-  }
-
-  deleteTaskComment(taskId, commentId, actor = null) {
-    const task = this.getTaskById(taskId);
-    if (!task || !Array.isArray(task.comments)) return null;
-    const target = task.comments.find(c => c.id === commentId);
-    if (!target) return null;
-    const user = actor || this.getCurrentUser();
-    if (!user) return null;
-    const isTeacherMod = user.role === 'teacher';
-    const isAuthor = (target.authorId && user.id && target.authorId === user.id)
-      || (!target.authorId && user.role === target.authorRole);
-    if (!isTeacherMod && !isAuthor) return null;
-    const nextComments = task.comments.filter(c => c.id !== commentId);
-    return this.updateTask(taskId, { comments: nextComments });
-  }
-
-  toggleTaskLike(taskId) {
-    const task = this.getTaskById(taskId);
-    if (!task) return null;
-    return this.updateTask(taskId, { likedByChild: !task.likedByChild });
-  }
-
-  updateTask(taskId, updates) {
-    const tasks = this.getTasks();
-    let updatedTask = null;
-    const newTasks = tasks.map(t => {
-      if (t.id === taskId) {
-        updatedTask = { ...t, ...updates };
-        return updatedTask;
-      }
-      return t;
-    });
-    if (updatedTask) {
-      this.save(STORAGE_KEYS.TASKS, newTasks);
-      CloudSync.setDoc('tasks', taskId, updatedTask);
-    }
-    return updatedTask;
-  }
-
-  deleteTask(taskId) {
-    const tasks = this.getTasks().filter(t => t.id !== taskId);
-    this.save(STORAGE_KEYS.TASKS, tasks);
-    CloudSync.deleteDoc('tasks', taskId);
-  }
-
-  submitTaskForApproval(taskId) {
-    const tasks = this.getTasks();
-    let updatedTask = null;
-    const newTasks = tasks.map(t => {
-      if (t.id === taskId && t.status !== 'completed') {
-        updatedTask = {
-          ...t,
-          status: 'submitted',
-          submittedAt: new Date().toISOString()
-        };
-        return updatedTask;
-      }
-      return t;
-    });
-
-    if (updatedTask) {
-      this.save(STORAGE_KEYS.TASKS, newTasks);
-      CloudSync.setDoc('tasks', taskId, updatedTask);
-    }
-    return updatedTask;
-  }
-
-  approveTask(taskId, feedback = {}) {
-    const tasks = this.getTasks();
-    let updatedTask = null;
-    const newTasks = tasks.map(t => {
-      if (t.id === taskId && t.status !== 'completed') {
-        updatedTask = {
-          ...t,
-          status: 'completed',
-          completedAt: new Date().toISOString(),
-          sticker: feedback.sticker || '⭐',
-          stickerText: feedback.stickerText || 'Great Job!',
-          parentRemark: (feedback.remark || '').trim()
-        };
-        return updatedTask;
-      }
-      return t;
-    });
-
-    if (updatedTask) {
-      this.save(STORAGE_KEYS.TASKS, newTasks);
-      CloudSync.setDoc('tasks', taskId, updatedTask);
-      const child = this.getUserById(updatedTask.childId);
-      if (child) {
-        const addedPts = parseInt(updatedTask.points, 10) || 0;
-        this.updateUser(child.id, {
-          weeklyPoints: (child.weeklyPoints || 0) + addedPts,
-          totalPoints: (child.totalPoints || 0) + addedPts
-        });
-      }
-    }
-    return updatedTask;
-  }
-
-  rejectTask(taskId, reason = '') {
-    const tasks = this.getTasks();
-    let updatedTask = null;
-    const newTasks = tasks.map(t => {
-      if (t.id === taskId) {
-        updatedTask = {
-          ...t,
-          status: 'pending',
-          submittedAt: null,
-          revisionReason: (reason || '').trim(),
-          revisionRequestedAt: new Date().toISOString()
-        };
-        return updatedTask;
-      }
-      return t;
-    });
-
-    if (updatedTask) {
-      this.save(STORAGE_KEYS.TASKS, newTasks);
-      CloudSync.setDoc('tasks', taskId, updatedTask);
-    }
-    return updatedTask;
-  }
-
-  // Rewards
-  getRewards() {
-    return this.get(STORAGE_KEYS.REWARDS) || [];
-  }
-
-  getRewardForChild(childId) {
-    const active = this.getRewards().filter(r => r.childId === childId && r.status === 'active');
-    if (active.length === 0) return null;
-    return active.sort((a, b) => new Date(b.updatedAt || b.createdAt || 0) - new Date(a.updatedAt || a.createdAt || 0))[0];
-  }
-
-  saveRewardGoal(childId, prizeName, targetPoints) {
-    const child = this.getUserById(childId);
-    const parsedTarget = parseInt(targetPoints, 10) || 100;
-    const existingActive = this.getRewardForChild(childId);
-    let targetReward = null;
-
-    if (existingActive) {
-      targetReward = {
-        ...existingActive,
-        prizeName: prizeName || existingActive.prizeName || 'Weekend Treat & Prize 🎬🍿',
-        targetPoints: parsedTarget,
-        updatedAt: new Date().toISOString()
-      };
-      const rewards = this.getRewards().map(r => r.id === existingActive.id ? targetReward : r);
-      this.save(STORAGE_KEYS.REWARDS, rewards);
-      CloudSync.setDoc('rewards', targetReward.id, targetReward);
-    } else {
-      targetReward = {
-        id: 'r_' + Date.now(),
-        familyId: child ? child.familyId : 'fam_101',
-        childId,
-        prizeName: prizeName || 'Weekend Treat & Prize 🎬🍿',
-        targetPoints: parsedTarget,
-        status: 'active',
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString()
-      };
-      const rewards = this.getRewards();
-      rewards.push(targetReward);
-      this.save(STORAGE_KEYS.REWARDS, rewards);
-      CloudSync.setDoc('rewards', targetReward.id, targetReward);
-    }
-
-    // Clean up any stale duplicate active records for this child
-    const staleDuplicates = this.getRewards().filter(r => r.childId === childId && r.status === 'active' && r.id !== targetReward.id);
-    if (staleDuplicates.length > 0) {
-      const cleaned = this.getRewards().filter(r => !staleDuplicates.some(s => s.id === r.id));
-      this.save(STORAGE_KEYS.REWARDS, cleaned);
-      staleDuplicates.forEach(s => CloudSync.deleteDoc('rewards', s.id));
-    }
-
-    return targetReward;
-  }
-
-  getRewardHistoryForChild(childId) {
-    return this.getRewards()
-      .filter(r => r.childId === childId && r.status === 'rewarded')
-      .sort((a, b) => new Date(b.rewardedAt || 0) - new Date(a.rewardedAt || 0));
-  }
-
-  resetChildWeeklyPoints(childId) {
-    return this.updateUser(childId, { weeklyPoints: 0 });
-  }
-
-  deleteRewardHistory(rewardId) {
-    const rewards = this.getRewards().filter(r => r.id !== rewardId);
-    this.save(STORAGE_KEYS.REWARDS, rewards);
-    CloudSync.deleteDoc('rewards', rewardId);
-  }
-
-  markRewardGiven(childId) {
-    const currentReward = this.getRewardForChild(childId);
-    const child = this.getUserById(childId);
-    const now = new Date();
-    const dateFormatted = now.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
-    const weekLabel = `Week ending ${dateFormatted}`;
-
-    let rewardedRecord = null;
-    let freshRewardRecord = null;
-
-    const rewards = this.getRewards().map(r => {
-      if (r.childId === childId && r.status === 'active') {
-        rewardedRecord = {
-          ...r,
-          status: 'rewarded',
-          rewardedAt: now.toISOString(),
-          weekLabel: weekLabel,
-          pointsAchieved: child ? (child.weeklyPoints || 0) : (r.targetPoints || 100)
-        };
-        return rewardedRecord;
-      }
-      return r;
-    });
-
-    // Automatically re-seed fresh active goal for next week with same prize & target
-    freshRewardRecord = {
-      id: 'rew_' + Date.now(),
-      familyId: child ? child.familyId : (currentReward ? currentReward.familyId : 'fam_101'),
-      childId,
-      prizeName: currentReward ? currentReward.prizeName : 'Weekend Treat & Prize 🎬🍿',
-      targetPoints: currentReward ? currentReward.targetPoints : 100,
-      status: 'active',
-      createdAt: now.toISOString()
-    };
-    rewards.push(freshRewardRecord);
-
-    this.save(STORAGE_KEYS.REWARDS, rewards);
-    if (rewardedRecord) CloudSync.setDoc('rewards', rewardedRecord.id, rewardedRecord);
-    if (freshRewardRecord) CloudSync.setDoc('rewards', freshRewardRecord.id, freshRewardRecord);
-
-    this.updateUser(childId, { weeklyPoints: 0 });
-  }
-
   // Phase 2: Wipe All Cloud Test Data for Fresh Production Launch
   async wipeAllCloudData() {
     if (CloudSync.isReady()) {
@@ -1312,6 +935,7 @@ class DataStore {
     const devKey = (typeof CURRENT_ENV_KEY !== 'undefined' && CURRENT_ENV_KEY === 'demo') ? 'kst_device_family_code_demo' : 'kst_device_family_code_prod';
     
     // Clear only current environment's localStorage cache
+    this._memCache = {};
     Object.values(STORAGE_KEYS).forEach(k => {
       try { localStorage.removeItem(k); } catch (e) {}
     });
@@ -1413,367 +1037,6 @@ class DataStore {
     const tickets = this.getSupportTickets().filter(t => t.id !== ticketId);
     this.save(STORAGE_KEYS.SUPPORT_TICKETS, tickets);
     CloudSync.deleteDoc('support_tickets', ticketId);
-  }
-
-  // ==========================================
-  // CLASSROOM ECOSYSTEM (Plug & Play Data Layer)
-  // ==========================================
-  getClassrooms() {
-    return this.get(STORAGE_KEYS.CLASSROOMS) || [];
-  }
-
-  getClassroomById(classroomId) {
-    if (!classroomId) return null;
-    return this.getClassrooms().find(c => c.id === classroomId) || null;
-  }
-
-  getClassroomByCode(code) {
-    if (!code) return null;
-    const normalize = str => (str || '').toString().replace(/[-\s_]/g, '').trim().toUpperCase();
-    const clean = normalize(code);
-    return this.getClassrooms().find(c => normalize(c.code) === clean && c.status !== 'deleted' && c.status !== 'archived') || null;
-  }
-
-  async fetchClassroomByCodeFromCloud(code) {
-    const localMatch = this.getClassroomByCode(code);
-    if (localMatch) return localMatch;
-    if (!code) return null;
-    try {
-      const normalize = str => (str || '').toString().replace(/[-\s_]/g, '').trim().toUpperCase();
-      const clean = normalize(code);
-      let cloudClassrooms = [];
-      if (CloudSync.isReady()) {
-        const snap = await firestoreDb.collection('classrooms').get();
-        snap.forEach(doc => cloudClassrooms.push({ ...doc.data(), id: doc.id }));
-      }
-      if (cloudClassrooms.length === 0) {
-        cloudClassrooms = await CloudSync.restListCollection('classrooms');
-      }
-      const matched = cloudClassrooms.find(c => normalize(c.code) === clean && c.status !== 'deleted' && c.status !== 'archived') || null;
-      if (cloudClassrooms.length > 0) {
-        this.save(STORAGE_KEYS.CLASSROOMS, cloudClassrooms);
-      }
-      return matched;
-    } catch (e) {
-      console.warn('fetchClassroomByCodeFromCloud warning:', e);
-      return null;
-    }
-  }
-
-  getTeacherClassrooms(teacherId) {
-    if (!teacherId) return [];
-    return this.getClassrooms().filter(c => c.teacherId === teacherId && c.status !== 'deleted' && c.status !== 'archived');
-  }
-
-  getTeacherArchivedClassrooms(teacherId) {
-    if (!teacherId) return [];
-    return this.getClassrooms().filter(c => c.teacherId === teacherId && c.status === 'archived');
-  }
-
-  createClassroom({ teacherId, teacherName, name, description = '', institution = '', syllabus = '', grade = 'general', subject = 'General', attachmentUrl = '' }) {
-    const cfg = (typeof MasterDataLoader !== 'undefined') ? MasterDataLoader.getClassroomConfig() : {};
-    const prefix = (cfg.rules && cfg.rules.classCodePrefix) ? cfg.rules.classCodePrefix : 'CLS-';
-    const classrooms = this.getClassrooms();
-    const id = 'cls_' + Date.now() + '_' + Math.floor(Math.random() * 1000);
-    let code = '';
-    do {
-      code = prefix + Math.floor(100 + Math.random() * 900);
-    } while (classrooms.some(c => c.code === code));
-
-    const newClassroom = {
-      id,
-      code,
-      teacherId,
-      teacherName: teacherName || 'Teacher',
-      name,
-      description,
-      institution,
-      syllabus,
-      grade,
-      subject,
-      attachmentUrl,
-      status: 'active',
-      verified: false,
-      createdAt: new Date().toISOString()
-    };
-    classrooms.unshift(newClassroom);
-    this.save(STORAGE_KEYS.CLASSROOMS, classrooms);
-    CloudSync.setDoc('classrooms', id, newClassroom);
-    return newClassroom;
-  }
-
-  updateClassroom(classroomId, updates) {
-    const classrooms = this.getClassrooms();
-    let updated = null;
-    const next = classrooms.map(c => {
-      if (c.id === classroomId) {
-        updated = { ...c, ...updates, updatedAt: new Date().toISOString() };
-        return updated;
-      }
-      return c;
-    });
-    if (updated) {
-      this.save(STORAGE_KEYS.CLASSROOMS, next);
-      CloudSync.setDoc('classrooms', classroomId, updated);
-    }
-    return updated;
-  }
-
-  archiveClassroom(classroomId) {
-    return this.updateClassroom(classroomId, {
-      status: 'archived',
-      archivedAt: new Date().toISOString()
-    });
-  }
-
-  restoreClassroom(classroomId) {
-    return this.updateClassroom(classroomId, {
-      status: 'active',
-      archivedAt: null
-    });
-  }
-
-  deleteClassroom(classroomId) {
-    // 1. Hard delete classroom
-    const classrooms = this.getClassrooms().filter(c => c.id !== classroomId);
-    this.save(STORAGE_KEYS.CLASSROOMS, classrooms);
-    CloudSync.deleteDoc('classrooms', classroomId);
-
-    // 2. Unlink all student enrollments (active + pending)
-    const allEnrollments = this.getAllEnrollments();
-    const removedEnrollments = allEnrollments.filter(e => e.classroomId === classroomId);
-    const remainingEnrollments = allEnrollments.filter(e => e.classroomId !== classroomId);
-    this.save(STORAGE_KEYS.CLASSROOM_ENROLLMENTS, remainingEnrollments);
-    removedEnrollments.forEach(e => CloudSync.deleteDoc('classroom_enrollments', e.id));
-
-    // 3. Remove unfinished (pending/submitted) tasks for this classroom; keep completed tasks & points
-    const allTasks = this.getTasks();
-    const tasksToDelete = allTasks.filter(t => t.classroomId === classroomId && t.status !== 'completed');
-    const remainingTasks = allTasks.filter(t => !(t.classroomId === classroomId && t.status !== 'completed'));
-    this.save(STORAGE_KEYS.TASKS, remainingTasks);
-    tasksToDelete.forEach(t => CloudSync.deleteDoc('tasks', t.id));
-
-    // 4. Remove classroom notices
-    const allNotices = this.get(STORAGE_KEYS.CLASSROOM_NOTICES) || [];
-    const noticesToDelete = allNotices.filter(n => n.classroomId === classroomId);
-    const remainingNotices = allNotices.filter(n => n.classroomId !== classroomId);
-    this.save(STORAGE_KEYS.CLASSROOM_NOTICES, remainingNotices);
-    noticesToDelete.forEach(n => CloudSync.deleteDoc('classroom_notices', n.id));
-  }
-
-  // Enrollments (Gatekeeper Flow)
-  getAllEnrollments() {
-    return this.get(STORAGE_KEYS.CLASSROOM_ENROLLMENTS) || [];
-  }
-
-  getClassroomEnrollments(classroomId, status = null) {
-    if (!classroomId) return [];
-    return this.getAllEnrollments().filter(e =>
-      e.classroomId === classroomId && (!status || e.status === status)
-    );
-  }
-
-  getStudentClassrooms(studentId, status = 'active') {
-    if (!studentId) return [];
-    const enrollments = this.getAllEnrollments().filter(e =>
-      e.studentId === studentId && (!status || e.status === status)
-    );
-    return enrollments.map(e => {
-      const cls = this.getClassroomById(e.classroomId);
-      if (!cls || cls.status === 'deleted' || cls.status === 'archived') return null;
-      return { ...cls, enrollmentId: e.id, enrollmentStatus: e.status };
-    }).filter(Boolean);
-  }
-
-  isStudentEnrolledInAnyClassroom(studentId) {
-    return this.getStudentClassrooms(studentId, 'active').length > 0;
-  }
-
-  requestToJoinClassroom({
-    classroomId,
-    studentId,
-    studentName,
-    studentGrade = '',
-    studentSyllabus = '',
-    studentAvatar = '🧒',
-    familyId = '',
-    familyName = '',
-    familyCode = '',
-    parentName = '',
-    parentEmail = ''
-  }) {
-    const enrollments = this.getAllEnrollments();
-    const existing = enrollments.find(e => e.classroomId === classroomId && e.studentId === studentId);
-    if (existing) return existing;
-
-    const cfg = (typeof MasterDataLoader !== 'undefined') ? MasterDataLoader.getClassroomConfig() : {};
-    const requireApproval = (cfg.rules && cfg.rules.requireTeacherApprovalToJoin !== undefined)
-      ? cfg.rules.requireTeacherApprovalToJoin
-      : true;
-
-    const enrollment = {
-      id: 'enr_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
-      classroomId,
-      studentId,
-      studentName: studentName || 'Student',
-      studentGrade: studentGrade || '',
-      studentSyllabus: studentSyllabus || '',
-      studentAvatar: studentAvatar || '🧒',
-      familyId: familyId || '',
-      familyName: familyName || '',
-      familyCode: familyCode || '',
-      parentName: parentName || 'Parent',
-      parentEmail: parentEmail || '',
-      status: requireApproval ? 'pending' : 'active',
-      createdAt: new Date().toISOString()
-    };
-    enrollments.unshift(enrollment);
-    this.save(STORAGE_KEYS.CLASSROOM_ENROLLMENTS, enrollments);
-    CloudSync.setDoc('classroom_enrollments', enrollment.id, enrollment);
-    return enrollment;
-  }
-
-  approveEnrollment(enrollmentId) {
-    const enrollments = this.getAllEnrollments();
-    let updated = null;
-    const next = enrollments.map(e => {
-      if (e.id === enrollmentId) {
-        updated = { ...e, status: 'active', approvedAt: new Date().toISOString() };
-        return updated;
-      }
-      return e;
-    });
-    if (updated) {
-      this.save(STORAGE_KEYS.CLASSROOM_ENROLLMENTS, next);
-      CloudSync.setDoc('classroom_enrollments', enrollmentId, updated);
-    }
-    return updated;
-  }
-
-  rejectOrRemoveEnrollment(enrollmentId) {
-    const enrollments = this.getAllEnrollments().filter(e => e.id !== enrollmentId);
-    this.save(STORAGE_KEYS.CLASSROOM_ENROLLMENTS, enrollments);
-    CloudSync.deleteDoc('classroom_enrollments', enrollmentId);
-  }
-
-  // Classroom Notices & Study Materials
-  getClassroomNotices(classroomId) {
-    const notices = this.get(STORAGE_KEYS.CLASSROOM_NOTICES) || [];
-    if (!classroomId) return notices;
-    return notices.filter(n => n.classroomId === classroomId);
-  }
-
-  addClassroomNotice({ classroomId, teacherId, teacherName, message, attachmentUrl = '' }) {
-    const notices = this.get(STORAGE_KEYS.CLASSROOM_NOTICES) || [];
-    const notice = {
-      id: 'not_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
-      classroomId,
-      teacherId,
-      teacherName: teacherName || 'Teacher',
-      message,
-      attachmentUrl,
-      createdAt: new Date().toISOString()
-    };
-    notices.unshift(notice);
-    this.save(STORAGE_KEYS.CLASSROOM_NOTICES, notices);
-    CloudSync.setDoc('classroom_notices', notice.id, notice);
-    return notice;
-  }
-
-  // Progress Reports & Parent Acknowledgment
-  getAllProgressReports() {
-    return this.get(STORAGE_KEYS.PROGRESS_REPORTS) || [];
-  }
-
-  getClassroomReports(classroomId) {
-    if (!classroomId) return [];
-    return this.getAllProgressReports().filter(r => r.classroomId === classroomId);
-  }
-
-  getStudentReportsForParent(familyId, studentId = null) {
-    return this.getAllProgressReports().filter(r => {
-      if (studentId && r.studentId !== studentId) return false;
-      if (familyId && r.familyId !== familyId) return false;
-      return true;
-    });
-  }
-
-  saveProgressReport({ classroomId, classroomName, teacherId, teacherName, studentId, studentName, familyId, periodLabel, stats, remarks }) {
-    const reports = this.getAllProgressReports();
-    const report = {
-      id: 'rep_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
-      classroomId,
-      classroomName: classroomName || '',
-      teacherId,
-      teacherName: teacherName || 'Teacher',
-      studentId,
-      studentName: studentName || 'Student',
-      familyId,
-      periodLabel: periodLabel || 'Monthly Report',
-      stats: stats || {},
-      remarks: remarks || '',
-      acknowledgedByParent: false,
-      acknowledgedAt: null,
-      createdAt: new Date().toISOString()
-    };
-    reports.unshift(report);
-    this.save(STORAGE_KEYS.PROGRESS_REPORTS, reports);
-    CloudSync.setDoc('progress_reports', report.id, report);
-    return report;
-  }
-
-  acknowledgeProgressReport(reportId, parentName = 'Parent') {
-    const reports = this.getAllProgressReports();
-    let updated = null;
-    const next = reports.map(r => {
-      if (r.id === reportId) {
-        updated = {
-          ...r,
-          acknowledgedByParent: true,
-          acknowledgedByName: parentName,
-          acknowledgedAt: new Date().toISOString()
-        };
-        return updated;
-      }
-      return r;
-    });
-    if (updated) {
-      this.save(STORAGE_KEYS.PROGRESS_REPORTS, next);
-      CloudSync.setDoc('progress_reports', reportId, updated);
-    }
-    return updated;
-  }
-
-  updateProgressReport(reportId, updates = {}) {
-    const reports = this.getAllProgressReports();
-    let updated = null;
-    const next = reports.map(r => {
-      if (r.id === reportId) {
-        if (r.acknowledgedByParent) return r;
-        updated = {
-          ...r,
-          ...updates,
-          updatedAt: new Date().toISOString()
-        };
-        return updated;
-      }
-      return r;
-    });
-    if (updated) {
-      this.save(STORAGE_KEYS.PROGRESS_REPORTS, next);
-      CloudSync.setDoc('progress_reports', reportId, updated);
-    }
-    return updated;
-  }
-
-  deleteProgressReport(reportId) {
-    const reports = this.getAllProgressReports();
-    const target = reports.find(r => r.id === reportId);
-    if (!target || target.acknowledgedByParent) return false;
-    const next = reports.filter(r => r.id !== reportId);
-    this.save(STORAGE_KEYS.PROGRESS_REPORTS, next);
-    CloudSync.deleteDoc('progress_reports', reportId);
-    return true;
   }
 
   resetToDemo() {

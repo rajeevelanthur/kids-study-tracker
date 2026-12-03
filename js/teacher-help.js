@@ -30,7 +30,7 @@ function renderTeacherHelpTab(currentUser, classrooms, activeCls) {
       title: '2. Student Join Requests &amp; Directory',
       steps: [
         '<strong>Approve or Decline Requests:</strong> When a parent or student requests to join using your Class Code, it appears in <strong>"🚪 Pending Join Requests"</strong> on the Dashboard. Click <strong>"ℹ️ Details"</strong> to inspect their Class, Syllabus, Family, and Parent email before clicking <strong>"✓ Approve"</strong>.',
-        '<strong>Students Directory:</strong> Open the <strong>"🎓 Students"</strong> tab to search students by name or parent, check their completion progress bar and points, or click <strong>"➕ Task"</strong> / <strong>"📄 Report"</strong> directly for an individual student.'
+        '<strong>Students Directory:</strong> Open the <strong>"🎓 Students"</strong> tab to search students by name or parent, check their completion progress bar and points, or click <strong>"➕ Assign Task"</strong>, <strong>"📋 Active (N)"</strong> (to view that student\'s current active tasks), or <strong>"📄 Report"</strong> directly.'
       ]
     },
     {
@@ -46,9 +46,9 @@ function renderTeacherHelpTab(currentUser, classrooms, activeCls) {
       icon: '📝',
       title: '4. Task Manager, Weekly Cycle &amp; Due Dates',
       steps: [
-        '<strong>Assign Tasks:</strong> Click <strong>"➕ Assign Task"</strong> in the top bar to assign homework to the <strong>Whole Class</strong> or <strong>Specific Students</strong> (with optional Google Drive / YouTube worksheet links and Due Date).',
+        '<strong>Assign Tasks &amp; Priority:</strong> Click <strong>"➕ Assign Task"</strong> in the top bar to assign homework to the <strong>Whole Class</strong> or <strong>Specific Students</strong> with <strong>Task Priority</strong> (<code>🔴 High</code>, <code>🟡 Medium</code>, <code>🟢 Low</code>), optional worksheet links, and Due Date.',
         '<strong>Weekly Cycle &amp; Auto-Carryover:</strong> The Task Manager follows a <strong>Monday–Sunday</strong> study week. Unfinished tasks from previous weeks automatically carry over into <strong>Active Week</strong>, while completed tasks from past weeks are archived cleanly in <strong>Classroom Reports</strong>.',
-        '<strong>2-Way View &amp; Filters:</strong> Switch between <strong>📚 By Assignment</strong> and <strong>🎓 By Student</strong>, filter by <em>Active Week / Due Today / Overdue / Done This Week / All History</em>, and click interactive status pills (<em>All / Review / Pending / Done</em>).'
+        '<strong>Likes, Class Discussion &amp; Filters:</strong> Switch between <strong>📚 By Assignment</strong> and <strong>🎓 By Student</strong>, track student <strong>👍 Likes</strong> and <strong>💬 Comments</strong> directly on cards or in <strong>Track &amp; Review</strong>, and filter by week scope or status pills.'
       ]
     },
     {
@@ -56,6 +56,7 @@ function renderTeacherHelpTab(currentUser, classrooms, activeCls) {
       title: '5. Homework Review, Stickers &amp; Approval',
       steps: [
         '<strong>Teacher-Exclusive Approval:</strong> Only the <strong>Teacher</strong> can approve, request revision, edit, or delete Classroom Tasks. Parents can monitor progress in their dashboard as read-only (<em>Awaiting Teacher Approval</em>).',
+        '<strong>@Mentions &amp; Comment Moderation:</strong> Open <strong>"💬 N Comments"</strong> on any active task to reply to the class—type <code>@</code> to mention specific students. As Classroom Moderator, you can delete any inappropriate comment with <code>🗑️</code>. Completed tasks become read-only.',
         '<strong>Stickers &amp; Quick Remarks:</strong> When approving in <strong>Homework Review Queue</strong> or <strong>Tasks</strong>, pick a digital reward sticker, tap a quick remark chip (or write your own note), and award points. Or click <strong>"↩️"</strong> to send it back for revision with feedback.'
       ]
     },
@@ -72,7 +73,7 @@ function renderTeacherHelpTab(currentUser, classrooms, activeCls) {
       title: '7. Parent Progress Cards &amp; Classroom Reports',
       steps: [
         '<strong>Parent Progress Cards:</strong> In <strong>"📄 Parent Cards"</strong>, publish monthly or periodic evaluations using the searchable student dropdown and quick remark chips. Before a parent signs off, you can <strong>✏️ Edit</strong> or <strong>🗑️ Delete</strong> any card; once signed (<code>✍️ Signed by Parent</code>), it is locked.',
-        '<strong>Classroom Reports Center:</strong> Open <strong>"📈 Classroom Reports"</strong> for tabular logs across 4 views (<em>Detailed Tasks Log</em>, <em>Student-wise</em>, <em>Assignment Summary</em>, <em>Parent Cards</em>) with date presets, filters, <strong>⬇️ Export CSV</strong>, <strong>🖨️ Print / PDF</strong>, and <strong>💬 WhatsApp Summary</strong>.'
+        '<strong>Classroom Reports Center:</strong> Open <strong>"📈 Classroom Reports"</strong> for tabular logs across 4 views (<em>Detailed Tasks Log</em>, <em>Student-wise</em>, <em>Assignment Summary</em>, <em>Parent Cards</em>) with <strong>Priority</strong> column &amp; filter, date presets, <strong>⬇️ Export CSV</strong>, <strong>🖨️ Print / PDF</strong>, and <strong>💬 WhatsApp Summary</strong>.'
       ]
     }
   ];

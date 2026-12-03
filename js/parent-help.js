@@ -150,8 +150,9 @@ function renderParentHelpTab() {
       icon: '📋',
       title: '3. Assigning Daily Tasks &amp; Habits',
       steps: [
-        '<strong>Assign Task:</strong> Go to the <strong>"➕ Assign Task"</strong> tab. Pick the subject, study category (Reading, Homework, Revision), write specific instructions, and set the reward points (default 10 pts).',
+        '<strong>Assign Task &amp; Priority:</strong> Go to the <strong>"➕ Assign Task"</strong> tab. Pick the subject, study category (Reading, Homework, Revision), set <strong>Task Priority</strong> (<code>🔴 High</code>, <code>🟡 Medium</code>, <code>🟢 Low</code>), write specific instructions, and set the reward points (default 10 pts). Active tasks automatically sort High priority first.',
         '<strong>Duplicate Routine Tasks:</strong> For recurring daily homework (like Daily Math Practice), click the <strong>"📋 Duplicate"</strong> button on any task card to instantly schedule it again without retyping.',
+        '<strong>Detailed Reports &amp; Priority Filter:</strong> In <strong>"📈 Detailed Reports"</strong>, view the <strong>Priority</strong> column, filter tasks by Priority (High/Medium/Low), and export reports to CSV with Priority included.',
         '<strong>Automatic Carryover:</strong> If a task is not finished on the assigned date, it automatically carries over to the next day as <em>"⚠️ Carried Over"</em> until it is completed.'
       ]
     }),
@@ -161,6 +162,7 @@ function renderParentHelpTab() {
       subtitle: 'Maintain high study standards with two-way verification before points are credited to the student\'s wallet.',
       steps: [
         '<strong>Child Submits:</strong> After finishing reading or writing, the student clicks <em>"📬 Submit for Parent Approval"</em> on their phone.',
+        '<strong>Comments &amp; @Mentions:</strong> Tap <strong>"💬 N Comments"</strong> on any active or submitted task to chat with your child (private on Home tasks; shared Class Discussion on Classroom tasks). Type <code>@</code> to mention participants, delete your own comments with <code>🗑️</code>, and view read-only history after completion.',
         '<strong>Parent Approves:</strong> On the Parent Dashboard, review their work and click <strong>"✅ Approve (+Points)"</strong>. You can award encouraging digital stickers (⭐ 🌟 🏆 🚀 💯) and write a proud remark.',
         '<strong>Needs Revision:</strong> If homework is messy or incomplete, click <strong>"🔄 Needs Revision"</strong>. It will be sent back to the child\'s pending list with a friendly revision note.'
       ]

@@ -341,11 +341,19 @@ function renderTeacherOverviewTab({ activeCls, activeStudents, clsTasks, weeklyT
   return renderTeacherInteractiveWidgets(activeCls, activeStudents, clsTasks, weeklyTaskData) + grid;
 }
 
+function openTeacherStudentActiveTasks(studentId) {
+  teacherTaskViewMode = 'by_student';
+  teacherTaskWeekScope = 'active_week';
+  teacherTaskStudentFilter = studentId || '';
+  teacherTaskStatusFilter = 'all';
+  switchTeacherHubTab('tasks');
+}
+
 function renderTeacherStudentsTab(activeStudents, filteredStudents, studentStats) {
   const header = uiTag('div', { style: 'display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;' }, [
     uiTag('div', { style: 'display:flex;align-items:center;gap:8px;' }, [
       uiTag('span', { style: 'font-size:15px;font-weight:900;color:var(--text-main);' }, '🎓 Enrolled Students'),
-      uiTag('span', { style: 'font-size:11.5px;font-weight:800;background:#eef2ff;color:#4f46e5;padding:2px 9px;border-radius:99px;' }, String(activeStudents.length))
+      uiBadge(String(activeStudents.length), 'solid-indigo', { style: 'font-size:11.5px;padding:2px 9px;' })
     ]),
     uiTag('input', {
       type: 'text',
@@ -363,20 +371,21 @@ function renderTeacherStudentsTab(activeStudents, filteredStudents, studentStats
 
   const q = teacherStudentSearch.trim().toLowerCase();
   const cards = activeStudents.map(s => {
-    const stStat = studentStats.find(x => x.studentId === s.studentId) || { total: 0, doneCount: 0, pts: 0 };
+    const stStat = studentStats.find(x => x.studentId === s.studentId) || { total: 0, doneCount: 0, activeCount: 0, pts: 0 };
     const stPct = stStat.total > 0 ? Math.round((stStat.doneCount / stStat.total) * 100) : 0;
     const meta = getEnrollmentDisplayMeta(s);
     const searchStr = `${s.studentName || ''} ${s.parentName || ''} ${meta.familyName || ''}`;
     const isVisible = !q || searchStr.toLowerCase().includes(q);
+    const activeCnt = stStat.activeCount || 0;
 
     return uiTag('div', {
-      className: 'teacher-student-card',
+      className: 'teacher-student-card t-stu-card',
       'data-search': searchStr,
-      style: `border:1px solid var(--border-color);background:var(--bg-surface);border-radius:14px;overflow:hidden;display:${isVisible ? 'flex' : 'none'};flex-direction:column;box-shadow:0 2px 8px rgba(15,23,42,0.04);`
+      style: `display:${isVisible ? 'flex' : 'none'};`
     }, [
-      uiTag('div', { style: 'padding:12px 14px;display:flex;justify-content:space-between;align-items:center;gap:10px;' }, [
+      uiTag('div', { className: 't-stu-top' }, [
         uiTag('div', { style: 'display:flex;align-items:center;gap:10px;min-width:0;flex:1;' }, [
-          uiTag('div', { style: 'width:40px;height:40px;border-radius:12px;background:linear-gradient(135deg,#eef2ff,#e0e7ff);border:1px solid #c7d2fe;display:flex;align-items:center;justify-content:center;font-size:20px;flex-shrink:0;' }, meta.avatar),
+          uiTag('div', { className: 't-stu-avatar' }, meta.avatar),
           uiTag('div', { style: 'min-width:0;flex:1;' }, [
             uiTag('div', { style: 'display:flex;align-items:center;gap:6px;flex-wrap:wrap;' }, [
               uiTag('span', { style: 'font-size:14.5px;font-weight:800;color:var(--text-main);line-height:1.2;' }, escapeHtml(s.studentName)),
@@ -385,19 +394,20 @@ function renderTeacherStudentsTab(activeStudents, filteredStudents, studentStats
             uiTag('div', { style: 'font-size:11.5px;color:var(--text-muted);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;' }, `${meta.familyName ? `🏡 ${escapeHtml(meta.familyName)} • ` : ''}${escapeHtml(meta.parentName)}`)
           ])
         ]),
-        uiTag('div', { style: 'display:flex;flex-direction:column;align-items:flex-end;gap:4px;flex-shrink:0;' }, [
+        uiTag('div', { className: 't-stu-metrics' }, [
           uiTag('span', { style: 'font-size:11px;font-weight:800;background:#ecfdf5;color:#059669;border:1px solid #a7f3d0;padding:2px 8px;border-radius:99px;white-space:nowrap;' }, `✓ ${stStat.doneCount}/${stStat.total} (${stPct}%)`),
           uiTag('span', { style: 'font-size:11px;font-weight:800;background:#fffbeb;color:#d97706;border:1px solid #fde68a;padding:2px 8px;border-radius:99px;white-space:nowrap;' }, `⭐ ${stStat.pts} pts`)
         ])
       ]),
-      uiTag('div', { style: 'height:3px;background:#e2e8f0;width:100%;' },
-        uiTag('div', { style: `height:100%;width:${stPct}%;background:linear-gradient(90deg,#10b981,#4f46e5);transition:width 0.3s ease;` })
+      uiTag('div', { className: 't-stu-progress' },
+        uiTag('div', { className: 't-stu-progress-fill', style: `width:${stPct}%;` })
       ),
-      uiTag('div', { style: 'display:flex;align-items:center;gap:6px;padding:8px 12px;background:var(--bg-surface-alt);border-top:1px solid var(--border-color);' }, [
-        uiButton({ label: '➕ Task', variant: 'secondary', onclick: `openAssignClassroomTaskModal('${s.studentId}')`, style: 'flex:1;height:34px;padding:0 10px;font-size:12px;font-weight:700;background:#eef2ff;color:#4f46e5;border:1px solid #c7d2fe;display:inline-flex;align-items:center;justify-content:center;gap:4px;' }),
-        uiButton({ label: '📄 Report', variant: 'secondary', onclick: `openSendProgressReportModal('${s.studentId}')`, style: 'flex:1;height:34px;padding:0 10px;font-size:12px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;gap:4px;' }),
-        uiButton({ label: 'ℹ️', variant: 'secondary', onclick: `openJoinRequestDetailsModal('${s.id}')`, style: 'width:34px;height:34px;padding:0;font-size:13px;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;', title: 'Student Details' }),
-        uiButton({ label: '🚪', variant: 'secondary', onclick: `handleTeacherRemoveEnrollment('${s.id}','${escapeHtml(s.studentName)}')`, style: 'width:34px;height:34px;padding:0;font-size:13px;color:#e11d48;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;', title: 'Remove Student' })
+      uiTag('div', { className: 't-stu-actions' }, [
+        uiButton({ label: '➕ Assign Task', variant: 'secondary', className: 'btn t-stu-act-btn t-stu-act-primary', onclick: `openAssignClassroomTaskModal('${s.studentId}')` }),
+        uiButton({ label: `📋 Active (${activeCnt})`, variant: 'secondary', className: 'btn t-stu-act-btn t-stu-act-active', onclick: `openTeacherStudentActiveTasks('${s.studentId}')`, title: 'View Current Active Tasks' }),
+        uiButton({ label: '📄 Report', variant: 'secondary', className: 'btn t-stu-act-btn', onclick: `openSendProgressReportModal('${s.studentId}')` }),
+        uiButton({ label: 'ℹ️', variant: 'secondary', className: 'btn t-stu-icon-btn', onclick: `openJoinRequestDetailsModal('${s.id}')`, title: 'Student Details' }),
+        uiButton({ label: '🚪', variant: 'secondary', className: 'btn t-stu-icon-btn', style: 'color:#e11d48;', onclick: `handleTeacherRemoveEnrollment('${s.id}','${escapeHtml(s.studentName)}')`, title: 'Remove Student' })
       ])
     ]);
   });
@@ -405,7 +415,7 @@ function renderTeacherStudentsTab(activeStudents, filteredStudents, studentStats
   return uiTag('div', { style: 'display:flex;flex-direction:column;gap:12px;' }, [
     header,
     emptyBox,
-    uiTag('div', { style: 'display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,310px),1fr));gap:12px;' }, cards)
+    uiTag('div', { className: 't-stu-grid' }, cards)
   ]);
 }
 
@@ -524,7 +534,7 @@ function renderTeacherView(root) {
     const done = stTasks.filter(t => t.status === 'completed');
     const pending = stActive.filter(t => t.status === 'pending' || t.status === 'overdue');
     const pts = done.reduce((sum, t) => sum + Number(t.points || 0), 0);
-    return { ...s, total: stTasks.length, doneCount: done.length, pendingCount: pending.length, pts };
+    return { ...s, total: stTasks.length, doneCount: done.length, pendingCount: pending.length, activeCount: stActive.length, pts };
   });
   const topPerformers = [...studentStats].sort((a, b) => b.pts - a.pts).slice(0, 3);
   const needsAttention = [...studentStats].filter(s => s.pendingCount > 0).sort((a, b) => b.pendingCount - a.pendingCount).slice(0, 3);

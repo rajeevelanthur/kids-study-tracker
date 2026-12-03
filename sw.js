@@ -3,7 +3,7 @@
  * Handles offline caching, fast launch, and full-screen installation
  */
 
-const CACHE_NAME = 'kst-pwa-v27';
+const CACHE_NAME = 'kst-pwa-v33';
 
 const STATIC_ASSETS = [
   './',
@@ -16,7 +16,10 @@ const STATIC_ASSETS = [
   './icons/apple-touch-icon.png',
   './js/firebase-config.js',
   './js/syllabus.js',
+  './js/cloud-sync.js',
   './js/store.js',
+  './js/store-classroom.js',
+  './js/store-tasks.js',
   './js/utils.js',
   './js/ui-kit.js',
   './js/task-social.js',

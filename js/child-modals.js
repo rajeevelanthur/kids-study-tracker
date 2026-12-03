@@ -18,18 +18,18 @@ function openChildHelpModal() {
 
         <div style="font-size: 13px; line-height: 1.5; color: var(--text-main); display: flex; flex-direction: column; gap: 10px; margin-top: 10px;">
           <div style="background: var(--bg-surface-alt); border: 1px solid var(--border-color); border-radius: var(--radius-sm); padding: 11px 13px;">
-            <div style="font-weight: 800; color: var(--primary); margin-bottom: 3px;">1. My Dashboard &amp; All Tasks 📊</div>
-            <div>Use <strong>"My Dashboard"</strong> to check your 7-Day Study Journey, streak, and subject focus. Tap <strong>"All Tasks"</strong> to see your full study checklist anytime!</div>
+            <div style="font-weight: 800; color: var(--primary); margin-bottom: 3px;">1. My Dashboard, Priority &amp; All Tasks 📊</div>
+            <div>Use <strong>"My Dashboard"</strong> to check your 7-Day Study Journey, streak, and <strong>Up Next Focus</strong> (<code>🔴 High</code> priority tasks appear first!). Tap <strong>"All Tasks"</strong> for your full checklist.</div>
           </div>
 
           <div style="background: var(--bg-surface-alt); border: 1px solid var(--border-color); border-radius: var(--radius-sm); padding: 11px 13px;">
-            <div style="font-weight: 800; color: #f59e0b; margin-bottom: 3px;">2. Build Daily Study Streaks 🔥</div>
-            <div>Studying every day keeps your study streak alive and helps you earn more stars toward your weekend prize!</div>
+            <div style="font-weight: 800; color: #f59e0b; margin-bottom: 3px;">2. Comments, @Mentions &amp; Classroom Likes 💬</div>
+            <div>Tap <strong>"💬 Comments"</strong> on active tasks to ask doubts or reply—type <code>@</code> to mention your teacher or classmates, and tap <strong>"👍 Like"</strong> on Classroom tasks you enjoyed! (Completed tasks are read-only.)</div>
           </div>
 
           <div style="background: var(--bg-surface-alt); border: 1px solid var(--border-color); border-radius: var(--radius-sm); padding: 11px 13px;">
-            <div style="font-weight: 800; color: #16a34a; margin-bottom: 3px;">3. Submit for Approval 📬</div>
-            <div>When you finish an assignment, tap <strong>"Submit for Parent Approval"</strong>. Your parents will review your work and award reward stars!</div>
+            <div style="font-weight: 800; color: #16a34a; margin-bottom: 3px;">3. Submit for Approval &amp; Streaks 📬</div>
+            <div>Studying every day builds your <strong>🔥 Streak</strong>! When you finish an assignment, tap <strong>"Submit for Approval"</strong> so your parent or teacher can award stars.</div>
           </div>
 
           <div style="background: var(--bg-surface-alt); border: 1px solid var(--border-color); border-radius: var(--radius-sm); padding: 11px 13px;">
