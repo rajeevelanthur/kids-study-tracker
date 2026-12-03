@@ -150,11 +150,37 @@ function openCreateClassroomModal(editClassroomId = null) {
     ? cfg.syllabusOptions
     : ['Kerala State Syllabus', 'CBSE', 'ICSE', 'Custom / Tuition'];
   const currentUser = store.getCurrentUser();
+  if (!editClassroomId && currentUser && typeof store.getTeacherQuotaStatus === 'function') {
+    const quota = store.getTeacherQuotaStatus(currentUser.id);
+    if (!quota.canCreateActive) {
+      showClassroomDialog({
+        icon: '🔒',
+        iconBg: '#fffbeb',
+        title: quota.isFreelancer ? 'Freelancer Classroom Limit Reached' : 'Classroom Limit Reached',
+        message: quota.isFreelancer
+          ? `Your Freelancer plan allows ${quota.maxActive} active classroom (${quota.activeCount}/${quota.maxActive}).`
+          : `You have reached the maximum active classrooms limit (${quota.activeCount}/${quota.maxActive}).`,
+        bullets: quota.isFreelancer
+          ? [
+              `Archive your current classroom (up to ${quota.maxArchived} archived allowed) to start a new one.`,
+              'Or link your account to a registered Institution ID to unlock full capacity.'
+            ]
+          : ['Archive or delete an unused classroom to create a new one.'],
+        confirmText: 'Got It',
+        onConfirm: () => {}
+      });
+      return;
+    }
+  }
   const currentFamily = store.getCurrentFamily();
   const editCls = editClassroomId ? store.getClassroomById(editClassroomId) : null;
-  const defaultInstitution = (editCls && editCls.institution) ||
-    (currentUser && currentUser.institution) ||
+  const isFreelancer = Boolean((currentUser && currentUser.isFreelancer) || (currentFamily && currentFamily.isFreelancer));
+  const teacherInstitution = (currentUser && currentUser.institution) ||
     (currentFamily && (currentFamily.institution || (currentFamily.type === 'teacher' ? currentFamily.name : ''))) || '';
+  const defaultInstitution = (!isFreelancer && teacherInstitution)
+    ? teacherInstitution
+    : ((editCls && editCls.institution) || teacherInstitution || '');
+  const isInstitutionLocked = !isFreelancer && Boolean(defaultInstitution);
 
   const selSyllabus = (editCls && editCls.syllabus) || syllabusOpts[0];
   const selGrade = (editCls && editCls.grade) ? String(editCls.grade) : 'general';
@@ -181,8 +207,23 @@ function openCreateClassroomModal(editClassroomId = null) {
       uiTag('input', { id: 'cls-name', required: true, value: editCls ? editCls.name : '', placeholder: 'e.g. Class 8 Maths - Batch A', style: inputStyle })
     ]),
     uiTag('div', {}, [
-      uiTeacherFieldLabel('Institution / School / Centre', true, defaultInstitution ? '<span style="color:#059669;text-transform:none;font-weight:600;">(Auto-filled)</span>' : ''),
-      uiTag('input', { id: 'cls-inst', required: true, value: defaultInstitution, placeholder: 'e.g. Bright Minds Academy (or Teacher Name)', style: inputStyle })
+      uiTeacherFieldLabel(
+        'Institution / School / Centre',
+        true,
+        isInstitutionLocked
+          ? '<span style="color:#059669;text-transform:none;font-weight:600;">🔒 (Locked to your Institution)</span>'
+          : (defaultInstitution ? '<span style="color:#059669;text-transform:none;font-weight:600;">(Auto-filled)</span>' : '')
+      ),
+      uiTag('input', {
+        id: 'cls-inst',
+        required: true,
+        value: defaultInstitution,
+        placeholder: 'e.g. Bright Minds Academy (or Teacher Name)',
+        ...(isInstitutionLocked ? { readonly: true } : {}),
+        style: isInstitutionLocked
+          ? `${inputStyle}background:var(--bg-surface-alt);color:var(--text-muted);cursor:not-allowed;`
+          : inputStyle
+      })
     ]),
     uiTag('div', { style: 'display:grid;grid-template-columns:1fr 1fr;gap:8px;' }, [
       uiTag('div', {}, [
@@ -246,10 +287,17 @@ async function handleCreateClassroomSubmit(e) {
   const currentUser = store.getCurrentUser();
   if (!currentUser) return;
 
+  const currentFamily = typeof store.getFamilyById === 'function' ? store.getFamilyById(currentUser.familyId) : null;
+  const isFreelancer = Boolean((currentUser && currentUser.isFreelancer) || (currentFamily && currentFamily.isFreelancer));
+  const lockedInstitution = (currentUser && currentUser.institution) ||
+    (currentFamily && (currentFamily.institution || (currentFamily.type === 'teacher' ? currentFamily.name : ''))) || '';
+
   const editId = document.getElementById('cls-edit-id') ? document.getElementById('cls-edit-id').value.trim() : '';
   const name = document.getElementById('cls-name').value.trim();
   const description = document.getElementById('cls-desc').value.trim();
-  const rawInstitution = document.getElementById('cls-inst').value.trim();
+  const rawInstitution = (!isFreelancer && lockedInstitution)
+    ? lockedInstitution
+    : document.getElementById('cls-inst').value.trim();
   const syllabus = document.getElementById('cls-syllabus').value;
   const grade = document.getElementById('cls-grade') ? document.getElementById('cls-grade').value : 'general';
   const subject = document.getElementById('cls-subject') ? document.getElementById('cls-subject').value : 'All Subjects / General';
@@ -297,6 +345,15 @@ async function handleCreateClassroomSubmit(e) {
       attachmentUrl
     });
 
+    if (created && created.quotaError) {
+      if (submitBtn) {
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'Create Classroom';
+      }
+      if (typeof showToast === 'function') showToast(created.quotaError, 'warning');
+      return;
+    }
+
     let synced = false;
     if (typeof CloudSync !== 'undefined') {
       synced = await Promise.race([
@@ -319,6 +376,15 @@ async function handleCreateClassroomSubmit(e) {
 function handleArchiveClassroom(classroomId) {
   const cls = store.getClassroomById(classroomId);
   if (!cls) return;
+  if (typeof store.getTeacherQuotaStatus === 'function') {
+    const quota = store.getTeacherQuotaStatus(cls.teacherId);
+    if (!quota.canArchiveMore) {
+      if (typeof showToast === 'function') {
+        showToast(`Archive limit reached (${quota.archivedCount}/${quota.maxArchived}). Delete an old archived classroom first.`, 'warning');
+      }
+      return;
+    }
+  }
   showClassroomDialog({
     icon: '📦',
     iconBg: '#fffbeb',
@@ -331,7 +397,11 @@ function handleArchiveClassroom(classroomId) {
     ],
     confirmText: 'Archive Classroom',
     onConfirm: () => {
-      store.archiveClassroom(classroomId);
+      const res = store.archiveClassroom(classroomId);
+      if (res && res.quotaError) {
+        if (typeof showToast === 'function') showToast(res.quotaError, 'warning');
+        return;
+      }
       if (activeTeacherClassroomId === classroomId) activeTeacherClassroomId = null;
       if (typeof showToast === 'function') showToast(`📦 "${cls.name}" moved to Archive.`, 'success');
       renderApp();
@@ -342,7 +412,11 @@ function handleArchiveClassroom(classroomId) {
 function handleRestoreClassroom(classroomId) {
   const cls = store.getClassroomById(classroomId);
   if (!cls) return;
-  store.restoreClassroom(classroomId);
+  const res = store.restoreClassroom(classroomId);
+  if (res && res.quotaError) {
+    if (typeof showToast === 'function') showToast(res.quotaError, 'warning');
+    return;
+  }
   activeTeacherClassroomId = classroomId;
   uiCloseModal('archived-classrooms-modal');
   if (typeof showToast === 'function') showToast(`♻️ "${cls.name}" restored to Active Classrooms!`, 'success');

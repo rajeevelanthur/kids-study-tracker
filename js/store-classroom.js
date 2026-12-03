@@ -56,7 +56,94 @@ class DataStoreClassroomMixin {
     return this.getClassrooms().filter(c => c.teacherId === teacherId && c.status === 'archived');
   }
 
+  getClassroomQuotaConfig() {
+    const base = (typeof MasterDataLoader !== 'undefined') ? MasterDataLoader.getClassroomConfig() : {};
+    const baseRules = base.rules || {};
+    const baseFree = base.freelancerRules || {};
+    const override = (STORAGE_KEYS.CLASSROOM_QUOTA_SETTINGS ? this.get(STORAGE_KEYS.CLASSROOM_QUOTA_SETTINGS) : null) || {};
+    const ovRules = override.rules || {};
+    const ovFree = override.freelancerRules || {};
+
+    return {
+      rules: {
+        maxActiveClassrooms: Number(ovRules.maxActiveClassrooms ?? ovRules.maxClassroomsPerTeacher ?? baseRules.maxClassroomsPerTeacher ?? 10),
+        maxArchivedClassrooms: Number(ovRules.maxArchivedClassrooms ?? ovRules.maxArchivedClassroomsPerTeacher ?? baseRules.maxArchivedClassroomsPerTeacher ?? 25),
+        maxStudentsPerClassroom: Number(ovRules.maxStudentsPerClassroom ?? baseRules.maxStudentsPerClassroom ?? 50)
+      },
+      freelancerRules: {
+        maxActiveClassrooms: Number(ovFree.maxActiveClassrooms ?? baseFree.maxActiveClassrooms ?? 1),
+        maxArchivedClassrooms: Number(ovFree.maxArchivedClassrooms ?? baseFree.maxArchivedClassrooms ?? 5),
+        maxStudentsPerClassroom: Number(ovFree.maxStudentsPerClassroom ?? baseFree.maxStudentsPerClassroom ?? 10)
+      }
+    };
+  }
+
+  saveClassroomQuotaConfig(newConfig) {
+    const current = this.getClassroomQuotaConfig();
+    const payload = {
+      rules: {
+        maxActiveClassrooms: Math.max(1, Number(newConfig?.rules?.maxActiveClassrooms ?? current.rules.maxActiveClassrooms)),
+        maxArchivedClassrooms: Math.max(0, Number(newConfig?.rules?.maxArchivedClassrooms ?? current.rules.maxArchivedClassrooms)),
+        maxStudentsPerClassroom: Math.max(1, Number(newConfig?.rules?.maxStudentsPerClassroom ?? current.rules.maxStudentsPerClassroom))
+      },
+      freelancerRules: {
+        maxActiveClassrooms: Math.max(1, Number(newConfig?.freelancerRules?.maxActiveClassrooms ?? current.freelancerRules.maxActiveClassrooms)),
+        maxArchivedClassrooms: Math.max(0, Number(newConfig?.freelancerRules?.maxArchivedClassrooms ?? current.freelancerRules.maxArchivedClassrooms)),
+        maxStudentsPerClassroom: Math.max(1, Number(newConfig?.freelancerRules?.maxStudentsPerClassroom ?? current.freelancerRules.maxStudentsPerClassroom))
+      },
+      updatedAt: new Date().toISOString()
+    };
+    if (STORAGE_KEYS.CLASSROOM_QUOTA_SETTINGS) {
+      this.save(STORAGE_KEYS.CLASSROOM_QUOTA_SETTINGS, payload);
+    }
+    CloudSync.setDoc('app_settings', 'classroom_quota', payload);
+    return payload;
+  }
+
+  getTeacherQuotaStatus(teacherId) {
+    const teacher = teacherId && typeof this.getUserById === 'function' ? this.getUserById(teacherId) : null;
+    const ws = teacher && teacher.familyId && typeof this.getFamilyById === 'function' ? this.getFamilyById(teacher.familyId) : null;
+    const isFreelancer = Boolean((teacher && teacher.isFreelancer) || (ws && ws.isFreelancer));
+    const quotaCfg = this.getClassroomQuotaConfig();
+    const tier = isFreelancer ? quotaCfg.freelancerRules : quotaCfg.rules;
+
+    const activeCount = teacherId ? this.getTeacherClassrooms(teacherId).length : 0;
+    const archivedCount = teacherId ? this.getTeacherArchivedClassrooms(teacherId).length : 0;
+
+    return {
+      isFreelancer,
+      maxActive: tier.maxActiveClassrooms,
+      maxArchived: tier.maxArchivedClassrooms,
+      maxStudents: tier.maxStudentsPerClassroom,
+      activeCount,
+      archivedCount,
+      canCreateActive: activeCount < tier.maxActiveClassrooms,
+      canArchiveMore: archivedCount < tier.maxArchivedClassrooms
+    };
+  }
+
+  getClassroomStudentQuotaStatus(classroomId) {
+    const cls = this.getClassroomById(classroomId);
+    const teacherQuota = this.getTeacherQuotaStatus(cls ? cls.teacherId : null);
+    const activeStudents = cls ? this.getClassroomEnrollments(classroomId, 'active').length : 0;
+    return {
+      isFreelancer: teacherQuota.isFreelancer,
+      activeStudents,
+      maxStudents: teacherQuota.maxStudents,
+      isFull: activeStudents >= teacherQuota.maxStudents
+    };
+  }
+
   createClassroom({ teacherId, teacherName, name, description = '', institution = '', syllabus = '', grade = 'general', subject = 'General', attachmentUrl = '' }) {
+    const quota = this.getTeacherQuotaStatus(teacherId);
+    if (!quota.canCreateActive) {
+      return {
+        quotaError: quota.isFreelancer
+          ? `Freelancer plan allows up to ${quota.maxActive} active classroom(s) (${quota.activeCount}/${quota.maxActive}). Archive your current classroom or link an Institution ID to unlock more.`
+          : `Active classroom limit reached (${quota.activeCount}/${quota.maxActive}).`
+      };
+    }
+
     const cfg = (typeof MasterDataLoader !== 'undefined') ? MasterDataLoader.getClassroomConfig() : {};
     const prefix = (cfg.rules && cfg.rules.classCodePrefix) ? cfg.rules.classCodePrefix : 'CLS-';
     const classrooms = this.getClassrooms();
@@ -106,6 +193,18 @@ class DataStoreClassroomMixin {
   }
 
   archiveClassroom(classroomId) {
+    const cls = this.getClassroomById(classroomId);
+    if (!cls) return null;
+    if (cls.status !== 'archived') {
+      const quota = this.getTeacherQuotaStatus(cls.teacherId);
+      if (!quota.canArchiveMore) {
+        return {
+          quotaError: quota.isFreelancer
+            ? `Freelancer archive limit reached (${quota.archivedCount}/${quota.maxArchived}). Delete an old archived classroom first.`
+            : `Archive limit reached (${quota.archivedCount}/${quota.maxArchived}).`
+        };
+      }
+    }
     return this.updateClassroom(classroomId, {
       status: 'archived',
       archivedAt: new Date().toISOString()
@@ -113,6 +212,18 @@ class DataStoreClassroomMixin {
   }
 
   restoreClassroom(classroomId) {
+    const cls = this.getClassroomById(classroomId);
+    if (!cls) return null;
+    if (cls.status === 'archived') {
+      const quota = this.getTeacherQuotaStatus(cls.teacherId);
+      if (!quota.canCreateActive) {
+        return {
+          quotaError: quota.isFreelancer
+            ? `Cannot restore: Freelancer plan allows ${quota.maxActive} active classroom (${quota.activeCount}/${quota.maxActive}). Archive your active classroom first.`
+            : `Active classroom limit reached (${quota.activeCount}/${quota.maxActive}).`
+        };
+      }
+    }
     return this.updateClassroom(classroomId, {
       status: 'active',
       archivedAt: null
@@ -192,6 +303,13 @@ class DataStoreClassroomMixin {
     const existing = enrollments.find(e => e.classroomId === classroomId && e.studentId === studentId);
     if (existing) return existing;
 
+    const stuQuota = this.getClassroomStudentQuotaStatus(classroomId);
+    if (stuQuota.isFull) {
+      return {
+        quotaError: `This classroom has reached its maximum student limit (${stuQuota.activeStudents}/${stuQuota.maxStudents}).`
+      };
+    }
+
     const cfg = (typeof MasterDataLoader !== 'undefined') ? MasterDataLoader.getClassroomConfig() : {};
     const requireApproval = (cfg.rules && cfg.rules.requireTeacherApprovalToJoin !== undefined)
       ? cfg.rules.requireTeacherApprovalToJoin
@@ -221,6 +339,17 @@ class DataStoreClassroomMixin {
 
   approveEnrollment(enrollmentId) {
     const enrollments = this.getAllEnrollments();
+    const target = enrollments.find(e => e.id === enrollmentId);
+    if (target) {
+      const stuQuota = this.getClassroomStudentQuotaStatus(target.classroomId);
+      if (stuQuota.isFull) {
+        return {
+          quotaError: stuQuota.isFreelancer
+            ? `Freelancer limit reached: Maximum ${stuQuota.maxStudents} students per classroom (${stuQuota.activeStudents}/${stuQuota.maxStudents}).`
+            : `Classroom student limit reached (${stuQuota.activeStudents}/${stuQuota.maxStudents}).`
+        };
+      }
+    }
     let updated = null;
     const next = enrollments.map(e => {
       if (e.id === enrollmentId) {
@@ -359,6 +488,118 @@ class DataStoreClassroomMixin {
     const next = reports.filter(r => r.id !== reportId);
     this.save(STORAGE_KEYS.PROGRESS_REPORTS, next);
     CloudSync.deleteDoc('progress_reports', reportId);
+    return true;
+  }
+
+  // ==========================================
+  // INSTITUTIONS MASTER REGISTRY
+  // ==========================================
+  getInstitutions() {
+    return (this.get(STORAGE_KEYS.INSTITUTIONS) || []).filter(i => i && i.status !== 'deleted');
+  }
+
+  getInstitutionById(institutionId) {
+    if (!institutionId) return null;
+    return this.getInstitutions().find(i => i.id === institutionId) || null;
+  }
+
+  getInstitutionByCode(code) {
+    if (!code) return null;
+    const norm = str => (str || '').toString().replace(/[-\s_]/g, '').trim().toUpperCase();
+    const clean = norm(code);
+    return this.getInstitutions().find(i => norm(i.code) === clean) || null;
+  }
+
+  async fetchInstitutionByCodeFromCloud(code) {
+    const localMatch = this.getInstitutionByCode(code);
+    if (localMatch) return localMatch;
+    if (!code) return null;
+    try {
+      const norm = str => (str || '').toString().replace(/[-\s_]/g, '').trim().toUpperCase();
+      const clean = norm(code);
+      let cloudInsts = [];
+      if (CloudSync.isReady()) {
+        const snap = await firestoreDb.collection('institutions').get();
+        snap.forEach(doc => cloudInsts.push({ ...doc.data(), id: doc.id }));
+      }
+      if (cloudInsts.length === 0 && typeof CloudSync.restListCollection === 'function') {
+        cloudInsts = await CloudSync.restListCollection('institutions');
+      }
+      if (cloudInsts.length > 0) {
+        this.save(STORAGE_KEYS.INSTITUTIONS, cloudInsts);
+      }
+      return cloudInsts.find(i => i && i.status !== 'deleted' && norm(i.code) === clean) || null;
+    } catch (e) {
+      console.warn('fetchInstitutionByCodeFromCloud warning:', e);
+      return null;
+    }
+  }
+
+  generateFreelanceCode() {
+    const existingCodes = new Set(
+      this.getFamilies()
+        .map(f => (f.institutionCode || '').toUpperCase())
+        .filter(Boolean)
+    );
+    let code = '';
+    do {
+      const eightDigits = Math.floor(10000000 + Math.random() * 90000000);
+      code = `FREE-${eightDigits}`;
+    } while (existingCodes.has(code));
+    return code;
+  }
+
+  registerInstitution({ name, place, pincode }) {
+    const cleanName = (name || '').trim();
+    const cleanPlace = (place || '').trim();
+    const cleanPin = (pincode || '').toString().replace(/\D/g, '').trim();
+
+    if (!cleanName || !cleanPlace) {
+      return { error: 'Institution name and place are required.' };
+    }
+    if (!/^\d{6}$/.test(cleanPin)) {
+      return { error: 'Please enter a valid 6-digit pincode.' };
+    }
+
+    const institutions = this.get(STORAGE_KEYS.INSTITUTIONS) || [];
+    const normName = str => (str || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+    const duplicate = institutions.find(i =>
+      i.status !== 'deleted' &&
+      normName(i.name) === normName(cleanName) &&
+      String(i.pincode || '').trim() === cleanPin
+    );
+    if (duplicate) {
+      return { error: `Already registered (${duplicate.code}). Please use the existing institution code.` };
+    }
+
+    // Generate unique code: English prefix + 6-digit number (e.g. INST-482913)
+    let code = '';
+    do {
+      const sixDigits = Math.floor(100000 + Math.random() * 900000);
+      code = `INST-${sixDigits}`;
+    } while (institutions.some(i => i.code === code));
+
+    const newInst = {
+      id: 'inst_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
+      code,
+      name: cleanName,
+      place: cleanPlace,
+      pincode: cleanPin,
+      status: 'active',
+      createdAt: new Date().toISOString()
+    };
+
+    const next = [newInst, ...institutions];
+    this.save(STORAGE_KEYS.INSTITUTIONS, next);
+    CloudSync.setDoc('institutions', newInst.id, newInst);
+    return { success: true, institution: newInst };
+  }
+
+  deleteInstitution(institutionId) {
+    const institutions = this.get(STORAGE_KEYS.INSTITUTIONS) || [];
+    const next = institutions.filter(i => i.id !== institutionId);
+    this.save(STORAGE_KEYS.INSTITUTIONS, next);
+    CloudSync.deleteDoc('institutions', institutionId);
     return true;
   }
 }

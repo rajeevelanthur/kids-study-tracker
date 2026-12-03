@@ -17,7 +17,9 @@ const STORAGE_KEYS = {
   CLASSROOMS: ENV_PREFIX + 'classrooms',
   CLASSROOM_ENROLLMENTS: ENV_PREFIX + 'classroom_enrollments',
   CLASSROOM_NOTICES: ENV_PREFIX + 'classroom_notices',
-  PROGRESS_REPORTS: ENV_PREFIX + 'progress_reports'
+  PROGRESS_REPORTS: ENV_PREFIX + 'progress_reports',
+  INSTITUTIONS: ENV_PREFIX + 'institutions',
+  CLASSROOM_QUOTA_SETTINGS: ENV_PREFIX + 'classroom_quota_settings'
 };
 
 const SESSION_KEYS = {
@@ -94,6 +96,9 @@ class DataStore {
     }
     if (!localStorage.getItem(STORAGE_KEYS.PROGRESS_REPORTS)) {
       this.save(STORAGE_KEYS.PROGRESS_REPORTS, []);
+    }
+    if (!localStorage.getItem(STORAGE_KEYS.INSTITUTIONS)) {
+      this.save(STORAGE_KEYS.INSTITUTIONS, []);
     }
 
     // Initialize or migrate Syllabus (Kerala & CBSE support)
@@ -230,7 +235,8 @@ class DataStore {
       { col: 'classrooms', key: STORAGE_KEYS.CLASSROOMS },
       { col: 'classroom_enrollments', key: STORAGE_KEYS.CLASSROOM_ENROLLMENTS },
       { col: 'classroom_notices', key: STORAGE_KEYS.CLASSROOM_NOTICES },
-      { col: 'progress_reports', key: STORAGE_KEYS.PROGRESS_REPORTS }
+      { col: 'progress_reports', key: STORAGE_KEYS.PROGRESS_REPORTS },
+      { col: 'institutions', key: STORAGE_KEYS.INSTITUTIONS }
     ];
     classroomCollections.forEach(({ col, key }) => {
       try {
@@ -243,6 +249,15 @@ class DataStore {
         }, err => console.warn(`${col} listener note:`, err));
       } catch (e) {}
     });
+
+    try {
+      firestoreDb.collection('app_settings').doc('classroom_quota').onSnapshot(doc => {
+        if (doc.exists && doc.data()) {
+          this.save(STORAGE_KEYS.CLASSROOM_QUOTA_SETTINGS, doc.data());
+          this.debouncedRender();
+        }
+      }, err => console.warn('app_settings listener note:', err));
+    } catch (e) {}
   }
 
   debouncedRender() {
@@ -395,7 +410,7 @@ class DataStore {
     return { family: newFamily, parentUser };
   }
 
-  createTeacherWorkspace({ teacherName, institution = '', email, pin, avatar = '🧑‍🏫' }) {
+  createTeacherWorkspace({ teacherName, institution = '', institutionId = null, institutionCode = '', isFreelancer = false, email, pin, avatar = '🧑‍🏫' }) {
     const families = this.getFamilies();
     const cfg = (typeof MasterDataLoader !== 'undefined') ? MasterDataLoader.getClassroomConfig() : {};
     const prefix = (cfg.rules && cfg.rules.teacherCodePrefix) ? cfg.rules.teacherCodePrefix : 'TCH';
@@ -410,6 +425,9 @@ class DataStore {
       type: 'teacher',
       name: institution || `${teacherName}'s Classes`,
       institution: institution || '',
+      institutionId: institutionId || null,
+      institutionCode: institutionCode || '',
+      isFreelancer: !!isFreelancer,
       code,
       parentEmail: email || null,
       createdAt: new Date().toISOString()
@@ -423,6 +441,9 @@ class DataStore {
       familyId: id,
       name: teacherName,
       institution: institution || '',
+      institutionId: institutionId || null,
+      institutionCode: institutionCode || '',
+      isFreelancer: !!isFreelancer,
       email: email || null,
       role: 'teacher',
       pin: pin || '1234',
@@ -933,6 +954,7 @@ class DataStore {
         'classroom_enrollments',
         'classroom_notices',
         'progress_reports',
+        'institutions',
         'support_tickets'
       ];
       for (const col of collections) {
@@ -970,6 +992,7 @@ class DataStore {
     if (STORAGE_KEYS.CLASSROOM_ENROLLMENTS) this.save(STORAGE_KEYS.CLASSROOM_ENROLLMENTS, []);
     if (STORAGE_KEYS.CLASSROOM_NOTICES) this.save(STORAGE_KEYS.CLASSROOM_NOTICES, []);
     if (STORAGE_KEYS.PROGRESS_REPORTS) this.save(STORAGE_KEYS.PROGRESS_REPORTS, []);
+    if (STORAGE_KEYS.INSTITUTIONS) this.save(STORAGE_KEYS.INSTITUTIONS, []);
     if (STORAGE_KEYS.SUPPORT_TICKETS) this.save(STORAGE_KEYS.SUPPORT_TICKETS, []);
     this.save(STORAGE_KEYS.SYLLABUS, {
       kerala: DEFAULT_KERALA_SYLLABUS,
@@ -998,6 +1021,7 @@ class DataStore {
       classroomEnrollments: typeof this.getAllEnrollments === 'function' ? this.getAllEnrollments() : [],
       classroomNotices: STORAGE_KEYS.CLASSROOM_NOTICES ? (this.get(STORAGE_KEYS.CLASSROOM_NOTICES) || []) : [],
       progressReports: typeof this.getAllProgressReports === 'function' ? this.getAllProgressReports() : [],
+      institutions: typeof this.getInstitutions === 'function' ? this.getInstitutions() : [],
       supportTickets: this.getSupportTickets(),
       syllabus: this.get(STORAGE_KEYS.SYLLABUS),
       categories: this.getCategories()
@@ -1018,6 +1042,7 @@ class DataStore {
     if (STORAGE_KEYS.CLASSROOM_ENROLLMENTS && Array.isArray(backupData.classroomEnrollments)) this.save(STORAGE_KEYS.CLASSROOM_ENROLLMENTS, backupData.classroomEnrollments);
     if (STORAGE_KEYS.CLASSROOM_NOTICES && Array.isArray(backupData.classroomNotices)) this.save(STORAGE_KEYS.CLASSROOM_NOTICES, backupData.classroomNotices);
     if (STORAGE_KEYS.PROGRESS_REPORTS && Array.isArray(backupData.progressReports)) this.save(STORAGE_KEYS.PROGRESS_REPORTS, backupData.progressReports);
+    if (STORAGE_KEYS.INSTITUTIONS && Array.isArray(backupData.institutions)) this.save(STORAGE_KEYS.INSTITUTIONS, backupData.institutions);
     if (STORAGE_KEYS.SUPPORT_TICKETS && Array.isArray(backupData.supportTickets)) this.save(STORAGE_KEYS.SUPPORT_TICKETS, backupData.supportTickets);
     if (backupData.syllabus && typeof backupData.syllabus === 'object') this.save(STORAGE_KEYS.SYLLABUS, backupData.syllabus);
     if (Array.isArray(backupData.categories)) this.save(STORAGE_KEYS.CATEGORIES, backupData.categories);
@@ -1037,7 +1062,7 @@ class DataStore {
     const [
       families, users, tasks, rewards,
       classrooms, classroomEnrollments, classroomNotices,
-      progressReports, supportTickets, platformAdmins
+      progressReports, institutions, supportTickets, platformAdmins
     ] = await Promise.all([
       fetchCol('families'),
       fetchCol('users'),
@@ -1047,6 +1072,7 @@ class DataStore {
       fetchCol('classroom_enrollments'),
       fetchCol('classroom_notices'),
       fetchCol('progress_reports'),
+      fetchCol('institutions'),
       fetchCol('support_tickets'),
       fetchCol('platform_admins')
     ]);
@@ -1064,6 +1090,7 @@ class DataStore {
       classroomEnrollments,
       classroomNotices,
       progressReports,
+      institutions,
       supportTickets,
       platformAdmins,
       syllabus: this.get(STORAGE_KEYS.SYLLABUS),
@@ -1088,6 +1115,7 @@ class DataStore {
       { storageKey: STORAGE_KEYS.CLASSROOM_ENROLLMENTS, backupKey: 'classroomEnrollments', cloudCol: 'classroom_enrollments' },
       { storageKey: STORAGE_KEYS.CLASSROOM_NOTICES, backupKey: 'classroomNotices', cloudCol: 'classroom_notices' },
       { storageKey: STORAGE_KEYS.PROGRESS_REPORTS, backupKey: 'progressReports', cloudCol: 'progress_reports' },
+      { storageKey: STORAGE_KEYS.INSTITUTIONS, backupKey: 'institutions', cloudCol: 'institutions' },
       { storageKey: STORAGE_KEYS.SUPPORT_TICKETS, backupKey: 'supportTickets', cloudCol: 'support_tickets' }
     ];
 

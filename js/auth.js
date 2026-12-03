@@ -395,9 +395,58 @@ function renderRegisterTeacherCard() {
           <input type="text" name="teacherName" class="form-input" placeholder="e.g. Deepa Menon" required />
         </div>
 
+        <div class="form-group" id="reg-teacher-inst-code-group">
+          <label class="form-label">Institution ID / Code <span id="reg-teacher-inst-code-req" style="color: #dc2626;">*</span></label>
+          <input
+            type="text"
+            id="reg-teacher-inst-code"
+            name="institutionCode"
+            class="form-input"
+            style="text-transform: uppercase; font-weight: 700; letter-spacing: 0.8px;"
+            placeholder="e.g. INST-366898"
+            oninput="handleTeacherInstCodeInput(this.value)"
+            required
+          />
+          <div id="reg-teacher-inst-status" style="font-size: 11.5px; margin-top: 4px; min-height: 16px; color: var(--slate-500);">
+            Enter the 6-digit Institution Code provided by your school/centre.
+          </div>
+
+          <div style="margin-top: 8px; padding: 9px 12px; border-radius: 10px; background: var(--bg-surface-alt, #f8fafc); border: 1px solid var(--border-color, #e2e8f0);">
+            <div style="font-size: 11.5px; color: var(--slate-600); margin-bottom: 5px;">
+              If you don't have the Institution ID:
+            </div>
+            <label style="display: inline-flex; align-items: center; gap: 8px; cursor: pointer; font-size: 13px; font-weight: 700; color: var(--slate-800);">
+              <input type="checkbox" id="reg-teacher-freelance-chk" name="isFreelancer" onchange="handleToggleTeacherFreelancer(this.checked)" />
+              <span>Join as a Freelancer</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="form-group" id="reg-teacher-freelance-wrap" style="display: none;">
+          <label class="form-label">Freelance Code (Auto-generated 8-digit ID) <span style="color: #dc2626;">*</span></label>
+          <input
+            type="text"
+            id="reg-teacher-freelance-code"
+            name="freelanceCode"
+            class="form-input"
+            style="font-family: monospace; font-weight: 800; letter-spacing: 1px; background: #ecfdf5; color: #065f46; border-color: #a7f3d0;"
+            readonly
+          />
+          <small style="color: #047857; font-size: 11px;">✅ Unique Freelance ID assigned for your independent classroom workspace.</small>
+        </div>
+
         <div class="form-group">
-          <label class="form-label">Institution / School / Centre Name <span style="color: #dc2626;">*</span></label>
-          <input type="text" name="institution" class="form-input" placeholder="e.g. Bright Minds Academy" required />
+          <label class="form-label">Institution / Centre Name <span style="color: #dc2626;">*</span></label>
+          <input
+            type="text"
+            id="reg-teacher-inst-name"
+            name="institution"
+            class="form-input"
+            style="background: var(--bg-surface-alt, #f8fafc);"
+            placeholder="Auto-filled from Institution ID"
+            readonly
+            required
+          />
         </div>
 
         <div class="form-group">
@@ -516,12 +565,167 @@ async function handleRegisterFamilySubmit(e) {
   await startWorkspaceEmailVerification(regData, 'reg-submit-btn');
 }
 
+var _teacherInstLookupTimer = null;
+
+function applyMatchedInstitutionToTeacherForm(inst) {
+  const nameInput = document.getElementById('reg-teacher-inst-name');
+  const statusEl = document.getElementById('reg-teacher-inst-status');
+  if (!nameInput || !statusEl) return;
+
+  if (inst) {
+    nameInput.value = inst.name || '';
+    nameInput.dataset.institutionId = inst.id || '';
+    nameInput.dataset.verifiedCode = inst.code || '';
+    statusEl.style.color = '#047857';
+    statusEl.innerHTML = `✅ Verified: <strong>${escapeHtml(inst.name)}</strong> (${escapeHtml(inst.place || '')} • ${escapeHtml(inst.pincode || '')})`;
+  } else {
+    nameInput.value = '';
+    delete nameInput.dataset.institutionId;
+    delete nameInput.dataset.verifiedCode;
+  }
+}
+
+function handleTeacherInstCodeInput(rawValue) {
+  const freelanceChk = document.getElementById('reg-teacher-freelance-chk');
+  if (freelanceChk && freelanceChk.checked) return;
+
+  const val = (rawValue || '').trim();
+  const statusEl = document.getElementById('reg-teacher-inst-status');
+  const nameInput = document.getElementById('reg-teacher-inst-name');
+  if (!statusEl || !nameInput) return;
+
+  if (!val) {
+    applyMatchedInstitutionToTeacherForm(null);
+    statusEl.style.color = 'var(--slate-500)';
+    statusEl.textContent = 'Enter the 6-digit Institution Code provided by your school/centre.';
+    return;
+  }
+
+  const localInst = typeof store.getInstitutionByCode === 'function' ? store.getInstitutionByCode(val) : null;
+  if (localInst) {
+    applyMatchedInstitutionToTeacherForm(localInst);
+    return;
+  }
+
+  applyMatchedInstitutionToTeacherForm(null);
+  const digitsCount = val.replace(/\D/g, '').length;
+  if (digitsCount < 6) {
+    statusEl.style.color = 'var(--slate-500)';
+    statusEl.textContent = 'Type full Institution Code (e.g. INST-366898)...';
+    return;
+  }
+
+  statusEl.style.color = 'var(--slate-500)';
+  statusEl.textContent = '⏳ Checking Institution Code...';
+
+  if (_teacherInstLookupTimer) clearTimeout(_teacherInstLookupTimer);
+  _teacherInstLookupTimer = setTimeout(async () => {
+    const currentInput = document.getElementById('reg-teacher-inst-code');
+    if (!currentInput || currentInput.value.trim() !== val) return;
+    const cloudInst = typeof store.fetchInstitutionByCodeFromCloud === 'function'
+      ? await store.fetchInstitutionByCodeFromCloud(val)
+      : null;
+    if (!currentInput || currentInput.value.trim() !== val) return;
+    if (cloudInst) {
+      applyMatchedInstitutionToTeacherForm(cloudInst);
+    } else {
+      statusEl.style.color = '#dc2626';
+      statusEl.textContent = '❌ Institution ID not found. Check the code or select "Join as a Freelancer".';
+    }
+  }, 250);
+}
+
+function handleToggleTeacherFreelancer(isChecked) {
+  const codeInput = document.getElementById('reg-teacher-inst-code');
+  const reqStar = document.getElementById('reg-teacher-inst-code-req');
+  const statusEl = document.getElementById('reg-teacher-inst-status');
+  const freelanceWrap = document.getElementById('reg-teacher-freelance-wrap');
+  const freelanceCodeInput = document.getElementById('reg-teacher-freelance-code');
+  const nameInput = document.getElementById('reg-teacher-inst-name');
+
+  if (!codeInput || !freelanceWrap || !freelanceCodeInput || !nameInput) return;
+
+  if (isChecked) {
+    codeInput.required = false;
+    codeInput.disabled = true;
+    codeInput.value = '';
+    if (reqStar) reqStar.style.display = 'none';
+    if (statusEl) {
+      statusEl.style.color = '#047857';
+      statusEl.textContent = 'Joining as a Freelance Educator (Institution ID not required).';
+    }
+    freelanceWrap.style.display = 'block';
+    if (!freelanceCodeInput.value) {
+      freelanceCodeInput.value = typeof store.generateFreelanceCode === 'function'
+        ? store.generateFreelanceCode()
+        : `FREE-${Math.floor(10000000 + Math.random() * 90000000)}`;
+    }
+    nameInput.readOnly = false;
+    nameInput.style.background = '';
+    nameInput.value = '';
+    delete nameInput.dataset.institutionId;
+    delete nameInput.dataset.verifiedCode;
+    nameInput.placeholder = "e.g. Deepa's Home Tuition / Freelance Educator";
+  } else {
+    codeInput.disabled = false;
+    codeInput.required = true;
+    if (reqStar) reqStar.style.display = 'inline';
+    freelanceWrap.style.display = 'none';
+    nameInput.readOnly = true;
+    nameInput.style.background = 'var(--bg-surface-alt, #f8fafc)';
+    nameInput.value = '';
+    delete nameInput.dataset.institutionId;
+    delete nameInput.dataset.verifiedCode;
+    nameInput.placeholder = 'Auto-filled from Institution ID';
+    if (statusEl) {
+      statusEl.style.color = 'var(--slate-500)';
+      statusEl.textContent = 'Enter the 6-digit Institution Code provided by your school/centre.';
+    }
+  }
+}
+
 async function handleRegisterTeacherSubmit(e) {
   e.preventDefault();
   const form = e.target;
+  const isFreelancer = !!document.getElementById('reg-teacher-freelance-chk')?.checked;
+  let institutionName = form.institution.value.trim();
+  let institutionId = null;
+  let institutionCode = '';
+
+  if (isFreelancer) {
+    const fCodeEl = document.getElementById('reg-teacher-freelance-code');
+    institutionCode = (fCodeEl?.value || '').trim() || (typeof store.generateFreelanceCode === 'function' ? store.generateFreelanceCode() : `FREE-${Math.floor(10000000 + Math.random() * 90000000)}`);
+    if (!institutionName) {
+      showToast('Please enter your Centre / Freelance Name.', 'warning');
+      return;
+    }
+  } else {
+    const rawCode = (form.institutionCode?.value || '').trim();
+    if (!rawCode) {
+      showToast('Institution ID is mandatory, or select "Join as a Freelancer".', 'warning');
+      return;
+    }
+    let inst = typeof store.getInstitutionByCode === 'function' ? store.getInstitutionByCode(rawCode) : null;
+    if (!inst && typeof store.fetchInstitutionByCodeFromCloud === 'function') {
+      inst = await store.fetchInstitutionByCodeFromCloud(rawCode);
+    }
+    if (!inst) {
+      showToast('Invalid Institution ID. Please check the code or join as a Freelancer.', 'error');
+      document.getElementById('reg-teacher-inst-code')?.focus();
+      return;
+    }
+    applyMatchedInstitutionToTeacherForm(inst);
+    institutionName = inst.name;
+    institutionId = inst.id;
+    institutionCode = inst.code;
+  }
+
   const regData = {
     workspaceType: 'teacher',
-    familyName: form.institution.value.trim(),
+    familyName: institutionName,
+    institutionId,
+    institutionCode,
+    isFreelancer,
     parentName: form.teacherName.value.trim(),
     parentEmail: form.teacherEmail.value.trim(),
     pin: form.pin.value.trim() || '1234',
@@ -771,13 +975,16 @@ function completeFamilyRegistration(regData) {
     verificationPollingInterval = null;
   }
 
-  const { familyName, parentName, parentEmail, pin, avatar, workspaceType } = regData;
+  const { familyName, parentName, parentEmail, pin, avatar, workspaceType, institutionId, institutionCode, isFreelancer } = regData;
   const isTeacher = workspaceType === 'teacher';
 
   const result = isTeacher
     ? store.createTeacherWorkspace({
         teacherName: parentName,
         institution: familyName,
+        institutionId: institutionId || null,
+        institutionCode: institutionCode || '',
+        isFreelancer: !!isFreelancer,
         email: parentEmail,
         pin,
         avatar: avatar || '🧑‍🏫'

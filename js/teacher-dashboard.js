@@ -103,7 +103,11 @@ function switchTeacherHubTab(tab) {
 
 
 function handleTeacherApproveEnrollment(enrollmentId) {
-  store.approveEnrollment(enrollmentId);
+  const res = store.approveEnrollment(enrollmentId);
+  if (res && res.quotaError) {
+    if (typeof showToast === 'function') showToast(res.quotaError, 'warning');
+    return;
+  }
   renderApp();
 }
 
@@ -191,13 +195,22 @@ function renderTeacherClassBannerAndKpis({ activeCls, activeStudents, pendingJoi
     activeCls.subject || ''
   ].filter(Boolean).join(' • ');
 
+  const teacherIdForQuota = activeCls.teacherId || (store.getCurrentUser() && store.getCurrentUser().id);
+  const teacherQuota = (teacherIdForQuota && typeof store.getTeacherQuotaStatus === 'function') ? store.getTeacherQuotaStatus(teacherIdForQuota) : null;
+  const quotaPillHtml = (teacherQuota && teacherQuota.isFreelancer)
+    ? uiTag('div', { style: 'margin-top:6px;display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap;background:rgba(255,255,255,0.16);border:1px solid rgba(255,255,255,0.28);padding:4px 10px;border-radius:99px;font-size:11px;font-weight:700;' },
+        `🆓 Freelancer Plan • Active: ${teacherQuota.activeCount}/${teacherQuota.maxActive} • Archived: ${teacherQuota.archivedCount}/${teacherQuota.maxArchived} • Students: ${activeStudents.length}/${teacherQuota.maxStudents}`
+      )
+    : '';
+
   const banner = uiTag('div', {
     style: 'background:linear-gradient(135deg,#059669,#0f766e);color:#fff;border-radius:16px;padding:16px 18px;margin-bottom:16px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;'
   }, [
     uiTag('div', {}, [
       uiTag('div', { style: 'font-size:11px;text-transform:uppercase;letter-spacing:0.6px;opacity:0.85;font-weight:700;' }, escapeHtml(metaParts)),
       uiTag('h2', { style: 'margin:4px 0;font-size:19px;font-weight:900;' }, escapeHtml(activeCls.name)),
-      activeCls.description ? uiTag('div', { style: 'font-size:12.5px;opacity:0.9;' }, escapeHtml(activeCls.description)) : ''
+      activeCls.description ? uiTag('div', { style: 'font-size:12.5px;opacity:0.9;' }, escapeHtml(activeCls.description)) : '',
+      quotaPillHtml
     ]),
     uiTag('div', { style: 'display:flex;flex-direction:column;align-items:stretch;gap:8px;min-width:230px;' }, [
       uiTag('div', { style: 'display:flex;align-items:center;justify-content:space-between;gap:12px;background:rgba(255,255,255,0.14);padding:8px 12px;border-radius:12px;' }, [

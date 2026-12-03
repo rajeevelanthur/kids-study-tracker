@@ -404,6 +404,18 @@ async function handleJoinClassroomSubmit(e) {
   const modal = document.getElementById('join-classroom-modal');
   if (modal) modal.remove();
 
+  if (enr && enr.quotaError) {
+    showClassroomDialog({
+      icon: '🔒',
+      iconBg: '#fffbeb',
+      title: 'Classroom is Full',
+      message: enr.quotaError,
+      confirmText: 'OK',
+      onConfirm: () => {}
+    });
+    return;
+  }
+
   if (enr.status === 'active') {
     showClassroomDialog({
       icon: '🎉',
