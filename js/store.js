@@ -448,6 +448,28 @@ class DataStore {
     }
   }
 
+  _cascadeDeleteRelatedData({ familyId = null, userIds = new Set() }) {
+    const deleteMatching = (storageKey, cloudCol, predicate) => {
+      const list = this.get(storageKey) || [];
+      const toRemove = list.filter(predicate);
+      if (toRemove.length === 0) return;
+      this.save(storageKey, list.filter(item => !predicate(item)));
+      toRemove.forEach(item => CloudSync.deleteDoc(cloudCol, item.id));
+    };
+
+    deleteMatching(STORAGE_KEYS.TASKS, 'tasks', t => (familyId && t.familyId === familyId) || userIds.has(t.childId));
+    deleteMatching(STORAGE_KEYS.REWARDS, 'rewards', r => (familyId && r.familyId === familyId) || userIds.has(r.childId));
+    if (STORAGE_KEYS.CLASSROOM_ENROLLMENTS) {
+      deleteMatching(STORAGE_KEYS.CLASSROOM_ENROLLMENTS, 'classroom_enrollments', e => (familyId && e.familyId === familyId) || userIds.has(e.studentId));
+    }
+    if (STORAGE_KEYS.PROGRESS_REPORTS) {
+      deleteMatching(STORAGE_KEYS.PROGRESS_REPORTS, 'progress_reports', r => (familyId && r.familyId === familyId) || userIds.has(r.studentId));
+    }
+    if (familyId && STORAGE_KEYS.SUPPORT_TICKETS) {
+      deleteMatching(STORAGE_KEYS.SUPPORT_TICKETS, 'support_tickets', t => t.familyId === familyId);
+    }
+  }
+
   deleteFamily(id) {
     const family = this.getFamilyById(id);
     if (family) {
@@ -471,15 +493,7 @@ class DataStore {
     this.save(STORAGE_KEYS.USERS, remainingUsers);
     familyUsers.forEach(u => CloudSync.deleteDoc('users', u.id));
 
-    const familyTasks = this.getTasks().filter(t => t.familyId === id || userIds.has(t.childId));
-    const remainingTasks = this.getTasks().filter(t => t.familyId !== id && !userIds.has(t.childId));
-    this.save(STORAGE_KEYS.TASKS, remainingTasks);
-    familyTasks.forEach(t => CloudSync.deleteDoc('tasks', t.id));
-
-    const familyRewards = this.getRewards().filter(r => r.familyId === id || userIds.has(r.childId));
-    const remainingRewards = this.getRewards().filter(r => r.familyId !== id && !userIds.has(r.childId));
-    this.save(STORAGE_KEYS.REWARDS, remainingRewards);
-    familyRewards.forEach(r => CloudSync.deleteDoc('rewards', r.id));
+    this._cascadeDeleteRelatedData({ familyId: id, userIds });
   }
 
   // Super Admin Platform Security & Multi-Admin Access
@@ -698,15 +712,7 @@ class DataStore {
     this.save(STORAGE_KEYS.USERS, users);
     CloudSync.deleteDoc('users', id);
 
-    const userTasks = this.getTasks().filter(t => t.childId === id);
-    const tasks = this.getTasks().filter(t => t.childId !== id);
-    this.save(STORAGE_KEYS.TASKS, tasks);
-    userTasks.forEach(t => CloudSync.deleteDoc('tasks', t.id));
-
-    const userRewards = this.getRewards().filter(r => r.childId === id);
-    const rewards = this.getRewards().filter(r => r.childId !== id);
-    this.save(STORAGE_KEYS.REWARDS, rewards);
-    userRewards.forEach(r => CloudSync.deleteDoc('rewards', r.id));
+    this._cascadeDeleteRelatedData({ userIds: new Set([id]) });
   }
 
   // Session (Uses sessionStorage so refreshes preserve active session, while fresh window/tab opens land cleanly on PIN login)

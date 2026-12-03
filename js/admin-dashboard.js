@@ -22,7 +22,10 @@ function setSuperAdminTicketFilter(filter) {
 }
 
 function renderSuperAdminView(container) {
-  const families = store.getFamilies();
+  const allWorkspaces = store.getFamilies();
+  const families = allWorkspaces.filter(f => f.type !== 'teacher');
+  const teacherWorkspaces = allWorkspaces.filter(f => f.type === 'teacher');
+  const allClassrooms = typeof store.getClassrooms === 'function' ? store.getClassrooms().filter(c => c.status !== 'deleted') : [];
   const users = store.getUsers();
   const tasks = store.getTasks();
   const supportTickets = store.getSupportTickets ? store.getSupportTickets() : [];
@@ -110,6 +113,19 @@ function renderSuperAdminView(container) {
 
           <button 
             type="button" 
+            class="btn ${superAdminActiveTab === 'classrooms' ? 'btn-primary' : 'btn-outline-secondary'}" 
+            style="font-size: 14px; font-weight: 700; padding: 10px 20px; display: flex; align-items: center; gap: 8px;"
+            onclick="switchSuperAdminTab('classrooms')"
+          >
+            <span>🏫</span>
+            <span>Teachers &amp; Classrooms</span>
+            <span style="font-size: 11px; padding: 2px 8px; border-radius: 99px; font-weight: 800; ${superAdminActiveTab === 'classrooms' ? 'background: rgba(255,255,255,0.25); color: #fff;' : 'background: var(--bg-surface-alt); color: var(--text-muted);'}">
+              ${teacherWorkspaces.length} / ${allClassrooms.length}
+            </span>
+          </button>
+
+          <button 
+            type="button" 
             class="btn ${superAdminActiveTab === 'support' ? 'btn-primary' : 'btn-outline-secondary'}" 
             style="font-size: 14px; font-weight: 700; padding: 10px 20px; display: flex; align-items: center; gap: 8px;"
             onclick="switchSuperAdminTab('support')"
@@ -138,9 +154,11 @@ function renderSuperAdminView(container) {
         <!-- Render Current Tab -->
         ${superAdminActiveTab === 'families'
           ? renderSuperAdminFamiliesTab({ families, parents, children, tasks, filteredFamilies })
-          : superAdminActiveTab === 'support'
-            ? renderSuperAdminSupportDeskTab(supportTickets, openTickets)
-            : renderSuperAdminAdminsTab()
+          : superAdminActiveTab === 'classrooms'
+            ? renderSuperAdminClassroomsTab()
+            : superAdminActiveTab === 'support'
+              ? renderSuperAdminSupportDeskTab(supportTickets, openTickets)
+              : renderSuperAdminAdminsTab()
         }
 
       </div>
