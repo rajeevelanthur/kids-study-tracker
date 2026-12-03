@@ -1,6 +1,6 @@
 /**
  * Kids Study Tracker - Teacher Reports Center, CSV Exports & WhatsApp Summary
- * Extracted from teacher-dashboard.js for modularity
+ * Function-oriented UI built with ui-kit.js
  */
 
 function exportClassroomCsv() {
@@ -186,12 +186,7 @@ function exportClassroomTaskCsv() {
     ]);
   });
 
-  const csv = rows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
-  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-  const link = document.createElement('a');
-  link.href = URL.createObjectURL(blob);
-  link.download = `${cls.code || 'classroom'}_tasks_report.csv`;
-  link.click();
+  downloadCsvRows(`${cls.code || 'classroom'}_tasks_report.csv`, rows);
   if (typeof showToast === 'function') showToast('⬇️ Task-wise CSV exported!', 'success');
 }
 
@@ -234,6 +229,271 @@ function copyClassroomWhatsAppSummary() {
   }
 }
 
+function renderReportTable(headers, rowsHtml) {
+  return uiTag('div', { className: 'report-table-wrapper' },
+    uiTag('table', { className: 'report-table' }, [
+      uiTag('thead', {}, uiTag('tr', {}, headers.map(h => uiTag('th', {}, h)))),
+      uiTag('tbody', {}, rowsHtml)
+    ])
+  );
+}
+
+function renderClassroomReportKpiStrip({ total, done, periodPct, pendingAndReview, totalEarnedPts }) {
+  const cards = [
+    { label: 'MATCHING TASKS', valHtml: String(total), border: 'var(--border-color)', bg: 'var(--bg-surface-alt)', lblColor: 'var(--text-muted)', valColor: 'var(--text-main)' },
+    { label: 'COMPLETED', valHtml: `${done} <span style="font-size:13px;font-weight:700;">(${periodPct}%)</span>`, border: '#a7f3d0', bg: '#ecfdf5', lblColor: '#059669', valColor: '#059669' },
+    { label: 'PENDING / REVIEW', valHtml: String(pendingAndReview), border: '#fde68a', bg: '#fffbeb', lblColor: '#b45309', valColor: '#b45309' },
+    { label: 'POINTS EARNED', valHtml: `⭐ ${totalEarnedPts}`, border: '#c7d2fe', bg: '#eef2ff', lblColor: '#4f46e5', valColor: '#4f46e5' }
+  ];
+
+  return uiTag('div', { style: 'display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;' },
+    cards.map(c =>
+      uiTag('div', { style: `padding:14px 16px;border-radius:12px;border:1px solid ${c.border};background:${c.bg};` }, [
+        uiTag('div', { style: `font-size:10.5px;color:${c.lblColor};font-weight:800;letter-spacing:0.4px;` }, c.label),
+        uiTag('div', { style: `font-size:20px;font-weight:900;color:${c.valColor};margin-top:4px;` }, c.valHtml)
+      ])
+    )
+  );
+}
+
+function renderClassroomReportToolbar(controlStyle) {
+  const presets = [
+    ['this_week', 'This Week'],
+    ['this_month', 'This Month'],
+    ['all_time', 'All Time'],
+    ['custom', 'Custom']
+  ].map(([id, label]) =>
+    uiButton({
+      label,
+      variant: teacherReportDatePreset === id ? 'primary' : 'secondary',
+      onclick: `teacherReportDatePreset='${id}';renderApp();`,
+      style: 'height:30px;padding:0 11px;font-size:11.5px;font-weight:700;display:inline-flex;align-items:center;'
+    })
+  );
+
+  const customRange = teacherReportDatePreset === 'custom'
+    ? [
+        uiTag('input', { type: 'date', value: teacherReportStartDate, onchange: 'teacherReportStartDate=this.value;renderApp();', style: `${controlStyle}width:auto;` }),
+        uiTag('span', { style: 'font-size:11.5px;font-weight:700;color:var(--text-muted);' }, 'to'),
+        uiTag('input', { type: 'date', value: teacherReportEndDate, onchange: 'teacherReportEndDate=this.value;renderApp();', style: `${controlStyle}width:auto;` })
+      ].join('')
+    : '';
+
+  const exportBtns = [
+    ['⬇️ Export CSV', 'exportActiveClassroomReportCsv()'],
+    ['🖨️ Print / PDF', 'window.print()'],
+    ['💬 WhatsApp', 'copyClassroomWhatsAppSummary()']
+  ].map(([label, onclick]) =>
+    uiButton({ label, variant: 'secondary', onclick, style: 'height:34px;padding:0 12px;font-size:12px;font-weight:700;display:inline-flex;align-items:center;gap:5px;' })
+  );
+
+  return uiTag('div', { style: 'display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;background:var(--bg-surface-alt);padding:10px 14px;border-radius:12px;border:1px solid var(--border-color);' }, [
+    uiTag('div', { style: 'display:flex;flex-wrap:wrap;gap:6px;align-items:center;' }, [
+      uiTag('div', { style: 'display:inline-flex;flex-wrap:wrap;background:var(--bg-surface);padding:3px;border-radius:9px;border:1px solid var(--border-color);gap:3px;' }, presets),
+      customRange
+    ]),
+    uiTag('div', { style: 'display:flex;flex-wrap:wrap;gap:6px;align-items:center;' }, exportBtns)
+  ]);
+}
+
+function renderClassroomReportFilterBar(activeStudents, uniqueSubjects, filteredCount, controlStyle) {
+  const hasActiveFilter = Boolean(teacherReportStudentFilter || teacherReportSubjectFilter || teacherReportStatusFilter !== 'all' || teacherReportSearch.trim());
+
+  const studentSel = teacherReportSubTab === 'tasks_log'
+    ? uiSelect({
+        className: '',
+        onchange: 'teacherReportStudentFilter=this.value;renderApp();',
+        style: `${controlStyle}min-width:140px;`,
+        value: teacherReportStudentFilter,
+        options: [{ value: '', label: 'All Students' }, ...activeStudents.map(s => ({ value: s.studentId, label: s.studentName }))]
+      })
+    : '';
+
+  const subjectSel = uiSelect({
+    className: '',
+    onchange: 'teacherReportSubjectFilter=this.value;renderApp();',
+    style: `${controlStyle}min-width:135px;`,
+    value: teacherReportSubjectFilter,
+    options: [{ value: '', label: 'All Subjects' }, ...uniqueSubjects.map(sub => ({ value: sub, label: sub }))]
+  });
+
+  const statusSel = uiSelect({
+    className: '',
+    onchange: 'teacherReportStatusFilter=this.value;renderApp();',
+    style: `${controlStyle}min-width:135px;`,
+    value: teacherReportStatusFilter,
+    options: [
+      { value: 'all', label: 'All Statuses' },
+      { value: 'pending', label: '⏳ Pending' },
+      { value: 'submitted', label: '🔔 Submitted' },
+      { value: 'completed', label: '✅ Completed' }
+    ]
+  });
+
+  const searchInp = uiTag('input', {
+    id: 'teacher-report-search-input',
+    type: 'text',
+    value: teacherReportSearch,
+    oninput: 'handleTeacherReportSearchInput(this)',
+    placeholder: '🔍 Search title or description...',
+    style: `${controlStyle}flex:1;min-width:180px;`
+  });
+
+  const rowLimitSel = teacherReportSubTab === 'tasks_log'
+    ? uiSelect({
+        className: '',
+        onchange: 'teacherReportRowLimit=Number(this.value);renderApp();',
+        style: `${controlStyle}min-width:135px;`,
+        value: String(teacherReportRowLimit),
+        options: [
+          { value: '25', label: 'Show 25 rows' },
+          { value: '50', label: 'Show 50 rows' },
+          { value: '0', label: `Show All (${filteredCount})` }
+        ]
+      })
+    : '';
+
+  const clearBtn = hasActiveFilter
+    ? uiButton({
+        label: '✕ Clear',
+        variant: 'secondary',
+        onclick: "teacherReportStudentFilter='';teacherReportSubjectFilter='';teacherReportStatusFilter='all';teacherReportSearch='';renderApp();",
+        style: 'height:36px;padding:0 12px;font-size:12px;font-weight:700;display:inline-flex;align-items:center;'
+      })
+    : '';
+
+  return uiTag('div', { style: 'display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:var(--bg-surface-alt);padding:10px 12px;border-radius:12px;border:1px solid var(--border-color);' }, [
+    studentSel,
+    subjectSel,
+    statusSel,
+    searchInp,
+    rowLimitSel,
+    clearBtn
+  ]);
+}
+
+function renderClassroomReportTasksLogTable(visibleTasks, filteredTotal) {
+  const rowsHtml = visibleTasks.length === 0
+    ? uiTag('tr', {}, uiTag('td', { colspan: 7, style: 'text-align:center;padding:20px;color:var(--text-muted);' }, 'No tasks found for the selected filters.'))
+    : visibleTasks.map(t => {
+        const st = store.getUserById(t.childId);
+        const statusHtml = t.status === 'completed'
+          ? '<span style="color:#059669;font-weight:700;">✅ Completed</span>'
+          : (t.status === 'submitted'
+              ? '<span style="color:#6d28d9;font-weight:700;">🔔 Submitted</span>'
+              : '<span style="color:#b45309;font-weight:700;">⏳ Pending</span>');
+        return uiTag('tr', {}, [
+          uiTag('td', { style: 'white-space:nowrap;' }, escapeHtml(t.date || '')),
+          uiTag('td', {}, uiTag('strong', {}, escapeHtml(st ? st.name : 'Student'))),
+          uiTag('td', { style: 'white-space:nowrap;' }, `${t.subjectIcon || '📚'} ${escapeHtml(t.subjectName || '')}`),
+          uiTag('td', { style: 'min-width:200px;' }, [
+            uiTag('div', { style: 'font-weight:700;color:var(--text-main);' }, escapeHtml(t.title)),
+            t.description ? uiTag('div', { style: 'font-size:11.5px;color:var(--text-muted);margin-top:2px;' }, escapeHtml(t.description)) : ''
+          ]),
+          uiTag('td', {}, escapeHtml(t.taskTypeName || t.category || 'Task')),
+          uiTag('td', {}, uiTag('strong', {}, `⭐ ${t.points || 10}`)),
+          uiTag('td', {}, [
+            uiTag('div', {}, statusHtml),
+            t.teacherRemarks ? uiTag('div', { style: 'font-size:11px;color:var(--text-muted);margin-top:2px;' }, `"${escapeHtml(t.teacherRemarks)}"`) : ''
+          ])
+        ]);
+      }).join('');
+
+  const tableHtml = renderReportTable(['Due Date', 'Student', 'Subject', 'Task Title &amp; Description', 'Category', 'Points', 'Status &amp; Remarks'], rowsHtml);
+  const showAllNote = (teacherReportRowLimit > 0 && filteredTotal > teacherReportRowLimit)
+    ? uiTag('div', { style: 'text-align:center;font-size:12px;color:var(--text-muted);' }, [
+        `Showing ${visibleTasks.length} of ${filteredTotal} tasks. `,
+        uiTag('button', {
+          type: 'button',
+          onclick: 'teacherReportRowLimit=0;renderApp();',
+          style: 'background:none;border:none;color:var(--primary);font-weight:700;cursor:pointer;text-decoration:underline;'
+        }, 'Show All')
+      ])
+    : '';
+
+  return tableHtml + showAllNote;
+}
+
+function renderClassroomReportStudentsTable(studentRows) {
+  const rowsHtml = studentRows.length === 0
+    ? uiTag('tr', {}, uiTag('td', { colspan: 10, style: 'text-align:center;padding:20px;color:var(--text-muted);' }, 'No enrolled students yet.'))
+    : studentRows.map(s => {
+        const badgeColor = s.pct >= 80 ? '#059669' : (s.pct >= 50 ? '#b45309' : '#dc2626');
+        return uiTag('tr', {}, [
+          uiTag('td', {}, uiTag('strong', {}, `${s.meta.avatar} ${escapeHtml(s.studentName)}`)),
+          uiTag('td', {}, `${escapeHtml(s.meta.gradeLabel || '-')}${s.meta.syllabusShort ? ` • ${escapeHtml(s.meta.syllabusShort)}` : ''}`),
+          uiTag('td', {}, `${s.meta.familyName ? `${escapeHtml(s.meta.familyName)} • ` : ''}${escapeHtml(s.meta.parentName)}`),
+          uiTag('td', {}, String(s.assigned)),
+          uiTag('td', { style: 'color:#059669;font-weight:700;' }, String(s.done)),
+          uiTag('td', { style: 'color:#6d28d9;font-weight:700;' }, String(s.review)),
+          uiTag('td', { style: 'color:#b45309;font-weight:700;' }, String(s.pending)),
+          uiTag('td', {}, uiTag('strong', { style: `color:${badgeColor};` }, `${s.pct}%`)),
+          uiTag('td', {}, uiTag('strong', {}, `⭐ ${s.pts}`)),
+          uiTag('td', {}, uiButton({
+            label: '📄 Send Card',
+            variant: 'primary',
+            onclick: `openSendProgressReportModal('${s.studentId}')`,
+            style: 'font-size:11px;padding:4px 8px;white-space:nowrap;'
+          }))
+        ]);
+      }).join('');
+
+  return renderReportTable(['Student', 'Class &amp; Syllabus', 'Family / Parent', 'Assigned', 'Completed', 'Review', 'Pending', 'Completion %', 'Points', 'Action'], rowsHtml);
+}
+
+function renderClassroomReportAssignmentsTable(taskGroups) {
+  const rowsHtml = taskGroups.length === 0
+    ? uiTag('tr', {}, uiTag('td', { colspan: 7, style: 'text-align:center;padding:20px;color:var(--text-muted);' }, 'No assignments found for this filter.'))
+    : taskGroups.map(g => {
+        const t = g.sample;
+        const pct = g.total > 0 ? Math.round((g.completed / g.total) * 100) : 0;
+        const pendingNames = g.tasks.filter(item => item.status !== 'completed').map(item => {
+          const st = store.getUserById(item.childId);
+          return st ? st.name : 'Student';
+        });
+        const scopeText = g.total === 1 ? 'Individual' : (t.targetScope === 'all' ? `Whole Class (${g.total})` : `${g.total} Students`);
+        return uiTag('tr', {}, [
+          uiTag('td', { style: 'white-space:nowrap;' }, escapeHtml(t.date || '')),
+          uiTag('td', { style: 'white-space:nowrap;' }, `${t.subjectIcon || '📚'} ${escapeHtml(t.subjectName || '')}`),
+          uiTag('td', { style: 'min-width:190px;' }, [
+            uiTag('div', { style: 'font-weight:700;' }, escapeHtml(t.title)),
+            t.description ? uiTag('div', { style: 'font-size:11.5px;color:var(--text-muted);margin-top:2px;' }, escapeHtml(t.description)) : ''
+          ]),
+          uiTag('td', {}, escapeHtml(scopeText)),
+          uiTag('td', {}, uiTag('strong', {}, `${g.completed} / ${g.total}`)),
+          uiTag('td', {}, uiTag('strong', { style: `color:${pct >= 80 ? '#059669' : '#b45309'};` }, `${pct}%`)),
+          uiTag('td', { style: 'min-width:160px;font-size:12px;' },
+            pendingNames.length > 0
+              ? uiTag('span', { style: 'color:#b45309;' }, escapeHtml(pendingNames.join(', ')))
+              : uiTag('span', { style: 'color:#059669;font-weight:700;' }, '🎉 All Done')
+          )
+        ]);
+      }).join('');
+
+  return renderReportTable(['Due Date', 'Subject', 'Task Title &amp; Description', 'Scope', 'Done / Total', 'Completion %', 'Not Completed By'], rowsHtml);
+}
+
+function renderClassroomReportParentCardsTable(reports) {
+  const rowsHtml = reports.length === 0
+    ? uiTag('tr', {}, uiTag('td', { colspan: 6, style: 'text-align:center;padding:20px;color:var(--text-muted);' }, 'No progress cards published yet.'))
+    : reports.map(r => {
+        const st = r.stats || {};
+        return uiTag('tr', {}, [
+          uiTag('td', { style: 'white-space:nowrap;' }, r.createdAt ? r.createdAt.slice(0, 10) : ''),
+          uiTag('td', {}, uiTag('strong', {}, escapeHtml(r.studentName))),
+          uiTag('td', {}, escapeHtml(r.periodLabel)),
+          uiTag('td', {}, st.completedTasks !== undefined ? `${st.completedTasks}/${st.totalTasks} (${st.completionPct}%)` : '-'),
+          uiTag('td', { style: 'min-width:200px;' }, `"${escapeHtml(r.remarks)}"`),
+          uiTag('td', {}, uiTag('span', { style: `font-weight:700;color:${r.acknowledgedByParent ? '#059669' : '#b45309'};` }, r.acknowledgedByParent ? '✍️ Signed' : '⏳ Awaiting'))
+        ]);
+      }).join('');
+
+  return uiTag('div', { style: 'display:flex;flex-direction:column;gap:10px;' }, [
+    uiTag('div', {}, uiButton({ label: '📄 Publish New Progress Card to Parent', variant: 'primary', onclick: 'openSendProgressReportModal()', style: 'font-size:12px;' })),
+    renderReportTable(['Sent Date', 'Student', 'Period', 'Score', 'Teacher Remarks', 'Parent Sign-Off'], rowsHtml)
+  ]);
+}
+
 function renderClassroomReportsCenter(activeCls, activeStudents, clsTasks, reports) {
   const dateFilteredTasks = filterClassroomTasksByReportDate(clsTasks);
   const filteredTasks = getFilteredClassroomReportTasks(clsTasks);
@@ -246,7 +506,6 @@ function renderClassroomReportsCenter(activeCls, activeStudents, clsTasks, repor
   const uniqueSubjects = Array.from(new Set(dateFilteredTasks.map(t => t.subjectName || 'General'))).sort();
   const visibleTasks = teacherReportRowLimit > 0 ? filteredTasks.slice(0, teacherReportRowLimit) : filteredTasks;
 
-  // Student-wise rows (respecting date range)
   const studentRows = activeStudents.map(s => {
     const stTasks = dateFilteredTasks.filter(t => t.childId === s.studentId);
     const stDone = stTasks.filter(t => t.status === 'completed');
@@ -254,287 +513,48 @@ function renderClassroomReportsCenter(activeCls, activeStudents, clsTasks, repor
     const stPend = stTasks.filter(t => t.status !== 'completed' && t.status !== 'submitted').length;
     const pct = stTasks.length > 0 ? Math.round((stDone.length / stTasks.length) * 100) : 0;
     const pts = stDone.reduce((sum, t) => sum + Number(t.points || 0), 0);
-    const meta = getEnrollmentDisplayMeta(s);
-    return { ...s, meta, assigned: stTasks.length, done: stDone.length, review: stRev, pending: stPend, pct, pts };
+    return { ...s, meta: getEnrollmentDisplayMeta(s), assigned: stTasks.length, done: stDone.length, review: stRev, pending: stPend, pct, pts };
   });
 
-  // Assignment-wise rows
   const taskGroups = getGroupedClassroomAssignments(filteredTasks);
-
   const controlStyle = 'height:36px;min-height:36px;box-sizing:border-box;padding:6px 12px;line-height:1.35;border:1px solid var(--border-color);border-radius:8px;font-size:12.5px;font-family:inherit;background:var(--bg-surface);color:var(--text-main);vertical-align:middle;';
-  const hasActiveFilter = Boolean(teacherReportStudentFilter || teacherReportSubjectFilter || teacherReportStatusFilter !== 'all' || teacherReportSearch.trim());
 
-  return `
-    <div style="display:flex;flex-direction:column;gap:16px;">
-      <!-- Summary KPI Strip -->
-      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;">
-        <div style="padding:14px 16px;border-radius:12px;border:1px solid var(--border-color);background:var(--bg-surface-alt);">
-          <div style="font-size:10.5px;color:var(--text-muted);font-weight:800;letter-spacing:0.4px;">MATCHING TASKS</div>
-          <div style="font-size:20px;font-weight:900;color:var(--text-main);margin-top:4px;">${filteredTasks.length}</div>
-        </div>
-        <div style="padding:14px 16px;border-radius:12px;border:1px solid #a7f3d0;background:#ecfdf5;">
-          <div style="font-size:10.5px;color:#059669;font-weight:800;letter-spacing:0.4px;">COMPLETED</div>
-          <div style="font-size:20px;font-weight:900;color:#059669;margin-top:4px;">${doneTasks.length} <span style="font-size:13px;font-weight:700;">(${periodPct}%)</span></div>
-        </div>
-        <div style="padding:14px 16px;border-radius:12px;border:1px solid #fde68a;background:#fffbeb;">
-          <div style="font-size:10.5px;color:#b45309;font-weight:800;letter-spacing:0.4px;">PENDING / REVIEW</div>
-          <div style="font-size:20px;font-weight:900;color:#b45309;margin-top:4px;">${pendingTasks.length + reviewTasks.length}</div>
-        </div>
-        <div style="padding:14px 16px;border-radius:12px;border:1px solid #c7d2fe;background:#eef2ff;">
-          <div style="font-size:10.5px;color:#4f46e5;font-weight:800;letter-spacing:0.4px;">POINTS EARNED</div>
-          <div style="font-size:20px;font-weight:900;color:#4f46e5;margin-top:4px;">⭐ ${totalEarnedPts}</div>
-        </div>
-      </div>
+  const subTabs = [
+    ['tasks_log', `📋 Detailed Tasks Log (${filteredTasks.length})`],
+    ['students', `🎓 Student-wise (${studentRows.length})`],
+    ['assignments', `📝 Assignment Summary (${taskGroups.length})`],
+    ['parent_cards', `👨‍👩‍👧 Parent Cards (${reports.length})`]
+  ].map(([id, label]) =>
+    uiButton({
+      label,
+      variant: teacherReportSubTab === id ? 'primary' : 'secondary',
+      onclick: `teacherReportSubTab='${id}';renderApp();`,
+      style: 'height:34px;padding:0 13px;font-size:12px;font-weight:700;white-space:nowrap;display:inline-flex;align-items:center;gap:5px;'
+    })
+  );
 
-      <!-- Date Preset + Export Toolbar -->
-      <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;background:var(--bg-surface-alt);padding:10px 14px;border-radius:12px;border:1px solid var(--border-color);">
-        <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
-          <div style="display:inline-flex;flex-wrap:wrap;background:var(--bg-surface);padding:3px;border-radius:9px;border:1px solid var(--border-color);gap:3px;">
-            ${[
-              { id: 'this_week', label: 'This Week' },
-              { id: 'this_month', label: 'This Month' },
-              { id: 'all_time', label: 'All Time' },
-              { id: 'custom', label: 'Custom' }
-            ].map(p => `
-              <button type="button" onclick="teacherReportDatePreset='${p.id}';renderApp();" class="btn ${teacherReportDatePreset === p.id ? 'btn-primary' : 'btn-secondary'}" style="height:30px;padding:0 11px;font-size:11.5px;font-weight:700;display:inline-flex;align-items:center;">
-                ${p.label}
-              </button>
-            `).join('')}
-          </div>
-          ${teacherReportDatePreset === 'custom' ? `
-            <input type="date" value="${escapeHtml(teacherReportStartDate)}" onchange="teacherReportStartDate=this.value;renderApp();" style="${controlStyle}width:auto;">
-            <span style="font-size:11.5px;font-weight:700;color:var(--text-muted);">to</span>
-            <input type="date" value="${escapeHtml(teacherReportEndDate)}" onchange="teacherReportEndDate=this.value;renderApp();" style="${controlStyle}width:auto;">
-          ` : ''}
-        </div>
-        <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
-          <button type="button" onclick="exportActiveClassroomReportCsv()" class="btn btn-secondary" style="height:34px;padding:0 12px;font-size:12px;font-weight:700;display:inline-flex;align-items:center;gap:5px;">⬇️ Export CSV</button>
-          <button type="button" onclick="window.print()" class="btn btn-secondary" style="height:34px;padding:0 12px;font-size:12px;font-weight:700;display:inline-flex;align-items:center;gap:5px;">🖨️ Print / PDF</button>
-          <button type="button" onclick="copyClassroomWhatsAppSummary()" class="btn btn-secondary" style="height:34px;padding:0 12px;font-size:12px;font-weight:700;display:inline-flex;align-items:center;gap:5px;">💬 WhatsApp</button>
-        </div>
-      </div>
+  const subTabBar = uiTag('div', { style: 'display:flex;flex-wrap:wrap;gap:6px;background:var(--bg-surface-alt);padding:5px;border-radius:12px;border:1px solid var(--border-color);' }, subTabs);
+  const filterBar = (teacherReportSubTab === 'tasks_log' || teacherReportSubTab === 'assignments')
+    ? renderClassroomReportFilterBar(activeStudents, uniqueSubjects, filteredTasks.length, controlStyle)
+    : '';
 
-      <!-- 4 Tabular Report Sub-Tabs -->
-      <div style="display:flex;flex-wrap:wrap;gap:6px;background:var(--bg-surface-alt);padding:5px;border-radius:12px;border:1px solid var(--border-color);">
-        <button type="button" onclick="teacherReportSubTab='tasks_log';renderApp();" class="btn ${teacherReportSubTab === 'tasks_log' ? 'btn-primary' : 'btn-secondary'}" style="height:34px;padding:0 13px;font-size:12px;font-weight:700;white-space:nowrap;display:inline-flex;align-items:center;gap:5px;">📋 Detailed Tasks Log (${filteredTasks.length})</button>
-        <button type="button" onclick="teacherReportSubTab='students';renderApp();" class="btn ${teacherReportSubTab === 'students' ? 'btn-primary' : 'btn-secondary'}" style="height:34px;padding:0 13px;font-size:12px;font-weight:700;white-space:nowrap;display:inline-flex;align-items:center;gap:5px;">🎓 Student-wise (${studentRows.length})</button>
-        <button type="button" onclick="teacherReportSubTab='assignments';renderApp();" class="btn ${teacherReportSubTab === 'assignments' ? 'btn-primary' : 'btn-secondary'}" style="height:34px;padding:0 13px;font-size:12px;font-weight:700;white-space:nowrap;display:inline-flex;align-items:center;gap:5px;">📝 Assignment Summary (${taskGroups.length})</button>
-        <button type="button" onclick="teacherReportSubTab='parent_cards';renderApp();" class="btn ${teacherReportSubTab === 'parent_cards' ? 'btn-primary' : 'btn-secondary'}" style="height:34px;padding:0 13px;font-size:12px;font-weight:700;white-space:nowrap;display:inline-flex;align-items:center;gap:5px;">👨‍👩‍👧 Parent Cards (${reports.length})</button>
-      </div>
+  let tabBody = '';
+  if (teacherReportSubTab === 'tasks_log') tabBody = renderClassroomReportTasksLogTable(visibleTasks, filteredTasks.length);
+  else if (teacherReportSubTab === 'students') tabBody = renderClassroomReportStudentsTable(studentRows);
+  else if (teacherReportSubTab === 'assignments') tabBody = renderClassroomReportAssignmentsTable(taskGroups);
+  else tabBody = renderClassroomReportParentCardsTable(reports);
 
-      ${(teacherReportSubTab === 'tasks_log' || teacherReportSubTab === 'assignments') ? `
-        <!-- Quick Filters for Task Reports -->
-        <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:var(--bg-surface-alt);padding:10px 12px;border-radius:12px;border:1px solid var(--border-color);">
-          ${teacherReportSubTab === 'tasks_log' ? `
-            <select onchange="teacherReportStudentFilter=this.value;renderApp();" style="${controlStyle}min-width:140px;">
-              <option value="">All Students</option>
-              ${activeStudents.map(s => `<option value="${escapeHtml(s.studentId)}" ${teacherReportStudentFilter === s.studentId ? 'selected' : ''}>${escapeHtml(s.studentName)}</option>`).join('')}
-            </select>
-          ` : ''}
-          <select onchange="teacherReportSubjectFilter=this.value;renderApp();" style="${controlStyle}min-width:135px;">
-            <option value="">All Subjects</option>
-            ${uniqueSubjects.map(sub => `<option value="${escapeHtml(sub)}" ${teacherReportSubjectFilter === sub ? 'selected' : ''}>${escapeHtml(sub)}</option>`).join('')}
-          </select>
-          <select onchange="teacherReportStatusFilter=this.value;renderApp();" style="${controlStyle}min-width:135px;">
-            <option value="all" ${teacherReportStatusFilter === 'all' ? 'selected' : ''}>All Statuses</option>
-            <option value="pending" ${teacherReportStatusFilter === 'pending' ? 'selected' : ''}>⏳ Pending</option>
-            <option value="submitted" ${teacherReportStatusFilter === 'submitted' ? 'selected' : ''}>🔔 Submitted</option>
-            <option value="completed" ${teacherReportStatusFilter === 'completed' ? 'selected' : ''}>✅ Completed</option>
-          </select>
-          <input id="teacher-report-search-input" type="text" value="${escapeHtml(teacherReportSearch)}" oninput="handleTeacherReportSearchInput(this)" placeholder="🔍 Search title or description..." style="${controlStyle}flex:1;min-width:180px;">
-          ${teacherReportSubTab === 'tasks_log' ? `
-            <select onchange="teacherReportRowLimit=Number(this.value);renderApp();" style="${controlStyle}min-width:135px;">
-              <option value="25" ${teacherReportRowLimit === 25 ? 'selected' : ''}>Show 25 rows</option>
-              <option value="50" ${teacherReportRowLimit === 50 ? 'selected' : ''}>Show 50 rows</option>
-              <option value="0" ${teacherReportRowLimit === 0 ? 'selected' : ''}>Show All (${filteredTasks.length})</option>
-            </select>
-          ` : ''}
-          ${hasActiveFilter ? `
-            <button type="button" onclick="teacherReportStudentFilter='';teacherReportSubjectFilter='';teacherReportStatusFilter='all';teacherReportSearch='';renderApp();" class="btn btn-secondary" style="height:36px;padding:0 12px;font-size:12px;font-weight:700;display:inline-flex;align-items:center;">✕ Clear</button>
-          ` : ''}
-        </div>
-      ` : ''}
-
-      ${teacherReportSubTab === 'tasks_log' ? `
-        <div class="report-table-wrapper">
-          <table class="report-table">
-            <thead>
-              <tr>
-                <th>Due Date</th>
-                <th>Student</th>
-                <th>Subject</th>
-                <th>Task Title &amp; Description</th>
-                <th>Category</th>
-                <th>Points</th>
-                <th>Status &amp; Remarks</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${visibleTasks.length === 0 ? `
-                <tr><td colspan="7" style="text-align:center;padding:20px;color:var(--text-muted);">No tasks found for the selected filters.</td></tr>
-              ` : visibleTasks.map(t => {
-                const st = store.getUserById(t.childId);
-                const statusHtml = t.status === 'completed'
-                  ? '<span style="color:#059669;font-weight:700;">✅ Completed</span>'
-                  : (t.status === 'submitted'
-                      ? '<span style="color:#6d28d9;font-weight:700;">🔔 Submitted</span>'
-                      : '<span style="color:#b45309;font-weight:700;">⏳ Pending</span>');
-                return `
-                  <tr>
-                    <td style="white-space:nowrap;">${escapeHtml(t.date || '')}</td>
-                    <td><strong>${escapeHtml(st ? st.name : 'Student')}</strong></td>
-                    <td style="white-space:nowrap;">${t.subjectIcon || '📚'} ${escapeHtml(t.subjectName || '')}</td>
-                    <td style="min-width:200px;">
-                      <div style="font-weight:700;color:var(--text-main);">${escapeHtml(t.title)}</div>
-                      ${t.description ? `<div style="font-size:11.5px;color:var(--text-muted);margin-top:2px;">${escapeHtml(t.description)}</div>` : ''}
-                    </td>
-                    <td>${escapeHtml(t.taskTypeName || t.category || 'Task')}</td>
-                    <td><strong>⭐ ${t.points || 10}</strong></td>
-                    <td>
-                      <div>${statusHtml}</div>
-                      ${t.teacherRemarks ? `<div style="font-size:11px;color:var(--text-muted);margin-top:2px;">"${escapeHtml(t.teacherRemarks)}"</div>` : ''}
-                    </td>
-                  </tr>
-                `;
-              }).join('')}
-            </tbody>
-          </table>
-        </div>
-        ${teacherReportRowLimit > 0 && filteredTasks.length > teacherReportRowLimit ? `
-          <div style="text-align:center;font-size:12px;color:var(--text-muted);">
-            Showing ${visibleTasks.length} of ${filteredTasks.length} tasks.
-            <button type="button" onclick="teacherReportRowLimit=0;renderApp();" style="background:none;border:none;color:var(--primary);font-weight:700;cursor:pointer;text-decoration:underline;">Show All</button>
-          </div>
-        ` : ''}
-      ` : teacherReportSubTab === 'students' ? `
-        <div class="report-table-wrapper">
-          <table class="report-table">
-            <thead>
-              <tr>
-                <th>Student</th>
-                <th>Class &amp; Syllabus</th>
-                <th>Family / Parent</th>
-                <th>Assigned</th>
-                <th>Completed</th>
-                <th>Review</th>
-                <th>Pending</th>
-                <th>Completion %</th>
-                <th>Points</th>
-                <th>Action</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${studentRows.length === 0 ? `
-                <tr><td colspan="10" style="text-align:center;padding:20px;color:var(--text-muted);">No enrolled students yet.</td></tr>
-              ` : studentRows.map(s => {
-                const badgeColor = s.pct >= 80 ? '#059669' : (s.pct >= 50 ? '#b45309' : '#dc2626');
-                return `
-                  <tr>
-                    <td><strong>${s.meta.avatar} ${escapeHtml(s.studentName)}</strong></td>
-                    <td>${escapeHtml(s.meta.gradeLabel || '-')}${s.meta.syllabusShort ? ` • ${escapeHtml(s.meta.syllabusShort)}` : ''}</td>
-                    <td>${s.meta.familyName ? `${escapeHtml(s.meta.familyName)} • ` : ''}${escapeHtml(s.meta.parentName)}</td>
-                    <td>${s.assigned}</td>
-                    <td style="color:#059669;font-weight:700;">${s.done}</td>
-                    <td style="color:#6d28d9;font-weight:700;">${s.review}</td>
-                    <td style="color:#b45309;font-weight:700;">${s.pending}</td>
-                    <td><strong style="color:${badgeColor};">${s.pct}%</strong></td>
-                    <td><strong>⭐ ${s.pts}</strong></td>
-                    <td><button type="button" onclick="openSendProgressReportModal('${escapeHtml(s.studentId)}')" class="btn btn-primary" style="font-size:11px;padding:4px 8px;white-space:nowrap;">📄 Send Card</button></td>
-                  </tr>
-                `;
-              }).join('')}
-            </tbody>
-          </table>
-        </div>
-      ` : teacherReportSubTab === 'assignments' ? `
-        <div class="report-table-wrapper">
-          <table class="report-table">
-            <thead>
-              <tr>
-                <th>Due Date</th>
-                <th>Subject</th>
-                <th>Task Title &amp; Description</th>
-                <th>Scope</th>
-                <th>Done / Total</th>
-                <th>Completion %</th>
-                <th>Not Completed By</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${taskGroups.length === 0 ? `
-                <tr><td colspan="7" style="text-align:center;padding:20px;color:var(--text-muted);">No assignments found for this filter.</td></tr>
-              ` : taskGroups.map(g => {
-                const t = g.sample;
-                const pct = g.total > 0 ? Math.round((g.completed / g.total) * 100) : 0;
-                const pendingNames = g.tasks
-                  .filter(item => item.status !== 'completed')
-                  .map(item => {
-                    const st = store.getUserById(item.childId);
-                    return st ? st.name : 'Student';
-                  });
-                const scopeText = g.total === 1 ? 'Individual' : (t.targetScope === 'all' ? `Whole Class (${g.total})` : `${g.total} Students`);
-                return `
-                  <tr>
-                    <td style="white-space:nowrap;">${escapeHtml(t.date || '')}</td>
-                    <td style="white-space:nowrap;">${t.subjectIcon || '📚'} ${escapeHtml(t.subjectName || '')}</td>
-                    <td style="min-width:190px;">
-                      <div style="font-weight:700;">${escapeHtml(t.title)}</div>
-                      ${t.description ? `<div style="font-size:11.5px;color:var(--text-muted);margin-top:2px;">${escapeHtml(t.description)}</div>` : ''}
-                    </td>
-                    <td>${escapeHtml(scopeText)}</td>
-                    <td><strong>${g.completed} / ${g.total}</strong></td>
-                    <td><strong style="color:${pct >= 80 ? '#059669' : '#b45309'};">${pct}%</strong></td>
-                    <td style="min-width:160px;font-size:12px;">
-                      ${pendingNames.length > 0 ? `<span style="color:#b45309;">${escapeHtml(pendingNames.join(', '))}</span>` : '<span style="color:#059669;font-weight:700;">🎉 All Done</span>'}
-                    </td>
-                  </tr>
-                `;
-              }).join('')}
-            </tbody>
-          </table>
-        </div>
-      ` : `
-        <div style="display:flex;flex-direction:column;gap:10px;">
-          <div>
-            <button onclick="openSendProgressReportModal()" class="btn btn-primary" style="font-size:12px;">📄 Publish New Progress Card to Parent</button>
-          </div>
-          <div class="report-table-wrapper">
-            <table class="report-table">
-              <thead>
-                <tr>
-                  <th>Sent Date</th>
-                  <th>Student</th>
-                  <th>Period</th>
-                  <th>Score</th>
-                  <th>Teacher Remarks</th>
-                  <th>Parent Sign-Off</th>
-                </tr>
-              </thead>
-              <tbody>
-                ${reports.length === 0 ? `
-                  <tr><td colspan="6" style="text-align:center;padding:20px;color:var(--text-muted);">No progress cards published yet.</td></tr>
-                ` : reports.map(r => {
-                  const st = r.stats || {};
-                  return `
-                    <tr>
-                      <td style="white-space:nowrap;">${r.createdAt ? r.createdAt.slice(0, 10) : ''}</td>
-                      <td><strong>${escapeHtml(r.studentName)}</strong></td>
-                      <td>${escapeHtml(r.periodLabel)}</td>
-                      <td>${st.completedTasks !== undefined ? `${st.completedTasks}/${st.totalTasks} (${st.completionPct}%)` : '-'}</td>
-                      <td style="min-width:200px;">"${escapeHtml(r.remarks)}"</td>
-                      <td>
-                        <span style="font-weight:700;color:${r.acknowledgedByParent ? '#059669' : '#b45309'};">
-                          ${r.acknowledgedByParent ? '✍️ Signed' : '⏳ Awaiting'}
-                        </span>
-                      </td>
-                    </tr>
-                  `;
-                }).join('')}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      `}
-    </div>
-  `;
+  return uiTag('div', { style: 'display:flex;flex-direction:column;gap:16px;' }, [
+    renderClassroomReportKpiStrip({
+      total: filteredTasks.length,
+      done: doneTasks.length,
+      periodPct,
+      pendingAndReview: pendingTasks.length + reviewTasks.length,
+      totalEarnedPts
+    }),
+    renderClassroomReportToolbar(controlStyle),
+    subTabBar,
+    filterBar,
+    tabBody
+  ]);
 }
