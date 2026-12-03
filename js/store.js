@@ -165,12 +165,12 @@ class DataStore {
       return;
     }
 
-    console.log('🚀 Connecting to Firebase Cloud Firestore collections...');
+    console.log('🚀 Connecting to Firebase Cloud Firestore (Scoped Mode)...');
 
-    // Auto-seed Demo environment when first connected if empty
+    // Auto-seed Demo environment when first connected if empty (single limit(1) read)
     if (typeof CURRENT_ENV_KEY !== 'undefined' && CURRENT_ENV_KEY === 'demo') {
       try {
-        firestoreDb.collection('families').get().then(snap => {
+        firestoreDb.collection('families').limit(1).get().then(snap => {
           if (snap.empty) {
             console.info('🧪 Demo environment is empty. Seeding initial demo families & tasks...');
             this.seedDemoData();
@@ -179,85 +179,291 @@ class DataStore {
       } catch (e) {}
     }
 
-    // 1. Families Cloud Listener
-    try {
-      firestoreDb.collection('families').onSnapshot(snapshot => {
-        const cloudFamilies = [];
-        snapshot.forEach(doc => cloudFamilies.push({ ...doc.data(), id: doc.id }));
-        this.save(STORAGE_KEYS.FAMILIES, cloudFamilies);
-        this.debouncedRender();
-      }, err => console.warn('Families listener warning:', err));
-    } catch (e) {}
+    this.syncCloudForCurrentContext();
+  }
 
-    // 2. Users Cloud Listener
-    try {
-      firestoreDb.collection('users').onSnapshot(snapshot => {
-        const cloudUsers = [];
-        snapshot.forEach(doc => cloudUsers.push({ ...doc.data(), id: doc.id }));
-        this.save(STORAGE_KEYS.USERS, cloudUsers);
-        this.debouncedRender();
-      }, err => console.warn('Users listener warning:', err));
-    } catch (e) {}
+  stopCloudListeners() {
+    if (Array.isArray(this._cloudUnsubs)) {
+      this._cloudUnsubs.forEach(unsub => {
+        try { if (typeof unsub === 'function') unsub(); } catch (e) {}
+      });
+    }
+    this._cloudUnsubs = [];
+    this._scopedCache = {};
+    this._activeSyncSignature = null;
+  }
 
-    // 3. Tasks Cloud Listener
-    try {
-      firestoreDb.collection('tasks').onSnapshot(snapshot => {
-        const cloudTasks = [];
-        snapshot.forEach(doc => cloudTasks.push({ ...doc.data(), id: doc.id }));
-        this.save(STORAGE_KEYS.TASKS, cloudTasks);
-        this.debouncedRender();
-      }, err => console.warn('Tasks listener warning:', err));
-    } catch (e) {}
+  _chunkArray(arr, size = 10) {
+    const out = [];
+    for (let i = 0; i < arr.length; i += size) out.push(arr.slice(i, i + size));
+    return out;
+  }
 
-    // 4. Rewards Cloud Listener
+  _attachScopedQuery(queryOrRef, slotKey, onUpdate) {
     try {
-      firestoreDb.collection('rewards').onSnapshot(snapshot => {
-        const cloudRewards = [];
-        snapshot.forEach(doc => cloudRewards.push({ ...doc.data(), id: doc.id }));
-        this.save(STORAGE_KEYS.REWARDS, cloudRewards);
-        this.debouncedRender();
-      }, err => console.warn('Rewards listener warning:', err));
+      const unsub = queryOrRef.onSnapshot(snapshot => {
+        const items = [];
+        snapshot.forEach(doc => items.push({ ...doc.data(), id: doc.id }));
+        if (!this._scopedCache) this._scopedCache = {};
+        this._scopedCache[slotKey] = items;
+        if (typeof onUpdate === 'function') onUpdate();
+      }, err => console.warn(`Scoped listener (${slotKey}) note:`, err));
+      if (!this._cloudUnsubs) this._cloudUnsubs = [];
+      this._cloudUnsubs.push(unsub);
     } catch (e) {}
+  }
 
-    // 5. Support Tickets Cloud Listener
-    try {
-      firestoreDb.collection('support_tickets').onSnapshot(snapshot => {
-        const cloudTickets = [];
-        snapshot.forEach(doc => cloudTickets.push({ ...doc.data(), id: doc.id }));
-        cloudTickets.sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
-        this.save(STORAGE_KEYS.SUPPORT_TICKETS, cloudTickets);
-        this.debouncedRender();
-      }, err => console.warn('Support tickets listener note:', err));
-    } catch (e) {}
-
-    // 6. Classroom Ecosystem Cloud Listeners (Classrooms, Enrollments, Notices, Reports)
-    const classroomCollections = [
-      { col: 'classrooms', key: STORAGE_KEYS.CLASSROOMS },
-      { col: 'classroom_enrollments', key: STORAGE_KEYS.CLASSROOM_ENROLLMENTS },
-      { col: 'classroom_notices', key: STORAGE_KEYS.CLASSROOM_NOTICES },
-      { col: 'progress_reports', key: STORAGE_KEYS.PROGRESS_REPORTS },
-      { col: 'institutions', key: STORAGE_KEYS.INSTITUTIONS }
-    ];
-    classroomCollections.forEach(({ col, key }) => {
-      try {
-        firestoreDb.collection(col).onSnapshot(snapshot => {
-          const items = [];
-          snapshot.forEach(doc => items.push({ ...doc.data(), id: doc.id }));
-          items.sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
-          this.save(key, items);
-          this.debouncedRender();
-        }, err => console.warn(`${col} listener note:`, err));
-      } catch (e) {}
+  _mergeScopedSlotsToStorage(slotPrefix, storageKey, sortByCreatedAt = false) {
+    if (!this._scopedCache) return;
+    const mergedMap = new Map();
+    Object.keys(this._scopedCache).forEach(k => {
+      if (k === slotPrefix || k.startsWith(slotPrefix + ':')) {
+        (this._scopedCache[k] || []).forEach(item => {
+          if (item && item.id) mergedMap.set(item.id, item);
+        });
+      }
     });
+    const list = Array.from(mergedMap.values());
+    if (sortByCreatedAt) {
+      list.sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
+    }
+    this.save(storageKey, list);
+    this.debouncedRender();
+  }
 
+  syncCloudForCurrentContext() {
+    if (!CloudSync.isReady()) return;
+
+    const isSuperAdmin = this.isSuperAdminSession();
+    const curUser = !isSuperAdmin ? this.getCurrentUser() : null;
+    const storedDevCode = (typeof getStoredDeviceFamilyCode === 'function') ? getStoredDeviceFamilyCode() : null;
+    const authCode = (typeof activeAuthFamilyCode !== 'undefined' && activeAuthFamilyCode) ? activeAuthFamilyCode : storedDevCode;
+
+    let enrolledClsIds = [];
+    let teacherClsIds = [];
+    if (curUser) {
+      if (curUser.role === 'teacher') {
+        teacherClsIds = (typeof this.getClassrooms === 'function' ? this.getClassrooms() : [])
+          .filter(c => c.teacherId === curUser.id && c.status !== 'deleted')
+          .map(c => c.id)
+          .sort();
+      } else if (curUser.role === 'child') {
+        enrolledClsIds = (typeof this.getAllEnrollments === 'function' ? this.getAllEnrollments() : [])
+          .filter(e => e.studentId === curUser.id && e.status === 'active')
+          .map(e => e.classroomId)
+          .sort();
+      } else if (curUser.role === 'parent') {
+        const famChildIds = new Set(this.getUsersForFamily(curUser.familyId).filter(u => u.role === 'child').map(u => u.id));
+        enrolledClsIds = Array.from(new Set(
+          (typeof this.getAllEnrollments === 'function' ? this.getAllEnrollments() : [])
+            .filter(e => (e.familyId === curUser.familyId || famChildIds.has(e.studentId)) && e.status === 'active')
+            .map(e => e.classroomId)
+        )).sort();
+      }
+    }
+
+    const signature = isSuperAdmin
+      ? 'superadmin'
+      : curUser
+        ? `${curUser.role}:${curUser.id}:${curUser.familyId}:${enrolledClsIds.join(',')}:${teacherClsIds.join(',')}`
+        : (authCode ? `auth_ws:${authCode}` : 'unauth');
+
+    if (signature === this._activeSyncSignature) return;
+    this.stopCloudListeners();
+    this._activeSyncSignature = signature;
+
+    // Always listen to global app_settings/classroom_quota (1 tiny doc)
     try {
-      firestoreDb.collection('app_settings').doc('classroom_quota').onSnapshot(doc => {
+      const unsubQuota = firestoreDb.collection('app_settings').doc('classroom_quota').onSnapshot(doc => {
         if (doc.exists && doc.data()) {
           this.save(STORAGE_KEYS.CLASSROOM_QUOTA_SETTINGS, doc.data());
           this.debouncedRender();
         }
       }, err => console.warn('app_settings listener note:', err));
+      this._cloudUnsubs.push(unsubQuota);
     } catch (e) {}
+
+    if (signature === 'superadmin') {
+      const fullCols = [
+        { col: 'families', key: STORAGE_KEYS.FAMILIES, sort: false },
+        { col: 'users', key: STORAGE_KEYS.USERS, sort: false },
+        { col: 'tasks', key: STORAGE_KEYS.TASKS, sort: false },
+        { col: 'rewards', key: STORAGE_KEYS.REWARDS, sort: false },
+        { col: 'support_tickets', key: STORAGE_KEYS.SUPPORT_TICKETS, sort: true },
+        { col: 'classrooms', key: STORAGE_KEYS.CLASSROOMS, sort: true },
+        { col: 'classroom_enrollments', key: STORAGE_KEYS.CLASSROOM_ENROLLMENTS, sort: true },
+        { col: 'classroom_notices', key: STORAGE_KEYS.CLASSROOM_NOTICES, sort: true },
+        { col: 'progress_reports', key: STORAGE_KEYS.PROGRESS_REPORTS, sort: true },
+        { col: 'institutions', key: STORAGE_KEYS.INSTITUTIONS, sort: true }
+      ];
+      fullCols.forEach(({ col, key, sort }) => {
+        this._attachScopedQuery(firestoreDb.collection(col), `sa_${col}`, () => {
+          this._mergeScopedSlotsToStorage(`sa_${col}`, key, sort);
+        });
+      });
+      return;
+    }
+
+    if (signature === 'unauth') {
+      return; // Zero bulk collection reads before workspace code entry!
+    }
+
+    if (signature.startsWith('auth_ws:')) {
+      const wsFam = this.getFamilyByCode(authCode);
+      if (wsFam) {
+        this._attachScopedQuery(
+          firestoreDb.collection('families').where('id', '==', wsFam.id),
+          'families',
+          () => this._mergeScopedSlotsToStorage('families', STORAGE_KEYS.FAMILIES)
+        );
+        this._attachScopedQuery(
+          firestoreDb.collection('users').where('familyId', '==', wsFam.id),
+          'users',
+          () => this._mergeScopedSlotsToStorage('users', STORAGE_KEYS.USERS)
+        );
+      }
+      return;
+    }
+
+    // Authenticated Scoped Listeners (Parent / Child / Teacher)
+    const famId = curUser.familyId;
+    if (famId) {
+      this._attachScopedQuery(
+        firestoreDb.collection('families').where('id', '==', famId),
+        'families',
+        () => this._mergeScopedSlotsToStorage('families', STORAGE_KEYS.FAMILIES)
+      );
+      this._attachScopedQuery(
+        firestoreDb.collection('users').where('familyId', '==', famId),
+        'users',
+        () => this._mergeScopedSlotsToStorage('users', STORAGE_KEYS.USERS)
+      );
+    }
+
+    if (curUser.role === 'teacher') {
+      this._attachScopedQuery(
+        firestoreDb.collection('classrooms').where('teacherId', '==', curUser.id),
+        'classrooms:own',
+        () => {
+          this._mergeScopedSlotsToStorage('classrooms', STORAGE_KEYS.CLASSROOMS, true);
+          this.syncCloudForCurrentContext(); // Pick up newly created classrooms
+        }
+      );
+      this._attachScopedQuery(
+        firestoreDb.collection('classroom_notices').where('teacherId', '==', curUser.id),
+        'notices',
+        () => this._mergeScopedSlotsToStorage('notices', STORAGE_KEYS.CLASSROOM_NOTICES, true)
+      );
+      this._attachScopedQuery(
+        firestoreDb.collection('progress_reports').where('teacherId', '==', curUser.id),
+        'reports',
+        () => this._mergeScopedSlotsToStorage('reports', STORAGE_KEYS.PROGRESS_REPORTS, true)
+      );
+      if (famId) {
+        this._attachScopedQuery(
+          firestoreDb.collection('support_tickets').where('familyId', '==', famId),
+          'tickets',
+          () => this._mergeScopedSlotsToStorage('tickets', STORAGE_KEYS.SUPPORT_TICKETS, true)
+        );
+      }
+      this._chunkArray(teacherClsIds, 10).forEach((chunk, idx) => {
+        this._attachScopedQuery(
+          firestoreDb.collection('tasks').where('classroomId', 'in', chunk),
+          `tasks:cls_${idx}`,
+          () => this._mergeScopedSlotsToStorage('tasks', STORAGE_KEYS.TASKS)
+        );
+        this._attachScopedQuery(
+          firestoreDb.collection('classroom_enrollments').where('classroomId', 'in', chunk),
+          `enr:cls_${idx}`,
+          () => this._mergeScopedSlotsToStorage('enr', STORAGE_KEYS.CLASSROOM_ENROLLMENTS, true)
+        );
+      });
+      return;
+    }
+
+    if (curUser.role === 'parent' || curUser.role === 'child') {
+      if (curUser.role === 'parent') {
+        this._attachScopedQuery(
+          firestoreDb.collection('rewards').where('familyId', '==', famId),
+          'rewards',
+          () => this._mergeScopedSlotsToStorage('rewards', STORAGE_KEYS.REWARDS)
+        );
+        this._attachScopedQuery(
+          firestoreDb.collection('tasks').where('familyId', '==', famId),
+          'tasks:home',
+          () => this._mergeScopedSlotsToStorage('tasks', STORAGE_KEYS.TASKS)
+        );
+        this._attachScopedQuery(
+          firestoreDb.collection('classroom_enrollments').where('familyId', '==', famId),
+          'enr:fam',
+          () => {
+            this._mergeScopedSlotsToStorage('enr', STORAGE_KEYS.CLASSROOM_ENROLLMENTS, true);
+            this.syncCloudForCurrentContext(); // Attach listeners if a child joins/gets approved
+          }
+        );
+        this._attachScopedQuery(
+          firestoreDb.collection('progress_reports').where('familyId', '==', famId),
+          'reports',
+          () => this._mergeScopedSlotsToStorage('reports', STORAGE_KEYS.PROGRESS_REPORTS, true)
+        );
+        this._attachScopedQuery(
+          firestoreDb.collection('support_tickets').where('familyId', '==', famId),
+          'tickets',
+          () => this._mergeScopedSlotsToStorage('tickets', STORAGE_KEYS.SUPPORT_TICKETS, true)
+        );
+      } else {
+        // Child role: own tasks + own rewards + own enrollments (+ classmates for @Mentions/Leaderboard)
+        this._attachScopedQuery(
+          firestoreDb.collection('rewards').where('childId', '==', curUser.id),
+          'rewards',
+          () => this._mergeScopedSlotsToStorage('rewards', STORAGE_KEYS.REWARDS)
+        );
+        this._attachScopedQuery(
+          firestoreDb.collection('tasks').where('childId', '==', curUser.id),
+          'tasks:own',
+          () => this._mergeScopedSlotsToStorage('tasks', STORAGE_KEYS.TASKS)
+        );
+        this._attachScopedQuery(
+          firestoreDb.collection('classroom_enrollments').where('studentId', '==', curUser.id),
+          'enr:own',
+          () => {
+            this._mergeScopedSlotsToStorage('enr', STORAGE_KEYS.CLASSROOM_ENROLLMENTS, true);
+            this.syncCloudForCurrentContext();
+          }
+        );
+        this._attachScopedQuery(
+          firestoreDb.collection('progress_reports').where('studentId', '==', curUser.id),
+          'reports',
+          () => this._mergeScopedSlotsToStorage('reports', STORAGE_KEYS.PROGRESS_REPORTS, true)
+        );
+      }
+
+      // Shared classroom data for enrolled classrooms (tasks for social/leaderboard + notices + classrooms)
+      this._chunkArray(enrolledClsIds, 10).forEach((chunk, idx) => {
+        this._attachScopedQuery(
+          firestoreDb.collection('classrooms').where('id', 'in', chunk),
+          `classrooms:enr_${idx}`,
+          () => this._mergeScopedSlotsToStorage('classrooms', STORAGE_KEYS.CLASSROOMS, true)
+        );
+        this._attachScopedQuery(
+          firestoreDb.collection('tasks').where('classroomId', 'in', chunk),
+          `tasks:cls_${idx}`,
+          () => this._mergeScopedSlotsToStorage('tasks', STORAGE_KEYS.TASKS)
+        );
+        this._attachScopedQuery(
+          firestoreDb.collection('classroom_notices').where('classroomId', 'in', chunk),
+          `notices:cls_${idx}`,
+          () => this._mergeScopedSlotsToStorage('notices', STORAGE_KEYS.CLASSROOM_NOTICES, true)
+        );
+        if (curUser.role === 'child') {
+          this._attachScopedQuery(
+            firestoreDb.collection('classroom_enrollments').where('classroomId', 'in', chunk),
+            `enr:cls_${idx}`,
+            () => this._mergeScopedSlotsToStorage('enr', STORAGE_KEYS.CLASSROOM_ENROLLMENTS, true)
+          );
+        }
+      });
+    }
   }
 
   debouncedRender() {
@@ -338,25 +544,32 @@ class DataStore {
   }
 
   async fetchFamilyByCodeFromCloud(code) {
-    const localMatch = this.getFamilyByCode(code);
-    if (localMatch) return localMatch;
     if (!code) return null;
+    const normalize = str => (str || '').toString().replace(/[-\s_]/g, '').trim().toUpperCase();
+    const clean = normalize(code);
+    const localMatch = this.getFamilyByCode(code);
+    if (localMatch && this.getUsersForFamily(localMatch.id).length > 0) return localMatch;
+
     try {
-      const normalize = str => (str || '').toString().replace(/[-\s_]/g, '').trim().toUpperCase();
-      const clean = normalize(code);
-      let cloudFamilies = [];
-      if (CloudSync.isReady()) {
-        const snap = await firestoreDb.collection('families').get();
-        snap.forEach(doc => cloudFamilies.push({ ...doc.data(), id: doc.id }));
+      let matched = localMatch || null;
+      if (!matched && CloudSync.isReady()) {
+        // Scoped code lookup only (zero full-collection fallback at scale)
+        const rawUpper = (code || '').toString().trim().toUpperCase();
+        const hyphenKids = clean.startsWith('KIDS') && clean.length > 4 ? `KIDS-${clean.slice(4)}` : '';
+        const hyphenTch = clean.startsWith('TCH') && clean.length > 3 ? `TCH-${clean.slice(3)}` : '';
+        const candidates = Array.from(new Set([rawUpper, clean, hyphenKids, hyphenTch].filter(Boolean))).slice(0, 10);
+
+        const snap = await firestoreDb.collection('families').where('code', 'in', candidates).limit(1).get();
+        snap.forEach(doc => { matched = { ...doc.data(), id: doc.id }; });
       }
-      if (cloudFamilies.length === 0) {
-        cloudFamilies = await CloudSync.restListCollection('families');
-      }
-      const matched = cloudFamilies.find(f => normalize(f.code) === clean) || null;
-      if (cloudFamilies.length > 0) {
-        this.save(STORAGE_KEYS.FAMILIES, cloudFamilies);
-      }
+
       if (matched) {
+        const existingFams = this.getFamilies();
+        const nextFams = existingFams.some(f => f.id === matched.id)
+          ? existingFams.map(f => (f.id === matched.id ? matched : f))
+          : [...existingFams, matched];
+        this.save(STORAGE_KEYS.FAMILIES, nextFams);
+
         let cloudUsers = [];
         if (CloudSync.isReady()) {
           const usersSnap = await firestoreDb.collection('users').where('familyId', '==', matched.id).get();
@@ -366,11 +579,8 @@ class DataStore {
           const allUsers = await CloudSync.restListCollection('users');
           cloudUsers = allUsers.filter(u => u.familyId === matched.id);
         }
-        const existingUsers = this.getUsers();
-        cloudUsers.forEach(u => {
-          if (!existingUsers.some(ex => ex.id === u.id)) existingUsers.push(u);
-        });
-        this.save(STORAGE_KEYS.USERS, existingUsers);
+        const existingUsers = this.getUsers().filter(u => u.familyId !== matched.id);
+        this.save(STORAGE_KEYS.USERS, [...existingUsers, ...cloudUsers]);
       }
       return matched;
     } catch (e) {
@@ -554,6 +764,9 @@ class DataStore {
     } else {
       sessionStorage.removeItem('kst_super_admin_active');
       sessionStorage.removeItem('kst_super_admin_profile');
+    }
+    if (typeof this.syncCloudForCurrentContext === 'function') {
+      this.syncCloudForCurrentContext();
     }
   }
 
@@ -755,6 +968,9 @@ class DataStore {
         sessionStorage.removeItem(SESSION_KEYS.ACTIVE_USER_ID);
       }
       localStorage.removeItem(STORAGE_KEYS.CURRENT_USER_ID);
+      if (typeof this.syncCloudForCurrentContext === 'function') {
+        this.syncCloudForCurrentContext();
+      }
     } catch (e) {
       console.error(e);
     }
@@ -765,6 +981,9 @@ class DataStore {
       sessionStorage.removeItem(SESSION_KEYS.ACTIVE_USER_ID);
       sessionStorage.removeItem('kst_super_admin_active');
       localStorage.removeItem(STORAGE_KEYS.CURRENT_USER_ID);
+      if (typeof this.syncCloudForCurrentContext === 'function') {
+        this.syncCloudForCurrentContext();
+      }
     } catch (e) {}
   }
 

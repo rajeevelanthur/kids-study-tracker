@@ -27,17 +27,24 @@ class DataStoreClassroomMixin {
     try {
       const normalize = str => (str || '').toString().replace(/[-\s_]/g, '').trim().toUpperCase();
       const clean = normalize(code);
-      let cloudClassrooms = [];
+      const rawUpper = (code || '').toString().trim().toUpperCase();
+      const hyphenCls = clean.startsWith('CLS') && clean.length > 3 ? `CLS-${clean.slice(3)}` : '';
+      const candidates = Array.from(new Set([rawUpper, clean, hyphenCls].filter(Boolean))).slice(0, 10);
+
+      let matched = null;
       if (CloudSync.isReady()) {
-        const snap = await firestoreDb.collection('classrooms').get();
-        snap.forEach(doc => cloudClassrooms.push({ ...doc.data(), id: doc.id }));
+        const snap = await firestoreDb.collection('classrooms').where('code', 'in', candidates).limit(5).get();
+        snap.forEach(doc => {
+          const data = { ...doc.data(), id: doc.id };
+          if (!matched && data.status !== 'deleted' && data.status !== 'archived') matched = data;
+        });
       }
-      if (cloudClassrooms.length === 0) {
-        cloudClassrooms = await CloudSync.restListCollection('classrooms');
-      }
-      const matched = cloudClassrooms.find(c => normalize(c.code) === clean && c.status !== 'deleted' && c.status !== 'archived') || null;
-      if (cloudClassrooms.length > 0) {
-        this.save(STORAGE_KEYS.CLASSROOMS, cloudClassrooms);
+      if (matched) {
+        const existing = this.getClassrooms();
+        const next = existing.some(c => c.id === matched.id)
+          ? existing.map(c => (c.id === matched.id ? matched : c))
+          : [...existing, matched];
+        this.save(STORAGE_KEYS.CLASSROOMS, next);
       }
       return matched;
     } catch (e) {
@@ -515,20 +522,28 @@ class DataStoreClassroomMixin {
     if (localMatch) return localMatch;
     if (!code) return null;
     try {
-      const norm = str => (str || '').toString().replace(/[-\s_]/g, '').trim().toUpperCase();
-      const clean = norm(code);
-      let cloudInsts = [];
+      const normalize = str => (str || '').toString().replace(/[-\s_]/g, '').trim().toUpperCase();
+      const clean = normalize(code);
+      const rawUpper = (code || '').toString().trim().toUpperCase();
+      const hyphenInst = clean.startsWith('INST') && clean.length > 4 ? `INST-${clean.slice(4)}` : '';
+      const candidates = Array.from(new Set([rawUpper, clean, hyphenInst].filter(Boolean))).slice(0, 10);
+
+      let matched = null;
       if (CloudSync.isReady()) {
-        const snap = await firestoreDb.collection('institutions').get();
-        snap.forEach(doc => cloudInsts.push({ ...doc.data(), id: doc.id }));
+        const snap = await firestoreDb.collection('institutions').where('code', 'in', candidates).limit(5).get();
+        snap.forEach(doc => {
+          const data = { ...doc.data(), id: doc.id };
+          if (!matched && data.status !== 'deleted') matched = data;
+        });
       }
-      if (cloudInsts.length === 0 && typeof CloudSync.restListCollection === 'function') {
-        cloudInsts = await CloudSync.restListCollection('institutions');
+      if (matched) {
+        const existing = this.get(STORAGE_KEYS.INSTITUTIONS) || [];
+        const next = existing.some(i => i.id === matched.id)
+          ? existing.map(i => (i.id === matched.id ? matched : i))
+          : [...existing, matched];
+        this.save(STORAGE_KEYS.INSTITUTIONS, next);
       }
-      if (cloudInsts.length > 0) {
-        this.save(STORAGE_KEYS.INSTITUTIONS, cloudInsts);
-      }
-      return cloudInsts.find(i => i && i.status !== 'deleted' && norm(i.code) === clean) || null;
+      return matched;
     } catch (e) {
       console.warn('fetchInstitutionByCodeFromCloud warning:', e);
       return null;

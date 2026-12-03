@@ -127,8 +127,9 @@ function renderSignInView(currentFamily, familyUsers, selectedUser) {
 function renderFamilyCodeEntryCard() {
   const families = store.getFamilies();
   const isDemo = (typeof CURRENT_ENV_KEY !== 'undefined' && CURRENT_ENV_KEY === 'demo');
+  const cloudReady = (typeof CloudSync !== 'undefined' && CloudSync.isReady());
 
-  if (!families || families.length === 0) {
+  if (!cloudReady && (!families || families.length === 0)) {
     return `
       <div style="text-align: center;">
         <h3 class="auth-m-heading">Welcome!</h3>
@@ -231,7 +232,10 @@ function renderFamilyProfilesCard(currentFamily, familyUsers, selectedUser) {
         </div>
       `)}
 
-      ${selectedUser ? `
+      ${selectedUser ? (() => {
+        const pinLock = getPinAttemptState(selectedUser.id);
+        const secsLeft = pinLock.lockedUntil > Date.now() ? Math.ceil((pinLock.lockedUntil - Date.now()) / 1000) : 0;
+        return `
         <form onsubmit="handleSignInSubmit(event)">
           <div class="auth-m-pin-head">
             <span class="auth-m-pin-label">Enter 4-Digit PIN</span>
@@ -241,6 +245,12 @@ function renderFamilyProfilesCard(currentFamily, familyUsers, selectedUser) {
               </span>
             ` : ''}
           </div>
+
+          ${secsLeft > 0 ? `
+            <div id="auth-pin-lock-banner" style="margin-bottom: 10px; padding: 8px 12px; border-radius: 10px; background: var(--danger-light, #fef2f2); border: 1px solid rgba(239,68,68,0.35); color: #dc2626; font-size: 12px; font-weight: 700; text-align: center;">
+              🔒 Too many incorrect PIN attempts. Please wait ${secsLeft}s.
+            </div>
+          ` : ''}
 
           <input
             type="password"
@@ -258,7 +268,8 @@ function renderFamilyProfilesCard(currentFamily, familyUsers, selectedUser) {
             ${isTeacherWs ? 'Unlock Teacher Portal &rarr;' : 'Unlock Dashboard &rarr;'}
           </button>
         </form>
-      ` : ''}
+      `;
+      })() : ''}
     </div>
   `;
 }
@@ -442,6 +453,9 @@ async function handleVerifyFamilyCode(e) {
   if (fam) {
     activeAuthFamilyCode = fam.code;
     setStoredDeviceFamilyCode(fam.code);
+    if (typeof store.syncCloudForCurrentContext === 'function') {
+      store.syncCloudForCurrentContext();
+    }
     const users = store.getUsersForFamily(fam.id);
     selectedLoginUserId = users[0] ? users[0].id : null;
     showToast(`Welcome to ${fam.name}! ${fam.type === 'teacher' ? '🧑‍🏫' : '🏡'}`, 'success');
@@ -455,6 +469,9 @@ function handleChangeFamilyCode() {
   activeAuthFamilyCode = null;
   setStoredDeviceFamilyCode(null);
   selectedLoginUserId = null;
+  if (typeof store.syncCloudForCurrentContext === 'function') {
+    store.syncCloudForCurrentContext();
+  }
   renderApp();
 }
 
@@ -463,6 +480,36 @@ function selectLoginUser(userId) {
   renderApp();
   const pinInput = document.getElementById('login-pin-input');
   if (pinInput) pinInput.focus();
+}
+
+const PIN_MAX_ATTEMPTS = 5;
+const PIN_LOCK_DURATION_MS = 60 * 1000;
+
+function getPinAttemptState(userId) {
+  if (!userId) return { count: 0, lockedUntil: 0 };
+  try {
+    const raw = sessionStorage.getItem(`kst_pin_lock_${userId}`);
+    if (!raw) return { count: 0, lockedUntil: 0 };
+    const parsed = JSON.parse(raw);
+    if (parsed.lockedUntil && parsed.lockedUntil <= Date.now()) {
+      sessionStorage.removeItem(`kst_pin_lock_${userId}`);
+      return { count: 0, lockedUntil: 0 };
+    }
+    return { count: Number(parsed.count) || 0, lockedUntil: Number(parsed.lockedUntil) || 0 };
+  } catch (e) {
+    return { count: 0, lockedUntil: 0 };
+  }
+}
+
+function setPinAttemptState(userId, state) {
+  if (!userId) return;
+  try {
+    if (!state || (state.count === 0 && !state.lockedUntil)) {
+      sessionStorage.removeItem(`kst_pin_lock_${userId}`);
+    } else {
+      sessionStorage.setItem(`kst_pin_lock_${userId}`, JSON.stringify(state));
+    }
+  } catch (e) {}
 }
 
 function handleSignInSubmit(e) {
@@ -476,17 +523,35 @@ function handleSignInSubmit(e) {
     return;
   }
 
+  const lockState = getPinAttemptState(user.id);
+  if (lockState.lockedUntil > Date.now()) {
+    const secsLeft = Math.ceil((lockState.lockedUntil - Date.now()) / 1000);
+    showToast(`🔒 Too many incorrect PIN attempts. Wait ${secsLeft}s before trying again.`, 'error');
+    renderApp();
+    return;
+  }
+
   const expectedPin = (user.pin !== undefined && user.pin !== null) ? String(user.pin).trim() : '';
   if (!expectedPin || enteredPin === expectedPin) {
+    setPinAttemptState(user.id, null);
     store.setCurrentUser(user);
     showToast(`Welcome back, ${user.name}! 👋`, 'success');
     renderApp();
   } else {
-    const isDemo = (typeof CURRENT_ENV_KEY !== 'undefined' && CURRENT_ENV_KEY === 'demo');
-    if (isDemo) {
-      showToast(`Incorrect PIN for ${user.name}. (Demo PIN: ${expectedPin || '1234'})`, 'error');
+    const nextCount = lockState.count + 1;
+    if (nextCount >= PIN_MAX_ATTEMPTS) {
+      setPinAttemptState(user.id, { count: nextCount, lockedUntil: Date.now() + PIN_LOCK_DURATION_MS });
+      showToast('🔒 Too many incorrect PIN attempts. Locked for 60 seconds.', 'error');
+      renderApp();
     } else {
-      showToast(`Incorrect PIN for ${user.name}. Please check and try again.`, 'error');
+      setPinAttemptState(user.id, { count: nextCount, lockedUntil: 0 });
+      const remaining = PIN_MAX_ATTEMPTS - nextCount;
+      const isDemo = (typeof CURRENT_ENV_KEY !== 'undefined' && CURRENT_ENV_KEY === 'demo');
+      if (isDemo) {
+        showToast(`Incorrect PIN for ${user.name}. (${remaining} attempt${remaining === 1 ? '' : 's'} left • Demo PIN: ${expectedPin || '1234'})`, 'error');
+      } else {
+        showToast(`Incorrect PIN for ${user.name}. (${remaining} attempt${remaining === 1 ? '' : 's'} remaining before 60s lock)`, 'error');
+      }
     }
   }
 }
