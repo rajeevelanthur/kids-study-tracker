@@ -13,6 +13,15 @@
       "code": "KIDS202",
       "parentEmail": "anand.parent@gmail.com",
       "createdAt": "2026-11-25T05:19:04.031Z"
+    },
+    {
+      "id": "tch_ws_demo",
+      "type": "teacher",
+      "name": "Bright Tuition Center",
+      "institution": "Bright Tuition Center",
+      "code": "TCH464",
+      "parentEmail": "deepa.teacher@gmail.com",
+      "createdAt": "2026-11-25T05:19:04.050Z"
     }
   ],
   "users": [
@@ -69,6 +78,16 @@
       "avatar": "🧒",
       "weeklyPoints": 40,
       "totalPoints": 120
+    },
+    {
+      "id": "user_tch_demo",
+      "familyId": "tch_ws_demo",
+      "name": "Deepa Teacher",
+      "institution": "Bright Tuition Center",
+      "email": "deepa.teacher@gmail.com",
+      "role": "teacher",
+      "pin": "9999",
+      "avatar": "🧑‍🏫"
     }
   ],
   "tasks": [
@@ -81,6 +100,7 @@
       "taskType": "homework",
       "taskTypeName": "Homework / Writing Exercise",
       "title": "Chapter 3: Complete Exercise 3.2 (Problems 1 to 5)",
+      "priority": "high",
       "points": 10,
       "date": "2026-11-25",
       "status": "completed",
@@ -111,6 +131,7 @@
       "taskType": "examprep",
       "taskTypeName": "Exam / Test Preparation",
       "title": "Prepare Chapter 2 for class quiz (Pending from yesterday)",
+      "priority": "high",
       "points": 15,
       "date": "2026-11-24",
       "status": "pending",
@@ -159,10 +180,74 @@
       "taskType": "homework",
       "taskTypeName": "Homework / Writing Exercise",
       "title": "Draw the water cycle diagram in science record book",
+      "priority": "low",
       "points": 10,
       "date": "2026-11-25",
       "status": "pending",
       "submittedAt": null,
+      "completedAt": null
+    },
+    {
+      "id": "t_cls_1",
+      "batchId": "batch_demo_1",
+      "targetScope": "all",
+      "familyId": "fam_101",
+      "childId": "user_child_1",
+      "subjectName": "Malayalam I (Adisthana Padavali)",
+      "subjectIcon": "📖",
+      "category": "homework",
+      "taskType": "homework",
+      "taskTypeName": "Homework / Writing Exercise",
+      "title": "Chapter 5 Activity: Write summary & 5 new words",
+      "priority": "high",
+      "points": 15,
+      "date": "2026-12-03",
+      "status": "pending",
+      "source": "classroom",
+      "classroomId": "cls_demo_5a",
+      "classroomName": "Class 5A-Malayalam",
+      "institutionName": "Bright Tuition Center",
+      "teacherId": "user_tch_demo",
+      "teacherName": "Deepa Teacher",
+      "likedByChild": true,
+      "comments": [
+        {
+          "id": "cmt_demo_1",
+          "authorId": "user_tch_demo",
+          "authorName": "Deepa Teacher",
+          "authorRole": "teacher",
+          "text": "@Arjun Please complete the 5 new words neatly in your notebook!",
+          "createdAt": "2026-12-03T05:30:00.000Z"
+        }
+      ],
+      "submittedAt": null,
+      "completedAt": null
+    },
+    {
+      "id": "t_cls_2",
+      "batchId": "batch_demo_1",
+      "targetScope": "all",
+      "familyId": "fam_101",
+      "childId": "user_child_2",
+      "subjectName": "Malayalam I (Adisthana Padavali)",
+      "subjectIcon": "📖",
+      "category": "homework",
+      "taskType": "homework",
+      "taskTypeName": "Homework / Writing Exercise",
+      "title": "Chapter 5 Activity: Write summary & 5 new words",
+      "priority": "high",
+      "points": 15,
+      "date": "2026-12-03",
+      "status": "submitted",
+      "source": "classroom",
+      "classroomId": "cls_demo_5a",
+      "classroomName": "Class 5A-Malayalam",
+      "institutionName": "Bright Tuition Center",
+      "teacherId": "user_tch_demo",
+      "teacherName": "Deepa Teacher",
+      "likedByChild": false,
+      "comments": [],
+      "submittedAt": "2026-12-03T06:00:00.000Z",
       "completedAt": null
     }
   ],
@@ -213,5 +298,79 @@
       "targetPoints": 80,
       "status": "active"
     }
-  ]
+  ],
+  "classrooms": [
+    {
+      "id": "cls_demo_5a",
+      "code": "CLS-509",
+      "teacherId": "user_tch_demo",
+      "teacherName": "Deepa Teacher",
+      "institution": "Bright Tuition Center",
+      "name": "Class 5A-Malayalam",
+      "description": "Daily Malayalam & Reading practice batch",
+      "syllabus": "kerala",
+      "grade": "5",
+      "subject": "Malayalam I (Adisthana Padavali)",
+      "status": "active",
+      "createdAt": "2026-11-25T05:25:00.000Z"
+    }
+  ],
+  "classroomEnrollments": [
+    {
+      "id": "enr_demo_1",
+      "classroomId": "cls_demo_5a",
+      "classroomName": "Class 5A-Malayalam",
+      "studentId": "user_child_1",
+      "studentName": "Arjun",
+      "familyId": "fam_101",
+      "parentName": "Rajeev (Parent)",
+      "status": "active",
+      "joinedAt": "2026-11-25T05:30:00.000Z"
+    },
+    {
+      "id": "enr_demo_2",
+      "classroomId": "cls_demo_5a",
+      "classroomName": "Class 5A-Malayalam",
+      "studentId": "user_child_2",
+      "studentName": "Meera",
+      "familyId": "fam_101",
+      "parentName": "Rajeev (Parent)",
+      "status": "active",
+      "joinedAt": "2026-11-25T05:32:00.000Z"
+    }
+  ],
+  "classroomNotices": [
+    {
+      "id": "ntc_demo_1",
+      "classroomId": "cls_demo_5a",
+      "teacherId": "user_tch_demo",
+      "teacherName": "Deepa Teacher",
+      "message": "Welcome to Class 5A-Malayalam! Please submit Friday reading exercises before 6 PM.",
+      "attachmentUrl": "",
+      "createdAt": "2026-12-01T08:00:00.000Z"
+    }
+  ],
+  "progressReports": [
+    {
+      "id": "rep_demo_1",
+      "classroomId": "cls_demo_5a",
+      "classroomName": "Class 5A-Malayalam",
+      "teacherId": "user_tch_demo",
+      "teacherName": "Deepa Teacher",
+      "studentId": "user_child_1",
+      "studentName": "Arjun",
+      "familyId": "fam_101",
+      "periodLabel": "November 2026",
+      "stats": {
+        "totalTasks": 1,
+        "completedTasks": 0,
+        "completionPct": 0,
+        "earnedPoints": 0
+      },
+      "remarks": "Consistent effort and active participation in reading!",
+      "acknowledgedByParent": false,
+      "createdAt": "2026-12-01T09:00:00.000Z"
+    }
+  ],
+  "supportTickets": []
 }

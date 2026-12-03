@@ -11,12 +11,25 @@ var saClassroomStatusFilter = 'all'; // 'all' | 'active' | 'archived'
 
 function setSaTeacherSearch(q) {
   saTeacherSearch = q || '';
-  renderApp();
+  const teacherWorkspaces = getSaTeacherWorkspaces();
+  const allClassrooms = typeof store.getClassrooms === 'function' ? store.getClassrooms().filter(c => c.status !== 'deleted') : [];
+  const allEnrollments = typeof store.getAllEnrollments === 'function' ? store.getAllEnrollments() : [];
+  const { cardsHtml, count } = buildSaTeachersGrid(teacherWorkspaces, allClassrooms, allEnrollments);
+  const wrap = document.getElementById('sa-teachers-list-wrap');
+  const titleEl = document.getElementById('sa-teachers-heading');
+  if (wrap) wrap.innerHTML = cardsHtml;
+  if (titleEl) titleEl.textContent = `👩‍🏫 Teachers (${count})`;
 }
 
 function setSaClassroomSearch(q) {
   saClassroomSearch = q || '';
-  renderApp();
+  const allClassrooms = typeof store.getClassrooms === 'function' ? store.getClassrooms().filter(c => c.status !== 'deleted') : [];
+  const allEnrollments = typeof store.getAllEnrollments === 'function' ? store.getAllEnrollments() : [];
+  const { listHtml, count } = buildSaClassroomsGrid(allClassrooms, allEnrollments);
+  const wrap = document.getElementById('sa-classrooms-list-wrap');
+  const titleEl = document.getElementById('sa-classrooms-heading');
+  if (wrap) wrap.innerHTML = listHtml;
+  if (titleEl) titleEl.textContent = `🏫 Classrooms (${count})`;
 }
 
 function setSaClassroomStatusFilter(status) {
@@ -38,7 +51,7 @@ function renderSaStatCard(icon, bg, value, label) {
   ]);
 }
 
-function renderSaTeachersSection(teacherWorkspaces, allClassrooms, allEnrollments) {
+function buildSaTeachersGrid(teacherWorkspaces, allClassrooms, allEnrollments) {
   const users = store.getUsers();
   const q = saTeacherSearch.trim().toLowerCase();
 
@@ -48,28 +61,6 @@ function renderSaTeachersSection(teacherWorkspaces, allClassrooms, allEnrollment
     const hay = `${ws.name || ''} ${ws.institution || ''} ${ws.code || ''} ${ws.parentEmail || ''} ${tUser.name || ''}`.toLowerCase();
     return hay.includes(q);
   });
-
-  const header = uiTag('div', { style: 'display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;' }, [
-    uiTag('div', { style: 'display:flex;align-items:center;gap:8px;' }, [
-      uiTag('h3', { style: 'margin:0;font-size:16px;font-weight:800;color:var(--text-main);' }, `👩‍🏫 Teachers (${filtered.length})`),
-      uiBadge('Manage PIN & Workspaces', 'neutral')
-    ]),
-    uiTag('div', { style: 'display:flex;align-items:center;gap:8px;flex-wrap:wrap;flex:1;justify-content:flex-end;' }, [
-      uiInput({
-        type: 'text',
-        value: saTeacherSearch,
-        oninput: 'setSaTeacherSearch(this.value)',
-        placeholder: '🔍 Search teacher, code, email...',
-        style: 'max-width:250px;height:36px;padding:0 12px;font-size:12.5px;'
-      }),
-      uiButton({
-        label: '➕ Add Teacher',
-        variant: 'primary',
-        onclick: 'openSaAddTeacherModal()',
-        style: 'width:auto;height:36px;padding:0 14px;font-size:12.5px;font-weight:700;'
-      })
-    ])
-  ]);
 
   const cardsHtml = filtered.length === 0
     ? uiEmptyState('No teacher workspaces match your search.', 'border:1px dashed var(--border-color);border-radius:12px;')
@@ -117,10 +108,41 @@ function renderSaTeachersSection(teacherWorkspaces, allClassrooms, allEnrollment
         ]);
       }));
 
-  return uiTag('div', { className: 'card', style: 'padding:18px;margin-bottom:20px;' }, [header, cardsHtml]);
+  return { cardsHtml, count: filtered.length };
 }
 
-function renderSaClassroomsSection(allClassrooms, allEnrollments) {
+function renderSaTeachersSection(teacherWorkspaces, allClassrooms, allEnrollments) {
+  const { cardsHtml, count } = buildSaTeachersGrid(teacherWorkspaces, allClassrooms, allEnrollments);
+
+  const header = uiTag('div', { style: 'display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;' }, [
+    uiTag('div', { style: 'display:flex;align-items:center;gap:8px;' }, [
+      uiTag('h3', { id: 'sa-teachers-heading', style: 'margin:0;font-size:16px;font-weight:800;color:var(--text-main);' }, `👩‍🏫 Teachers (${count})`),
+      uiBadge('Manage PIN & Workspaces', 'neutral')
+    ]),
+    uiTag('div', { style: 'display:flex;align-items:center;gap:8px;flex-wrap:wrap;flex:1;justify-content:flex-end;' }, [
+      uiInput({
+        type: 'text',
+        value: saTeacherSearch,
+        oninput: 'setSaTeacherSearch(this.value)',
+        placeholder: '🔍 Search teacher, code, email...',
+        style: 'max-width:250px;height:36px;padding:0 12px;font-size:12.5px;'
+      }),
+      uiButton({
+        label: '➕ Add Teacher',
+        variant: 'primary',
+        onclick: 'openSaAddTeacherModal()',
+        style: 'width:auto;height:36px;padding:0 14px;font-size:12.5px;font-weight:700;'
+      })
+    ])
+  ]);
+
+  return uiTag('div', { className: 'card', style: 'padding:18px;margin-bottom:20px;' }, [
+    header,
+    uiTag('div', { id: 'sa-teachers-list-wrap' }, cardsHtml)
+  ]);
+}
+
+function buildSaClassroomsGrid(allClassrooms, allEnrollments) {
   const q = saClassroomSearch.trim().toLowerCase();
   const visible = allClassrooms.filter(c => {
     if (c.status === 'deleted') return false;
@@ -131,33 +153,6 @@ function renderSaClassroomsSection(allClassrooms, allEnrollments) {
     const hay = `${c.name || ''} ${c.code || ''} ${c.teacherName || ''} ${c.institution || ''} ${c.subject || ''}`.toLowerCase();
     return hay.includes(q);
   });
-
-  const filterPills = [
-    ['all', 'All'],
-    ['active', '✅ Active'],
-    ['archived', '📦 Archived']
-  ].map(([val, lbl]) =>
-    uiButton({
-      label: lbl,
-      variant: saClassroomStatusFilter === val ? 'primary' : 'secondary',
-      onclick: `setSaClassroomStatusFilter('${val}')`,
-      style: 'width:auto;height:34px;padding:0 12px;font-size:12px;font-weight:700;border-radius:99px;'
-    })
-  );
-
-  const header = uiTag('div', { style: 'display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;' }, [
-    uiTag('div', { style: 'display:flex;align-items:center;gap:8px;flex-wrap:wrap;' }, [
-      uiTag('h3', { style: 'margin:0;font-size:16px;font-weight:800;color:var(--text-main);' }, `🏫 Classrooms (${visible.length})`),
-      uiTag('div', { style: 'display:flex;gap:6px;' }, filterPills)
-    ]),
-    uiInput({
-      type: 'text',
-      value: saClassroomSearch,
-      oninput: 'setSaClassroomSearch(this.value)',
-      placeholder: '🔍 Search class, code, teacher...',
-      style: 'max-width:260px;height:36px;padding:0 12px;font-size:12.5px;'
-    })
-  ]);
 
   const listHtml = visible.length === 0
     ? uiEmptyState('No classrooms found matching your filter.', 'border:1px dashed var(--border-color);border-radius:12px;')
@@ -213,7 +208,43 @@ function renderSaClassroomsSection(allClassrooms, allEnrollments) {
         ]);
       }));
 
-  return uiTag('div', { className: 'card', style: 'padding:18px;' }, [header, listHtml]);
+  return { listHtml, count: visible.length };
+}
+
+function renderSaClassroomsSection(allClassrooms, allEnrollments) {
+  const { listHtml, count } = buildSaClassroomsGrid(allClassrooms, allEnrollments);
+
+  const filterPills = [
+    ['all', 'All'],
+    ['active', '✅ Active'],
+    ['archived', '📦 Archived']
+  ].map(([val, lbl]) =>
+    uiButton({
+      label: lbl,
+      variant: saClassroomStatusFilter === val ? 'primary' : 'secondary',
+      onclick: `setSaClassroomStatusFilter('${val}')`,
+      style: 'width:auto;height:34px;padding:0 12px;font-size:12px;font-weight:700;border-radius:99px;'
+    })
+  );
+
+  const header = uiTag('div', { style: 'display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;' }, [
+    uiTag('div', { style: 'display:flex;align-items:center;gap:8px;flex-wrap:wrap;' }, [
+      uiTag('h3', { id: 'sa-classrooms-heading', style: 'margin:0;font-size:16px;font-weight:800;color:var(--text-main);' }, `🏫 Classrooms (${count})`),
+      uiTag('div', { style: 'display:flex;gap:6px;' }, filterPills)
+    ]),
+    uiInput({
+      type: 'text',
+      value: saClassroomSearch,
+      oninput: 'setSaClassroomSearch(this.value)',
+      placeholder: '🔍 Search class, code, teacher...',
+      style: 'max-width:260px;height:36px;padding:0 12px;font-size:12.5px;'
+    })
+  ]);
+
+  return uiTag('div', { className: 'card', style: 'padding:18px;' }, [
+    header,
+    uiTag('div', { id: 'sa-classrooms-list-wrap' }, listHtml)
+  ]);
 }
 
 function renderSuperAdminClassroomsTab() {

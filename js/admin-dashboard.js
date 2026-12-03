@@ -7,9 +7,32 @@
  */
 
 var superAdminSearchQuery = '';
-var superAdminActiveTab = 'families'; // 'families' | 'support' | 'admins'
+var superAdminActiveTab = 'families'; // 'families' | 'classrooms' | 'support' | 'admins'
 var superAdminTicketFilter = 'all'; // 'all' | 'open' | 'resolved'
 var cachedPlatformAdmins = [];
+var superAdminFamilyPage = 1;
+var superAdminFamilyPageSize = 10;
+var superAdminExpandedFamilyIds = new Set();
+
+function toggleSuperAdminFamilyExpand(familyId) {
+  if (superAdminExpandedFamilyIds.has(familyId)) {
+    superAdminExpandedFamilyIds.delete(familyId);
+  } else {
+    superAdminExpandedFamilyIds.add(familyId);
+  }
+  updateSuperAdminFamiliesList();
+}
+
+function setSuperAdminFamilyPage(page) {
+  superAdminFamilyPage = Math.max(1, Number(page) || 1);
+  updateSuperAdminFamiliesList();
+}
+
+function setSuperAdminFamilyPageSize(size) {
+  superAdminFamilyPageSize = Number(size) || 10;
+  superAdminFamilyPage = 1;
+  updateSuperAdminFamiliesList();
+}
 
 function switchSuperAdminTab(tab) {
   superAdminActiveTab = tab;
@@ -203,35 +226,6 @@ function renderSuperAdminFamiliesTab({ families, parents, children, tasks, filte
       </div>
     </div>
 
-    <!-- Phase 2: Cloud Database Status & Multi-Environment Manager -->
-    <div style="background: var(--bg-surface); border: 1px solid var(--border-color); border-radius: var(--radius-md); padding: 14px 18px; margin-bottom: 20px; box-shadow: var(--shadow-sm); display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 14px;">
-      <div style="display: flex; align-items: center; gap: 12px;">
-        <div style="font-size: 28px;">☁️</div>
-        <div>
-          <div style="font-size: 14px; font-weight: 800; color: var(--text-main); display: flex; align-items: center; gap: 8px;">
-            <span>Google Firebase Firestore</span>
-            <span style="font-size: 11px; font-weight: 700; color: ${typeof CURRENT_ENV_CONFIG !== 'undefined' ? CURRENT_ENV_CONFIG.color : '#059669'}; background: ${typeof CURRENT_ENV_CONFIG !== 'undefined' ? CURRENT_ENV_CONFIG.bgColor : '#ecfdf5'}; border: 1px solid ${typeof CURRENT_ENV_CONFIG !== 'undefined' ? CURRENT_ENV_CONFIG.borderColor : '#a7f3d0'}; padding: 2px 8px; border-radius: 99px;">
-              ${typeof CURRENT_ENV_CONFIG !== 'undefined' ? CURRENT_ENV_CONFIG.badge : '🟢 Live'}
-            </span>
-          </div>
-          <div style="font-size: 12px; color: var(--text-muted); margin-top: 2px;">
-            Active Project: <code>${typeof CURRENT_ENV_CONFIG !== 'undefined' ? CURRENT_ENV_CONFIG.projectId : 'kids-study-tracker'}</code> (${typeof CURRENT_ENV_CONFIG !== 'undefined' ? CURRENT_ENV_CONFIG.name : 'Production'})
-          </div>
-        </div>
-      </div>
-
-      <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center;">
-        ${(typeof CURRENT_ENV_KEY !== 'undefined' && CURRENT_ENV_KEY === 'demo') ? `
-          <button type="button" class="btn btn-outline-secondary" onclick="handleSuperAdminLoadDemoData()" style="font-size: 12px; padding: 7px 14px; font-weight: 600;" title="Reload sample demo families and tasks for testing">
-            📦 Reset Demo Data
-          </button>
-        ` : ''}
-        <button type="button" class="btn btn-outline-danger" onclick="handleSuperAdminWipeCloudData()" style="font-size: 12px; padding: 7px 14px; font-weight: 700;" title="Permanently wipe data from active cloud database">
-          🔥 Wipe Cloud Data
-        </button>
-      </div>
-    </div>
-
     <!-- Search Bar with Live Filter & Search Button -->
     <form onsubmit="handleSuperAdminSearchSubmit(event)" style="background: var(--bg-surface); padding: 10px 16px; border-radius: var(--radius-md); border: 1px solid var(--border-color); margin-bottom: 20px; display: flex; align-items: center; gap: 10px; box-shadow: var(--shadow-sm);">
       <span style="font-size: 18px; color: var(--text-muted);">🔍</span>
@@ -422,11 +416,45 @@ function renderSuperAdminSupportDeskTab(supportTickets, openTickets) {
 // ----------------------------------------------------
 // Tab 3: Platform Admins & Team Management
 // ----------------------------------------------------
+function renderSuperAdminCloudCard() {
+  return `
+    <!-- Cloud Database Status & Multi-Environment Manager -->
+    <div style="background: var(--bg-surface); border: 1px solid var(--border-color); border-radius: var(--radius-md); padding: 14px 18px; margin-bottom: 20px; box-shadow: var(--shadow-sm); display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 14px;">
+      <div style="display: flex; align-items: center; gap: 12px;">
+        <div style="font-size: 28px;">☁️</div>
+        <div>
+          <div style="font-size: 14px; font-weight: 800; color: var(--text-main); display: flex; align-items: center; gap: 8px;">
+            <span>Google Firebase Firestore</span>
+            <span style="font-size: 11px; font-weight: 700; color: ${typeof CURRENT_ENV_CONFIG !== 'undefined' ? CURRENT_ENV_CONFIG.color : '#059669'}; background: ${typeof CURRENT_ENV_CONFIG !== 'undefined' ? CURRENT_ENV_CONFIG.bgColor : '#ecfdf5'}; border: 1px solid ${typeof CURRENT_ENV_CONFIG !== 'undefined' ? CURRENT_ENV_CONFIG.borderColor : '#a7f3d0'}; padding: 2px 8px; border-radius: 99px;">
+              ${typeof CURRENT_ENV_CONFIG !== 'undefined' ? CURRENT_ENV_CONFIG.badge : '🟢 Live'}
+            </span>
+          </div>
+          <div style="font-size: 12px; color: var(--text-muted); margin-top: 2px;">
+            Active Project: <code>${typeof CURRENT_ENV_CONFIG !== 'undefined' ? CURRENT_ENV_CONFIG.projectId : 'kids-study-tracker'}</code> (${typeof CURRENT_ENV_CONFIG !== 'undefined' ? CURRENT_ENV_CONFIG.name : 'Production'})
+          </div>
+        </div>
+      </div>
+
+      <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center;">
+        ${(typeof CURRENT_ENV_KEY !== 'undefined' && CURRENT_ENV_KEY === 'demo') ? `
+          <button type="button" class="btn btn-outline-secondary" onclick="handleSuperAdminLoadDemoData()" style="font-size: 12px; padding: 7px 14px; font-weight: 600;" title="Reload sample demo families, teachers, classrooms and tasks for testing">
+            📦 Reset Demo Data
+          </button>
+        ` : ''}
+        <button type="button" class="btn btn-outline-danger" onclick="handleSuperAdminWipeCloudData()" style="font-size: 12px; padding: 7px 14px; font-weight: 700;" title="Permanently wipe data from active cloud database">
+          🔥 Wipe Cloud Data
+        </button>
+      </div>
+    </div>
+  `;
+}
+
 function renderSuperAdminAdminsTab() {
   const currentAdmin = store.getSuperAdminProfile ? store.getSuperAdminProfile() : {};
   const isCurrentPrimaryOwner = (currentAdmin.email && currentAdmin.email.toLowerCase() === 'kidsstudytracker@gmail.com');
 
   return `
+    ${renderSuperAdminCloudCard()}
     <div class="card" style="margin-bottom: 20px; padding: 18px 20px;">
       <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 14px;">
         <div>
@@ -750,7 +778,35 @@ function renderSuperAdminFamiliesListHtml(familiesList) {
       </div>
     `;
   }
-  return familiesList.map(f => renderSuperAdminFamilyCard(f)).join('');
+
+  const total = familiesList.length;
+  const pageSize = superAdminFamilyPageSize || 10;
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
+  if (superAdminFamilyPage > totalPages) superAdminFamilyPage = totalPages;
+  const startIdx = (superAdminFamilyPage - 1) * pageSize;
+  const endIdx = Math.min(startIdx + pageSize, total);
+  const pageItems = familiesList.slice(startIdx, endIdx);
+
+  const cardsHtml = pageItems.map(f => renderSuperAdminFamilyCard(f)).join('');
+  const paginationBar = `
+    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;padding:12px 16px;background:var(--bg-surface);border:1px solid var(--border-color);border-radius:var(--radius-md);margin-top:8px;">
+      <div style="font-size:12.5px;font-weight:700;color:var(--text-muted);">
+        Showing <strong>${startIdx + 1}–${endIdx}</strong> of <strong>${total}</strong> Families
+      </div>
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+        <select onchange="setSuperAdminFamilyPageSize(this.value)" style="height:32px;padding:0 8px;border:1px solid var(--border-color);border-radius:8px;font-size:12px;font-family:inherit;background:var(--bg-surface);color:var(--text-main);">
+          <option value="10" ${pageSize === 10 ? 'selected' : ''}>10 / page</option>
+          <option value="25" ${pageSize === 25 ? 'selected' : ''}>25 / page</option>
+          <option value="50" ${pageSize === 50 ? 'selected' : ''}>50 / page</option>
+        </select>
+        <button type="button" class="btn btn-outline-secondary" onclick="setSuperAdminFamilyPage(${superAdminFamilyPage - 1})" ${superAdminFamilyPage <= 1 ? 'disabled style="padding:4px 10px;font-size:12px;opacity:0.45;cursor:not-allowed;"' : 'style="padding:4px 10px;font-size:12px;"'}>◀ Prev</button>
+        <span style="font-size:12px;font-weight:700;color:var(--text-main);">Page ${superAdminFamilyPage} / ${totalPages}</span>
+        <button type="button" class="btn btn-outline-secondary" onclick="setSuperAdminFamilyPage(${superAdminFamilyPage + 1})" ${superAdminFamilyPage >= totalPages ? 'disabled style="padding:4px 10px;font-size:12px;opacity:0.45;cursor:not-allowed;"' : 'style="padding:4px 10px;font-size:12px;"'}>Next ▶</button>
+      </div>
+    </div>
+  `;
+
+  return cardsHtml + paginationBar;
 }
 
 function renderSuperAdminFamilyCard(family) {
@@ -758,38 +814,46 @@ function renderSuperAdminFamilyCard(family) {
   const parent = familyUsers.find(u => u.role === 'parent');
   const children = familyUsers.filter(u => u.role === 'child');
   const familyTasks = store.getTasks().filter(t => t.familyId === family.id);
+  const isExpanded = superAdminExpandedFamilyIds.has(family.id);
 
   return `
-    <div class="card" style="margin-bottom: 20px; border-left: 4px solid var(--primary);">
-      <!-- Family Header -->
-      <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; padding-bottom: 14px; border-bottom: 1px solid var(--border-color); margin-bottom: 14px;">
-        <div style="display: flex; align-items: center; gap: 10px;">
-          <span style="font-size: 26px;">🏡</span>
-          <div>
-            <div style="display: flex; align-items: center; gap: 8px;">
-              <h3 style="font-size: 17px; font-weight: 800; color: var(--text-main); margin: 0;">
+    <div class="card" style="margin-bottom: 12px; padding: 14px 16px; border-left: 4px solid var(--primary);">
+      <!-- Compact Family Header -->
+      <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; ${isExpanded ? 'padding-bottom: 14px; border-bottom: 1px solid var(--border-color); margin-bottom: 14px;' : ''}">
+        <div style="display: flex; align-items: center; gap: 10px; min-width: 0;">
+          <span style="font-size: 24px; flex-shrink: 0;">🏡</span>
+          <div style="min-width: 0;">
+            <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+              <h3 style="font-size: 16px; font-weight: 800; color: var(--text-main); margin: 0;">
                 ${escapeHtml(family.name)}
               </h3>
-              <span class="family-code-badge" style="font-size: 12px;">${family.code}</span>
+              <span class="family-code-badge" style="font-size: 11.5px;">${family.code}</span>
             </div>
-            <span style="font-size: 11px; color: var(--text-muted);">
-              Created: ${family.createdAt ? new Date(family.createdAt).toLocaleDateString() : 'N/A'} • Total Tasks: <strong>${familyTasks.length}</strong>
-            </span>
+            <div style="font-size: 11.5px; color: var(--text-muted); margin-top: 2px;">
+              👤 Parent: <strong>${parent ? escapeHtml(parent.name) : 'None'}</strong> •
+              🎓 <strong>${children.length}</strong> Student${children.length === 1 ? '' : 's'} •
+              📋 <strong>${familyTasks.length}</strong> Task${familyTasks.length === 1 ? '' : 's'}
+            </div>
           </div>
         </div>
 
-        <div style="display: flex; align-items: center; gap: 6px;">
-          <button class="btn btn-outline-primary" style="padding: 5px 12px; font-size: 12px;" onclick="openSuperAdminEditFamilyModal('${family.id}')" title="Edit family name or change code">
-            ✏️ Edit Family
+        <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+          <button type="button" class="btn ${isExpanded ? 'btn-primary' : 'btn-outline-primary'}" style="padding: 5px 11px; font-size: 12px; font-weight: 700;" onclick="toggleSuperAdminFamilyExpand('${family.id}')">
+            👥 Members (${children.length}) ${isExpanded ? '▴' : '▾'}
           </button>
-          <button class="btn btn-outline-primary" style="padding: 5px 12px; font-size: 12px;" onclick="openSuperAdminAddChildModal('${family.id}')" title="Add student directly to this family">
-            ➕ Add Student
+          <button class="btn btn-outline-primary" style="padding: 5px 10px; font-size: 12px;" onclick="openSuperAdminEditFamilyModal('${family.id}')" title="Edit family name or change code">
+            ✏️ Edit
           </button>
-          <button class="btn btn-outline-danger" style="padding: 5px 12px; font-size: 12px;" onclick="handleSuperAdminDeleteFamily('${family.id}', '${escapeHtml(family.name)}')" title="Delete family and its data">
+          <button class="btn btn-outline-primary" style="padding: 5px 10px; font-size: 12px;" onclick="openSuperAdminAddChildModal('${family.id}')" title="Add student directly to this family">
+            ➕ Student
+          </button>
+          <button class="btn btn-outline-danger" style="padding: 5px 10px; font-size: 12px;" onclick="handleSuperAdminDeleteFamily('${family.id}', '${escapeHtml(family.name)}')" title="Delete family and its data">
             🗑️ Delete Family
           </button>
         </div>
       </div>
+
+      ${!isExpanded ? '' : `
 
       <!-- Parent Admin Row -->
       <div style="background: var(--bg-surface-alt); border: 1px solid var(--border-color); border-radius: var(--radius-sm); padding: 10px 14px; margin-bottom: 14px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
@@ -861,6 +925,7 @@ function renderSuperAdminFamilyCard(family) {
           </div>
         `}
       </div>
+      `}
     </div>
   `;
 }
@@ -868,7 +933,7 @@ function renderSuperAdminFamilyCard(family) {
 function updateSuperAdminFamiliesList() {
   const container = document.getElementById('super-admin-families-list');
   if (!container) return;
-  const families = store.getFamilies();
+  const families = store.getFamilies().filter(f => f.type !== 'teacher');
   const cleanQ = superAdminSearchQuery.trim().toLowerCase();
   const normQ = cleanQ.replace(/[-\s_]/g, '');
   const filtered = families.filter(f => {
@@ -890,6 +955,7 @@ function updateSuperAdminFamiliesList() {
 
 function handleSuperAdminLiveSearch(query) {
   superAdminSearchQuery = query;
+  superAdminFamilyPage = 1;
   updateSuperAdminFamiliesList();
 }
 
@@ -1425,7 +1491,7 @@ function exportSuperAdminBackup() {
 function handleSuperAdminWipeCloudData() {
   openDestructiveActionVerificationModal({
     actionTitle: 'Wipe All Cloud Data 🔥',
-    warningMessage: 'CRITICAL WARNING: This will permanently delete ALL registered families, parent logins, students, study tasks, and points history from Google Firebase Firestore and reset to an empty database. Real user data cannot be recovered once wiped.',
+    warningMessage: 'CRITICAL WARNING: This will permanently delete ALL registered families, teachers, classrooms, enrollments, notices, progress reports, support tickets, students, study tasks, and points history from Google Firebase Firestore and reset to an empty database. Real user data cannot be recovered once wiped.',
     confirmButtonText: 'Yes, Wipe All Cloud Data',
     onVerified: async () => {
       showToast('Wiping cloud database... please wait.', 'info');

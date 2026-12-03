@@ -924,10 +924,21 @@ class DataStore {
   // Phase 2: Wipe All Cloud Test Data for Fresh Production Launch
   async wipeAllCloudData() {
     if (CloudSync.isReady()) {
-      const collections = ['tasks', 'rewards', 'users', 'families'];
+      const collections = [
+        'tasks',
+        'rewards',
+        'users',
+        'families',
+        'classrooms',
+        'classroom_enrollments',
+        'classroom_notices',
+        'progress_reports',
+        'support_tickets'
+      ];
       for (const col of collections) {
         try {
           const snap = await firestoreDb.collection(col).get();
+          if (snap.empty) continue;
           const batch = firestoreDb.batch();
           snap.forEach(doc => batch.delete(doc.ref));
           await batch.commit();
@@ -955,6 +966,11 @@ class DataStore {
     this.save(STORAGE_KEYS.USERS, []);
     this.save(STORAGE_KEYS.TASKS, []);
     this.save(STORAGE_KEYS.REWARDS, []);
+    if (STORAGE_KEYS.CLASSROOMS) this.save(STORAGE_KEYS.CLASSROOMS, []);
+    if (STORAGE_KEYS.CLASSROOM_ENROLLMENTS) this.save(STORAGE_KEYS.CLASSROOM_ENROLLMENTS, []);
+    if (STORAGE_KEYS.CLASSROOM_NOTICES) this.save(STORAGE_KEYS.CLASSROOM_NOTICES, []);
+    if (STORAGE_KEYS.PROGRESS_REPORTS) this.save(STORAGE_KEYS.PROGRESS_REPORTS, []);
+    if (STORAGE_KEYS.SUPPORT_TICKETS) this.save(STORAGE_KEYS.SUPPORT_TICKETS, []);
     this.save(STORAGE_KEYS.SYLLABUS, {
       kerala: DEFAULT_KERALA_SYLLABUS,
       cbse: DEFAULT_CBSE_SYLLABUS
@@ -970,12 +986,17 @@ class DataStore {
   exportBackup() {
     const backup = {
       app: 'KidsStudyTracker',
-      version: 2,
+      version: 3,
       exportedAt: new Date().toISOString(),
       families: this.getFamilies(),
       users: this.getUsers(),
       tasks: this.getTasks(),
       rewards: this.getRewards(),
+      classrooms: typeof this.getClassrooms === 'function' ? this.getClassrooms() : [],
+      classroomEnrollments: typeof this.getAllEnrollments === 'function' ? this.getAllEnrollments() : [],
+      classroomNotices: STORAGE_KEYS.CLASSROOM_NOTICES ? (this.get(STORAGE_KEYS.CLASSROOM_NOTICES) || []) : [],
+      progressReports: typeof this.getAllProgressReports === 'function' ? this.getAllProgressReports() : [],
+      supportTickets: this.getSupportTickets(),
       syllabus: this.get(STORAGE_KEYS.SYLLABUS),
       categories: this.getCategories()
     };
@@ -986,10 +1007,16 @@ class DataStore {
     if (!backupData || !Array.isArray(backupData.users) || !Array.isArray(backupData.tasks)) {
       throw new Error('Invalid backup format: missing users or tasks array');
     }
+    this._memCache = {};
     if (Array.isArray(backupData.families)) this.save(STORAGE_KEYS.FAMILIES, backupData.families);
     this.save(STORAGE_KEYS.USERS, backupData.users);
     this.save(STORAGE_KEYS.TASKS, backupData.tasks);
     if (Array.isArray(backupData.rewards)) this.save(STORAGE_KEYS.REWARDS, backupData.rewards);
+    if (STORAGE_KEYS.CLASSROOMS && Array.isArray(backupData.classrooms)) this.save(STORAGE_KEYS.CLASSROOMS, backupData.classrooms);
+    if (STORAGE_KEYS.CLASSROOM_ENROLLMENTS && Array.isArray(backupData.classroomEnrollments)) this.save(STORAGE_KEYS.CLASSROOM_ENROLLMENTS, backupData.classroomEnrollments);
+    if (STORAGE_KEYS.CLASSROOM_NOTICES && Array.isArray(backupData.classroomNotices)) this.save(STORAGE_KEYS.CLASSROOM_NOTICES, backupData.classroomNotices);
+    if (STORAGE_KEYS.PROGRESS_REPORTS && Array.isArray(backupData.progressReports)) this.save(STORAGE_KEYS.PROGRESS_REPORTS, backupData.progressReports);
+    if (STORAGE_KEYS.SUPPORT_TICKETS && Array.isArray(backupData.supportTickets)) this.save(STORAGE_KEYS.SUPPORT_TICKETS, backupData.supportTickets);
     if (backupData.syllabus && typeof backupData.syllabus === 'object') this.save(STORAGE_KEYS.SYLLABUS, backupData.syllabus);
     if (Array.isArray(backupData.categories)) this.save(STORAGE_KEYS.CATEGORIES, backupData.categories);
     return true;
@@ -1055,11 +1082,22 @@ class DataStore {
     const users = seed.users || [];
     const tasks = seed.tasks || [];
     const rewards = seed.rewards || [];
+    const classrooms = seed.classrooms || [];
+    const classroomEnrollments = seed.classroomEnrollments || [];
+    const classroomNotices = seed.classroomNotices || [];
+    const progressReports = seed.progressReports || [];
+    const supportTickets = seed.supportTickets || [];
 
+    this._memCache = {};
     this.save(STORAGE_KEYS.FAMILIES, families);
     this.save(STORAGE_KEYS.USERS, users);
     this.save(STORAGE_KEYS.TASKS, tasks);
     this.save(STORAGE_KEYS.REWARDS, rewards);
+    if (STORAGE_KEYS.CLASSROOMS) this.save(STORAGE_KEYS.CLASSROOMS, classrooms);
+    if (STORAGE_KEYS.CLASSROOM_ENROLLMENTS) this.save(STORAGE_KEYS.CLASSROOM_ENROLLMENTS, classroomEnrollments);
+    if (STORAGE_KEYS.CLASSROOM_NOTICES) this.save(STORAGE_KEYS.CLASSROOM_NOTICES, classroomNotices);
+    if (STORAGE_KEYS.PROGRESS_REPORTS) this.save(STORAGE_KEYS.PROGRESS_REPORTS, progressReports);
+    if (STORAGE_KEYS.SUPPORT_TICKETS) this.save(STORAGE_KEYS.SUPPORT_TICKETS, supportTickets);
 
     const masterSyllabus = (typeof MasterDataLoader !== 'undefined') ? MasterDataLoader.getSyllabus() : {
       kerala: DEFAULT_KERALA_SYLLABUS,
@@ -1075,6 +1113,11 @@ class DataStore {
       users.forEach(u => CloudSync.setDoc('users', u.id, u));
       tasks.forEach(t => CloudSync.setDoc('tasks', t.id, t));
       rewards.forEach(r => CloudSync.setDoc('rewards', r.id, r));
+      classrooms.forEach(c => CloudSync.setDoc('classrooms', c.id, c));
+      classroomEnrollments.forEach(e => CloudSync.setDoc('classroom_enrollments', e.id, e));
+      classroomNotices.forEach(n => CloudSync.setDoc('classroom_notices', n.id, n));
+      progressReports.forEach(r => CloudSync.setDoc('progress_reports', r.id, r));
+      supportTickets.forEach(s => CloudSync.setDoc('support_tickets', s.id, s));
     }
     this.logout();
     if (typeof renderApp === 'function') renderApp();
