@@ -3,7 +3,7 @@
  * Handles offline caching, fast launch, and full-screen installation
  */
 
-const CACHE_NAME = 'kst-pwa-v9';
+const CACHE_NAME = 'kst-pwa-v10';
 
 const STATIC_ASSETS = [
   './',
@@ -27,6 +27,7 @@ const STATIC_ASSETS = [
   './js/parent-modals.js',
   './js/parent-help.js',
   './js/parent-support.js',
+  './js/parent-settings.js',
   './js/parent-dashboard.js',
   './js/child-dashboard.js',
   './js/teacher-modals.js',
