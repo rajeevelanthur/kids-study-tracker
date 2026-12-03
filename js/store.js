@@ -1023,10 +1023,57 @@ class DataStore {
         task.familyId = child.familyId;
       }
     }
+    const validPriorities = ['high', 'medium', 'low'];
+    task.priority = validPriorities.includes(String(task.priority || '').toLowerCase())
+      ? String(task.priority).toLowerCase()
+      : 'medium';
+    if (!Array.isArray(task.comments)) task.comments = [];
+    if (typeof task.likedByChild !== 'boolean') task.likedByChild = false;
     tasks.unshift(task);
     this.save(STORAGE_KEYS.TASKS, tasks);
     CloudSync.setDoc('tasks', task.id, task);
     return task;
+  }
+
+  addTaskComment(taskId, text, author = null) {
+    const cleanText = String(text || '').trim();
+    if (!cleanText) return null;
+    const task = this.getTaskById(taskId);
+    if (!task || task.status === 'completed') return null;
+    const user = author || this.getCurrentUser();
+    const role = (user && user.role) ? user.role : 'parent';
+    const name = (user && user.name) ? user.name : (role === 'teacher' ? 'Teacher' : role === 'child' ? 'Student' : 'Parent');
+    const comment = {
+      id: 'cmt_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+      authorId: user ? user.id : '',
+      authorName: name,
+      authorRole: role,
+      text: cleanText,
+      createdAt: new Date().toISOString()
+    };
+    const nextComments = Array.isArray(task.comments) ? [...task.comments, comment] : [comment];
+    return this.updateTask(taskId, { comments: nextComments });
+  }
+
+  deleteTaskComment(taskId, commentId, actor = null) {
+    const task = this.getTaskById(taskId);
+    if (!task || !Array.isArray(task.comments)) return null;
+    const target = task.comments.find(c => c.id === commentId);
+    if (!target) return null;
+    const user = actor || this.getCurrentUser();
+    if (!user) return null;
+    const isTeacherMod = user.role === 'teacher';
+    const isAuthor = (target.authorId && user.id && target.authorId === user.id)
+      || (!target.authorId && user.role === target.authorRole);
+    if (!isTeacherMod && !isAuthor) return null;
+    const nextComments = task.comments.filter(c => c.id !== commentId);
+    return this.updateTask(taskId, { comments: nextComments });
+  }
+
+  toggleTaskLike(taskId) {
+    const task = this.getTaskById(taskId);
+    if (!task) return null;
+    return this.updateTask(taskId, { likedByChild: !task.likedByChild });
   }
 
   updateTask(taskId, updates) {

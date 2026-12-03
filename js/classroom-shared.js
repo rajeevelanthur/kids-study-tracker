@@ -264,7 +264,9 @@ function getGroupedClassroomAssignments(scopedTasks, allClassroomTasks = null) {
     const completed = group.tasks.filter(t => t.status === 'completed').length;
     const submitted = group.tasks.filter(t => t.status === 'submitted').length;
     const pending = group.tasks.filter(t => t.status !== 'completed' && t.status !== 'submitted').length;
-    return { ...group, completed, submitted, pending, total: group.tasks.length };
+    const likesCount = group.tasks.filter(t => t.likedByChild).length;
+    const commentsCount = group.tasks.reduce((sum, t) => sum + (Array.isArray(t.comments) ? t.comments.length : 0), 0);
+    return { ...group, completed, submitted, pending, likesCount, commentsCount, total: group.tasks.length };
   });
 }
 

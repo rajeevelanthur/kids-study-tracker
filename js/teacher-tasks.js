@@ -45,6 +45,7 @@ function renderTeacherGroupedAssignmentsList(groupedAssignments) {
     const leftCol = uiTag('div', {}, [
       uiTag('div', { style: 'display:flex;align-items:center;gap:6px;flex-wrap:wrap;' }, [
         uiTag('span', { style: 'font-size:14px;font-weight:800;color:var(--text-main);' }, `${t.subjectIcon || '📝'} ${escapeHtml(t.title)}`),
+        typeof uiTaskPriorityBadge === 'function' ? uiTaskPriorityBadge(t.priority) : '',
         uiTag('span', { style: 'font-size:10.5px;font-weight:700;background:#eef2ff;color:#4f46e5;padding:2px 8px;border-radius:99px;' }, escapeHtml(scopeLabel)),
         dueBadge,
         uiTag('span', { style: 'font-size:11px;font-weight:700;color:#d97706;' }, `⭐ +${t.points || 10} pts`)
@@ -59,10 +60,19 @@ function renderTeacherGroupedAssignmentsList(groupedAssignments) {
       uiButton({ label: '🗑️', variant: 'secondary', onclick: `handleDeleteTaskBatch('${g.key}')`, style: 'font-size:11.5px;padding:6px 8px;color:#dc2626;', title: 'Delete Unfinished Tasks' })
     ]);
 
-    const footerCounts = uiTag('div', { style: 'display:flex;flex-wrap:wrap;gap:8px;font-size:11.5px;font-weight:700;padding-top:6px;border-top:1px solid var(--border-color);' }, [
+    const discussionSample = (g.tasks && g.tasks.find(item => item.status !== 'completed')) || t;
+    const footerCounts = uiTag('div', { style: 'display:flex;flex-wrap:wrap;align-items:center;gap:10px;font-size:11.5px;font-weight:700;padding-top:6px;border-top:1px solid var(--border-color);' }, [
       uiTag('span', { style: 'color:#059669;' }, `✅ ${g.completed} Done`),
       uiTag('span', { style: 'color:#6d28d9;' }, `🔔 ${g.submitted} Review`),
-      uiTag('span', { style: 'color:#b45309;' }, `⏳ ${g.pending} Pending`)
+      uiTag('span', { style: 'color:#b45309;' }, `⏳ ${g.pending} Pending`),
+      uiTag('span', { style: 'color:#2563eb;' }, `👍 ${g.likesCount || 0} Like${g.likesCount === 1 ? '' : 's'}`),
+      typeof renderTaskCommentPillButton === 'function'
+        ? renderTaskCommentPillButton(discussionSample.id, g.commentsCount || 0)
+        : uiTag('button', {
+            type: 'button',
+            onclick: `openTaskCommentsModal('${discussionSample.id}')`,
+            style: 'background:var(--bg-surface);color:var(--text-main);border:1px solid var(--border-color);border-radius:99px;padding:3px 10px;font-size:11.5px;font-weight:700;cursor:pointer;font-family:inherit;'
+          }, `💬 ${g.commentsCount || 0} Comment${g.commentsCount === 1 ? '' : 's'}`)
     ]);
 
     return uiTag('div', { style: 'border:1px solid var(--border-color);border-radius:12px;padding:12px 14px;background:var(--bg-surface-alt);display:flex;flex-direction:column;gap:8px;' }, [
@@ -160,10 +170,15 @@ function renderTeacherByStudentTasksView({ activeStudents, scopedTasks, weeklyTa
     ? uiTag('div', { style: 'font-size:13px;color:var(--text-muted);padding:16px;' }, 'No matching tasks found for this filter.')
     : studentFilteredTasks.map(t => {
         const st = store.getUserById(t.childId);
+        const cmtCount = (typeof getTaskDiscussionData === 'function')
+          ? getTaskDiscussionData(t).comments.length
+          : (Array.isArray(t.comments) ? t.comments.length : 0);
         const info = uiTag('div', {}, [
           uiTag('div', { style: 'display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:13.5px;font-weight:800;' }, [
             uiTag('span', {}, `${t.subjectIcon || '📝'} ${escapeHtml(t.title)}`),
+            typeof uiTaskPriorityBadge === 'function' ? uiTaskPriorityBadge(t.priority) : '',
             getClassroomDueBadgeHtml(t),
+            t.likedByChild ? uiTag('span', { style: 'font-size:10.5px;font-weight:800;color:#2563eb;background:#eff6ff;border:1px solid #bfdbfe;padding:2px 7px;border-radius:99px;' }, '👍 Liked') : '',
             uiTag('span', { style: 'font-size:11px;color:#d97706;' }, `(⭐ +${t.points || 10} pts)`)
           ]),
           t.description ? uiTag('div', { style: 'font-size:11.5px;color:var(--text-muted);margin-top:2px;' }, escapeHtml(t.description)) : '',
@@ -171,7 +186,10 @@ function renderTeacherByStudentTasksView({ activeStudents, scopedTasks, weeklyTa
             `Student: <strong>${escapeHtml(st ? st.name : 'Student')}</strong> • Due: ${escapeHtml(t.date || '')} • Status: <strong>${escapeHtml(t.status)}</strong>`
           )
         ]);
-        const actions = uiTag('div', { style: 'display:flex;gap:6px;align-items:center;' }, [
+        const actions = uiTag('div', { style: 'display:flex;gap:6px;align-items:center;flex-wrap:wrap;' }, [
+          typeof renderTaskCommentPillButton === 'function'
+            ? renderTaskCommentPillButton(t.id, cmtCount)
+            : uiButton({ label: `💬 ${cmtCount} Comment${cmtCount === 1 ? '' : 's'}`, variant: 'secondary', onclick: `openTaskCommentsModal('${t.id}')`, style: 'font-size:11.5px;padding:4px 10px;border-radius:99px;' }),
           t.status === 'submitted' ? uiButton({ label: '✓ Approve', variant: 'primary', onclick: `handleTeacherApproveTask('${t.id}')`, style: 'font-size:11.5px;padding:5px 10px;' }) : '',
           t.status === 'submitted' ? uiButton({ label: '↩️', variant: 'secondary', onclick: `handleTeacherRevisionTask('${t.id}')`, style: 'font-size:11.5px;padding:5px 8px;' }) : '',
           t.status !== 'completed' ? uiButton({ label: '🗑️', variant: 'secondary', onclick: `handleDeleteSingleClassroomTask('${t.id}','${escapeHtml(t.title)}')`, style: 'font-size:11.5px;padding:5px 8px;color:#dc2626;', title: 'Delete Task' }) : ''

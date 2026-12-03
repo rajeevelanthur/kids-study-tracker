@@ -41,6 +41,9 @@ function renderParentTasksTab(child) {
   let displayedTasks = activeTasks;
   if (taskViewMode === 'completed') displayedTasks = completedThisWeekTasks;
   else if (taskViewMode === 'all') displayedTasks = dashboardAllTasks;
+  else if (typeof getTaskPriorityWeight === 'function') {
+    displayedTasks = [...displayedTasks].sort((a, b) => getTaskPriorityWeight(a.priority) - getTaskPriorityWeight(b.priority));
+  }
 
   const hasClassroomTasks = dashboardAllTasks.some(t => t.source === 'classroom') ||
     (typeof store.isStudentEnrolledInAnyClassroom === 'function' && store.isStudentEnrolledInAnyClassroom(child.id));
@@ -190,6 +193,7 @@ function renderParentAddTaskTab(child) {
   }
   const defaultCatId = (isDuplicating && pendingDuplicateTask.taskType) || (categories[0] ? categories[0].id : 'homework');
   const defaultPoints = (isDuplicating && pendingDuplicateTask.points) || (categories[0] ? categories[0].defaultPoints : 10);
+  const defaultPriority = (isDuplicating && pendingDuplicateTask.priority) || 'medium';
   const defaultTitle = isDuplicating ? (pendingDuplicateTask.title || '') : '';
 
   const dupBanner = isDuplicating
@@ -235,6 +239,7 @@ function renderParentAddTaskTab(child) {
       ]),
       uiTag('select', { name: 'taskType', className: 'form-select', required: true, onchange: 'handleTaskTypeChange(this)' }, categoryOpts)
     ]),
+    uiFormGroup('Task Priority', uiTaskPrioritySelect({ id: 'task-priority-input', name: 'priority', value: defaultPriority })),
     uiFormGroup('Task Instructions / Details', uiTag('textarea', {
       name: 'title',
       className: 'form-textarea',
@@ -291,6 +296,7 @@ function handleCreateTask(e) {
     subjectIcon: subject.icon,
     taskType: taskTypeObj.id,
     taskTypeName: taskTypeObj.label,
+    priority: form.priority ? form.priority.value : 'medium',
     title: form.title.value.trim(),
     points: parseInt(form.points.value, 10) || 10,
     date: form.taskDate.value || TODAY_STR,

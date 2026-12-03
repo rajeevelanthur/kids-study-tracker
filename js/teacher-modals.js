@@ -531,6 +531,7 @@ function openAssignClassroomTaskModal(preselectedStudentId = null) {
   const bodyHtml = [
     uiTag('div', {}, [uiTeacherFieldLabel('Subject', true), uiTag('select', { id: 'ctask-subject', required: true, style: selectStyle }, subjectOpts)]),
     uiTag('div', {}, [uiTeacherFieldLabel('Task Category', true), uiTag('select', { id: 'ctask-category', required: true, onchange: 'handleClassroomTaskCategoryChange(this)', style: selectStyle }, categoryOpts)]),
+    uiTag('div', {}, [uiTeacherFieldLabel('Task Priority'), typeof uiTaskPrioritySelect === 'function' ? uiTaskPrioritySelect({ id: 'ctask-priority', name: 'priority', value: 'medium', style: selectStyle }) : '']),
     uiTag('div', {}, [uiTeacherFieldLabel('Task Title', true), uiTag('input', { id: 'ctask-title', required: true, placeholder: 'e.g. Chapter 4 Reading & Summary', style: inputStyle })]),
     uiTag('div', {}, [
       uiTeacherFieldLabel('Description / Instructions'),
@@ -589,6 +590,7 @@ function handleAssignClassroomTaskSubmit(e) {
   const catObj = categories.find(c => c.id === categoryId) || { id: categoryId, label: 'Homework / Writing Exercise' };
   const date = document.getElementById('ctask-date').value || TODAY_STR;
   const points = parseInt(document.getElementById('ctask-points').value, 10) || 10;
+  const priority = document.getElementById('ctask-priority') ? document.getElementById('ctask-priority').value : 'medium';
   const attachmentUrl = document.getElementById('ctask-attach').value.trim();
 
   if (!title) return;
@@ -633,6 +635,7 @@ function handleAssignClassroomTaskSubmit(e) {
       taskTypeName: catObj.label,
       date,
       points,
+      priority,
       status: 'pending',
       source: 'classroom',
       classroomId: cls.id,
@@ -1092,14 +1095,44 @@ function openJoinRequestDetailsModal(enrollmentId) {
   });
 }
 
+function refreshOpenTeacherBatchModal() {
+  if (document.getElementById('task-batch-students-modal') && window._activeTeacherBatchKey) {
+    openTaskBatchStudentsModal(window._activeTeacherBatchKey);
+  }
+}
+
 function openTaskBatchStudentsModal(batchKey) {
+  window._activeTeacherBatchKey = batchKey;
   const cls = store.getClassroomById(activeTeacherClassroomId);
   if (!cls) return;
   const batchTasks = store.getTasksForClassroom(cls.id).filter(t => getClassroomTaskBatchKey(t) === batchKey);
   if (batchTasks.length === 0) return;
   const sample = batchTasks[0];
+  const discussionTask = batchTasks.find(t => t.status !== 'completed') || sample;
+  const totalLikes = batchTasks.filter(t => t.likedByChild).length;
+  const totalComments = (typeof getTaskDiscussionData === 'function')
+    ? getTaskDiscussionData(discussionTask).comments.length
+    : batchTasks.reduce((sum, t) => sum + (Array.isArray(t.comments) ? t.comments.length : 0), 0);
 
-  const bodyHtml = batchTasks.map(t => {
+  const summaryBar = uiTag('div', {
+    style: 'display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 12px;margin-bottom:4px;border-radius:10px;background:#f8fafc;border:1px solid var(--border-color);'
+  }, [
+    uiTag('div', { style: 'display:flex;align-items:center;gap:8px;font-size:12px;font-weight:800;' }, [
+      uiTag('span', { style: 'color:#2563eb;' }, `👍 ${totalLikes} Like${totalLikes === 1 ? '' : 's'}`),
+      uiTag('span', { style: 'color:var(--text-muted);' }, '•'),
+      uiTag('span', { style: 'color:var(--text-main);' }, `💬 ${totalComments} Comment${totalComments === 1 ? '' : 's'}`)
+    ]),
+    typeof renderTaskCommentPillButton === 'function'
+      ? renderTaskCommentPillButton(discussionTask.id, totalComments)
+      : uiButton({
+          label: `💬 ${totalComments} Comment${totalComments === 1 ? '' : 's'}`,
+          variant: 'secondary',
+          onclick: `openTaskCommentsModal('${discussionTask.id}')`,
+          style: 'padding:4px 10px;font-size:11.5px;font-weight:700;border-radius:99px;'
+        })
+  ]);
+
+  const rowsHtml = batchTasks.map(t => {
     const st = store.getUserById(t.childId);
     const enr = store.getClassroomEnrollments(cls.id).find(e => e.studentId === t.childId);
     const stName = (st && st.name) || (enr && enr.studentName) || 'Student';
@@ -1109,28 +1142,34 @@ function openTaskBatchStudentsModal(batchKey) {
           ? uiTag('span', { style: 'font-size:10.5px;font-weight:700;color:#6d28d9;background:#f5f3ff;padding:2px 8px;border-radius:99px;' }, '🔔 Review')
           : uiTag('span', { style: 'font-size:10.5px;font-weight:700;color:#b45309;background:#fffbeb;padding:2px 8px;border-radius:99px;' }, '⏳ Pending'));
 
+    const likeBadge = t.likedByChild
+      ? uiTag('span', { style: 'font-size:10.5px;font-weight:800;color:#2563eb;background:#eff6ff;border:1px solid #bfdbfe;padding:2px 7px;border-radius:99px;' }, '👍 Liked')
+      : '';
+
     const actions = t.status === 'submitted'
       ? [
           uiButton({ label: '✓ Approve', variant: 'primary', onclick: `uiCloseModal('task-batch-students-modal'); handleTeacherApproveTask('${t.id}');`, style: 'padding:4px 10px;font-size:11px;' }),
           uiButton({ label: '↩️', variant: 'secondary', onclick: `uiCloseModal('task-batch-students-modal'); handleTeacherRevisionTask('${t.id}');`, style: 'padding:4px 8px;font-size:11px;' })
-        ]
+        ].join('')
       : '';
 
     return uiTag('div', { style: 'display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 10px;border-radius:10px;border:1px solid var(--border-color);background:var(--bg-surface-alt);' }, [
       uiTag('div', {}, [
         uiTag('div', { style: 'font-size:13px;font-weight:700;color:var(--text-main);' }, escapeHtml(stName)),
-        uiTag('div', { style: 'margin-top:2px;' }, badge)
+        uiTag('div', { style: 'margin-top:3px;display:flex;align-items:center;gap:5px;flex-wrap:wrap;' }, [badge, likeBadge])
       ]),
       uiTag('div', { style: 'display:flex;gap:6px;align-items:center;' }, actions)
     ]);
   }).join('');
 
+  const bodyHtml = summaryBar + rowsHtml;
+
   uiOpenModal({
     id: 'task-batch-students-modal',
     title: `${sample.subjectIcon || '📝'} ${sample.title}`,
-    subtitle: `${sample.subjectName || ''} • Due: ${sample.date || ''} • ${batchTasks.length} Student(s)`,
+    subtitle: `${sample.subjectName || ''} • Due: ${sample.date || ''} • ${batchTasks.length} Student(s) • 👍 ${totalLikes} Like(s)`,
     bodyHtml,
-    maxWidth: '520px',
+    maxWidth: '540px',
     zIndex: 10040
   });
 }

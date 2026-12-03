@@ -118,8 +118,11 @@ function renderChildWidgetsPage({
     ? Math.round((todayCompleted.length / todayTasks.length) * 100)
     : (completedThisWeekTasks.length > 0 ? 100 : 0);
 
-  // Up Next immediate task
-  const upNextTask = todayPending[0] || activeTasks[0] || null;
+  // Up Next immediate task (prioritize High -> Medium -> Low)
+  const sortByPriority = (list) => (typeof getTaskPriorityWeight === 'function')
+    ? [...list].sort((a, b) => getTaskPriorityWeight(a.priority) - getTaskPriorityWeight(b.priority))
+    : list;
+  const upNextTask = sortByPriority(todayPending)[0] || sortByPriority(activeTasks)[0] || null;
 
   return `
     <!-- Student Greeting Banner with Streak -->
@@ -372,9 +375,12 @@ function renderChildWidgetsPage({
 
         ${upNextTask ? `
           <div style="background: var(--bg-surface-alt); border: 1px solid var(--border-color); border-radius: var(--radius-sm); padding: 12px; margin-bottom: 12px;">
-            <div style="display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; color: var(--primary); margin-bottom: 4px;">
-              <span>${upNextTask.subjectIcon || '📚'}</span>
-              <span>${escapeHtml(upNextTask.subjectName)}</span>
+            <div style="display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 12px; font-weight: 700; color: var(--primary); margin-bottom: 4px;">
+              <div style="display: flex; align-items: center; gap: 6px;">
+                <span>${upNextTask.subjectIcon || '📚'}</span>
+                <span>${escapeHtml(upNextTask.subjectName)}</span>
+              </div>
+              ${typeof uiTaskPriorityBadge === 'function' ? uiTaskPriorityBadge(upNextTask.priority) : ''}
             </div>
             <div style="font-size: 14.5px; font-weight: 800; color: var(--text-main); line-height: 1.35; margin-bottom: 6px;">
               ${escapeHtml(upNextTask.title)}

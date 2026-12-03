@@ -3,6 +3,8 @@
  * Function-oriented UI built with ui-kit.js
  */
 
+var teacherReportPriorityFilter = 'all';
+
 function exportClassroomCsv() {
   const cls = store.getClassroomById(activeTeacherClassroomId);
   if (!cls) return;
@@ -85,6 +87,9 @@ function getFilteredClassroomReportTasks(tasks) {
   } else if (teacherReportStatusFilter === 'pending') {
     list = list.filter(t => t.status !== 'completed' && t.status !== 'submitted');
   }
+  if (teacherReportPriorityFilter !== 'all' && typeof normalizeTaskPriority === 'function') {
+    list = list.filter(t => normalizeTaskPriority(t.priority) === teacherReportPriorityFilter);
+  }
   if (teacherReportSearch.trim()) {
     const q = teacherReportSearch.trim().toLowerCase();
     list = list.filter(t =>
@@ -112,9 +117,10 @@ function exportActiveClassroomReportCsv() {
   const filteredTasks = getFilteredClassroomReportTasks(store.getTasksForClassroom(cls.id));
 
   if (teacherReportSubTab === 'tasks_log') {
-    const rows = [['Due Date', 'Student', 'Subject', 'Task Title', 'Description', 'Category', 'Points', 'Status', 'Teacher Remarks']];
+    const rows = [['Due Date', 'Student', 'Subject', 'Task Title', 'Description', 'Category', 'Priority', 'Points', 'Status', 'Teacher Remarks']];
     filteredTasks.forEach(t => {
       const st = store.getUserById(t.childId);
+      const prio = (typeof normalizeTaskPriority === 'function' ? normalizeTaskPriority(t.priority) : (t.priority || 'medium'));
       rows.push([
         t.date || '',
         st ? st.name : 'Student',
@@ -122,6 +128,7 @@ function exportActiveClassroomReportCsv() {
         t.title || '',
         t.description || '',
         t.taskTypeName || t.category || '',
+        prio.charAt(0).toUpperCase() + prio.slice(1),
         t.points || 10,
         t.status || 'pending',
         t.teacherRemarks || ''
@@ -167,15 +174,17 @@ function exportClassroomTaskCsv() {
   if (!cls) return;
   const tasks = filterClassroomTasksByReportDate(store.getTasksForClassroom(cls.id));
   const groups = getGroupedClassroomAssignments(tasks);
-  const rows = [['Task Title', 'Subject', 'Category', 'Due Date', 'Points', 'Assigned', 'Completed', 'Review', 'Pending', 'Completion %']];
+  const rows = [['Task Title', 'Subject', 'Category', 'Priority', 'Due Date', 'Points', 'Assigned', 'Completed', 'Review', 'Pending', 'Completion %']];
 
   groups.forEach(g => {
     const t = g.sample;
     const pct = g.total > 0 ? Math.round((g.completed / g.total) * 100) : 0;
+    const prio = (typeof normalizeTaskPriority === 'function' ? normalizeTaskPriority(t.priority) : (t.priority || 'medium'));
     rows.push([
       t.title,
       t.subjectName || '',
       t.taskTypeName || t.category || '',
+      prio.charAt(0).toUpperCase() + prio.slice(1),
       t.date || '',
       t.points || 10,
       g.total,
@@ -297,7 +306,7 @@ function renderClassroomReportToolbar(controlStyle) {
 }
 
 function renderClassroomReportFilterBar(activeStudents, uniqueSubjects, filteredCount, controlStyle) {
-  const hasActiveFilter = Boolean(teacherReportStudentFilter || teacherReportSubjectFilter || teacherReportStatusFilter !== 'all' || teacherReportSearch.trim());
+  const hasActiveFilter = Boolean(teacherReportStudentFilter || teacherReportSubjectFilter || teacherReportStatusFilter !== 'all' || teacherReportPriorityFilter !== 'all' || teacherReportSearch.trim());
 
   const studentSel = teacherReportSubTab === 'tasks_log'
     ? uiSelect({
@@ -330,6 +339,19 @@ function renderClassroomReportFilterBar(activeStudents, uniqueSubjects, filtered
     ]
   });
 
+  const prioritySel = uiSelect({
+    className: '',
+    onchange: 'teacherReportPriorityFilter=this.value;renderApp();',
+    style: `${controlStyle}min-width:135px;`,
+    value: teacherReportPriorityFilter,
+    options: [
+      { value: 'all', label: 'All Priorities' },
+      { value: 'high', label: '🔴 High' },
+      { value: 'medium', label: '🟡 Medium' },
+      { value: 'low', label: '🟢 Low' }
+    ]
+  });
+
   const searchInp = uiTag('input', {
     id: 'teacher-report-search-input',
     type: 'text',
@@ -357,7 +379,7 @@ function renderClassroomReportFilterBar(activeStudents, uniqueSubjects, filtered
     ? uiButton({
         label: '✕ Clear',
         variant: 'secondary',
-        onclick: "teacherReportStudentFilter='';teacherReportSubjectFilter='';teacherReportStatusFilter='all';teacherReportSearch='';renderApp();",
+        onclick: "teacherReportStudentFilter='';teacherReportSubjectFilter='';teacherReportStatusFilter='all';teacherReportPriorityFilter='all';teacherReportSearch='';renderApp();",
         style: 'height:36px;padding:0 12px;font-size:12px;font-weight:700;display:inline-flex;align-items:center;'
       })
     : '';
@@ -366,6 +388,7 @@ function renderClassroomReportFilterBar(activeStudents, uniqueSubjects, filtered
     studentSel,
     subjectSel,
     statusSel,
+    prioritySel,
     searchInp,
     rowLimitSel,
     clearBtn
@@ -374,7 +397,7 @@ function renderClassroomReportFilterBar(activeStudents, uniqueSubjects, filtered
 
 function renderClassroomReportTasksLogTable(visibleTasks, filteredTotal) {
   const rowsHtml = visibleTasks.length === 0
-    ? uiTag('tr', {}, uiTag('td', { colspan: 7, style: 'text-align:center;padding:20px;color:var(--text-muted);' }, 'No tasks found for the selected filters.'))
+    ? uiTag('tr', {}, uiTag('td', { colspan: 8, style: 'text-align:center;padding:20px;color:var(--text-muted);' }, 'No tasks found for the selected filters.'))
     : visibleTasks.map(t => {
         const st = store.getUserById(t.childId);
         const statusHtml = t.status === 'completed'
@@ -391,6 +414,7 @@ function renderClassroomReportTasksLogTable(visibleTasks, filteredTotal) {
             t.description ? uiTag('div', { style: 'font-size:11.5px;color:var(--text-muted);margin-top:2px;' }, escapeHtml(t.description)) : ''
           ]),
           uiTag('td', {}, escapeHtml(t.taskTypeName || t.category || 'Task')),
+          uiTag('td', { style: 'white-space:nowrap;' }, typeof uiTaskPriorityBadge === 'function' ? uiTaskPriorityBadge(t.priority) : escapeHtml(t.priority || 'medium')),
           uiTag('td', {}, uiTag('strong', {}, `⭐ ${t.points || 10}`)),
           uiTag('td', {}, [
             uiTag('div', {}, statusHtml),
@@ -399,7 +423,7 @@ function renderClassroomReportTasksLogTable(visibleTasks, filteredTotal) {
         ]);
       }).join('');
 
-  const tableHtml = renderReportTable(['Due Date', 'Student', 'Subject', 'Task Title &amp; Description', 'Category', 'Points', 'Status &amp; Remarks'], rowsHtml);
+  const tableHtml = renderReportTable(['Due Date', 'Student', 'Subject', 'Task Title &amp; Description', 'Category', 'Priority', 'Points', 'Status &amp; Remarks'], rowsHtml);
   const showAllNote = (teacherReportRowLimit > 0 && filteredTotal > teacherReportRowLimit)
     ? uiTag('div', { style: 'text-align:center;font-size:12px;color:var(--text-muted);' }, [
         `Showing ${visibleTasks.length} of ${filteredTotal} tasks. `,
@@ -443,7 +467,7 @@ function renderClassroomReportStudentsTable(studentRows) {
 
 function renderClassroomReportAssignmentsTable(taskGroups) {
   const rowsHtml = taskGroups.length === 0
-    ? uiTag('tr', {}, uiTag('td', { colspan: 7, style: 'text-align:center;padding:20px;color:var(--text-muted);' }, 'No assignments found for this filter.'))
+    ? uiTag('tr', {}, uiTag('td', { colspan: 8, style: 'text-align:center;padding:20px;color:var(--text-muted);' }, 'No assignments found for this filter.'))
     : taskGroups.map(g => {
         const t = g.sample;
         const pct = g.total > 0 ? Math.round((g.completed / g.total) * 100) : 0;
@@ -459,6 +483,7 @@ function renderClassroomReportAssignmentsTable(taskGroups) {
             uiTag('div', { style: 'font-weight:700;' }, escapeHtml(t.title)),
             t.description ? uiTag('div', { style: 'font-size:11.5px;color:var(--text-muted);margin-top:2px;' }, escapeHtml(t.description)) : ''
           ]),
+          uiTag('td', { style: 'white-space:nowrap;' }, typeof uiTaskPriorityBadge === 'function' ? uiTaskPriorityBadge(t.priority) : escapeHtml(t.priority || 'medium')),
           uiTag('td', {}, escapeHtml(scopeText)),
           uiTag('td', {}, uiTag('strong', {}, `${g.completed} / ${g.total}`)),
           uiTag('td', {}, uiTag('strong', { style: `color:${pct >= 80 ? '#059669' : '#b45309'};` }, `${pct}%`)),
@@ -470,7 +495,7 @@ function renderClassroomReportAssignmentsTable(taskGroups) {
         ]);
       }).join('');
 
-  return renderReportTable(['Due Date', 'Subject', 'Task Title &amp; Description', 'Scope', 'Done / Total', 'Completion %', 'Not Completed By'], rowsHtml);
+  return renderReportTable(['Due Date', 'Subject', 'Task Title &amp; Description', 'Priority', 'Scope', 'Done / Total', 'Completion %', 'Not Completed By'], rowsHtml);
 }
 
 function renderClassroomReportParentCardsTable(reports) {

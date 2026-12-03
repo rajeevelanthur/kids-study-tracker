@@ -148,3 +148,43 @@ function uiOpenModal({
   document.body.appendChild(overlay);
   return overlay;
 }
+
+function normalizeTaskPriority(priority) {
+  const val = String(priority || '').toLowerCase();
+  return (val === 'high' || val === 'medium' || val === 'low') ? val : 'medium';
+}
+
+function getTaskPriorityWeight(priority) {
+  const p = normalizeTaskPriority(priority);
+  if (p === 'high') return 0;
+  if (p === 'medium') return 1;
+  return 2;
+}
+
+function uiTaskPriorityBadge(priority) {
+  const p = normalizeTaskPriority(priority);
+  const cfg = p === 'high'
+    ? { label: '🔴 High', bg: '#fef2f2', color: '#dc2626', border: '#fecaca' }
+    : (p === 'low'
+      ? { label: '🟢 Low', bg: '#ecfdf5', color: '#059669', border: '#a7f3d0' }
+      : { label: '🟡 Medium', bg: '#fffbeb', color: '#b45309', border: '#fde68a' });
+  return uiTag('span', {
+    className: 'task-priority-badge',
+    style: `display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:800;padding:2px 8px;border-radius:99px;background:${cfg.bg};color:${cfg.color};border:1px solid ${cfg.border};white-space:nowrap;`
+  }, cfg.label);
+}
+
+function uiTaskPrioritySelect({ id = 'task-priority', name = 'priority', value = 'medium', style = '' } = {}) {
+  const normalized = normalizeTaskPriority(value);
+  return uiSelect({
+    id,
+    name,
+    value: normalized,
+    style: style || undefined,
+    options: [
+      { value: 'high', label: '🔴 High Priority' },
+      { value: 'medium', label: '🟡 Medium Priority' },
+      { value: 'low', label: '🟢 Low Priority' }
+    ]
+  });
+}

@@ -77,6 +77,8 @@ function renderChildView(container) {
     displayedTasks = completedThisWeekTasks;
   } else if (childTaskViewMode === 'all') {
     displayedTasks = dashboardAllTasks;
+  } else if (typeof getTaskPriorityWeight === 'function') {
+    displayedTasks = [...displayedTasks].sort((a, b) => getTaskPriorityWeight(a.priority) - getTaskPriorityWeight(b.priority));
   }
 
   // Classroom Ecosystem (Zero-Clutter: Only active if child is enrolled in >= 1 classroom)

@@ -3,6 +3,8 @@
  * Pure data/filtering helpers + function-oriented UI built with ui-kit.js
  */
 
+var reportPriorityFilter = 'all';
+
 function getFilteredParentReportTasks(child) {
   const allTasks = store.getTasksForChild(child.id);
   let filtered = allTasks.filter(t => {
@@ -23,6 +25,9 @@ function getFilteredParentReportTasks(child) {
 
   if (reportSubjectFilter !== 'all') {
     filtered = filtered.filter(t => t.subjectName === reportSubjectFilter);
+  }
+  if (reportPriorityFilter !== 'all' && typeof normalizeTaskPriority === 'function') {
+    filtered = filtered.filter(t => normalizeTaskPriority(t.priority) === reportPriorityFilter);
   }
   return { allTasks, filtered };
 }
@@ -156,6 +161,7 @@ function renderParentReportTaskRow(t, hasClassroomContext) {
     sourceCell,
     uiTag('td', {}, escapeHtml(t.title)),
     uiTag('td', {}, uiTag('span', { className: 'task-type-badge' }, escapeHtml(t.taskTypeName || t.taskType))),
+    uiTag('td', { style: 'white-space:nowrap;' }, typeof uiTaskPriorityBadge === 'function' ? uiTaskPriorityBadge(t.priority) : escapeHtml(t.priority || 'medium')),
     uiTag('td', {}, uiTag('strong', {}, `⭐ ${t.points}`)),
     uiTag('td', { style: 'white-space:nowrap;' }, statusBadge),
     uiTag('td', { style: 'white-space:nowrap; font-size: 11.5px; font-weight: 600;' }, timelineText)
@@ -235,6 +241,12 @@ function renderParentDetailedReportsTab(child) {
     uiTag('option', { value: 'all', selected: reportSubjectFilter === 'all' }, 'All Subjects'),
     ...subjects.map(s => uiTag('option', { value: s.name, selected: reportSubjectFilter === s.name }, `${s.icon || ''} ${escapeHtml(s.name)}`))
   ];
+  const priorityOptions = [
+    ['all', 'All Priorities'],
+    ['high', '🔴 High Priority'],
+    ['medium', '🟡 Medium Priority'],
+    ['low', '🟢 Low Priority']
+  ].map(([val, lbl]) => uiTag('option', { value: val, selected: reportPriorityFilter === val }, lbl));
 
   const presetButtons = [
     ['this_week', '📅 This Study Week (Mon–Fri)'],
@@ -272,6 +284,10 @@ function renderParentDetailedReportsTab(child) {
       uiTag('div', { className: 'form-group', style: 'margin-bottom: 0;' }, [
         uiTag('label', { className: 'form-label' }, 'Subject:'),
         uiTag('select', { className: 'form-select', onchange: 'handleReportSubjectChange(this.value)' }, subjectOptions)
+      ]),
+      uiTag('div', { className: 'form-group', style: 'margin-bottom: 0;' }, [
+        uiTag('label', { className: 'form-label' }, 'Priority:'),
+        uiTag('select', { className: 'form-select', onchange: 'handleReportPriorityChange(this.value)' }, priorityOptions)
       ])
     ]),
     uiTag('div', { className: 'preset-pills-bar' }, [
@@ -283,12 +299,12 @@ function renderParentDetailedReportsTab(child) {
   const tableHeaders = [
     'Assigned Date', 'Subject',
     hasClassroomContext ? 'Source' : '',
-    'Task Instructions', 'Category', 'Points', 'Status', 'Timeline'
+    'Task Instructions', 'Category', 'Priority', 'Points', 'Status', 'Timeline'
   ].filter(Boolean).map(h => uiTag('th', {}, h));
 
   const tableRows = filtered.length === 0
     ? uiTag('tr', {}, uiTag('td', {
-        colspan: hasClassroomContext ? 8 : 7,
+        colspan: hasClassroomContext ? 9 : 8,
         style: 'text-align:center; padding: 28px; color: var(--slate-600);'
       }, 'No tasks found matching the selected filters.'))
     : filtered.map(t => renderParentReportTaskRow(t, hasClassroomContext)).join('');
@@ -325,6 +341,11 @@ function handleReportSubjectChange(val) {
   renderApp();
 }
 
+function handleReportPriorityChange(val) {
+  reportPriorityFilter = val;
+  renderApp();
+}
+
 function applyReportDatePreset(preset) {
   reportPreset = preset;
   const currentWeek = getCurrentStudyWeek();
@@ -357,6 +378,7 @@ function resetReportFilters() {
   reportEndDate = '';
   reportStatusFilter = 'all';
   reportSubjectFilter = 'all';
+  reportPriorityFilter = 'all';
   reportPreset = 'all_time';
   renderApp();
 }
@@ -364,17 +386,19 @@ function resetReportFilters() {
 function buildParentReportCsvRows(child, allTasks, filtered) {
   const hasClassroomContext = hasParentClassroomContext(child.id, allTasks);
   const headers = hasClassroomContext
-    ? ['Task Date', 'Subject', 'Source', 'Category', 'Task Title', 'Points', 'Status', 'Submitted At', 'Approved At']
-    : ['Task Date', 'Subject', 'Category', 'Task Title', 'Points', 'Status', 'Submitted At', 'Approved At'];
+    ? ['Task Date', 'Subject', 'Source', 'Category', 'Task Title', 'Priority', 'Points', 'Status', 'Submitted At', 'Approved At']
+    : ['Task Date', 'Subject', 'Category', 'Task Title', 'Priority', 'Points', 'Status', 'Submitted At', 'Approved At'];
 
   const rows = filtered.map(t => {
     const baseRow = [t.date, t.subjectName || ''];
     if (hasClassroomContext) {
       baseRow.push(t.source === 'classroom' ? `Classroom (${t.classroomName || 'Classroom'})` : 'Home');
     }
+    const prio = (typeof normalizeTaskPriority === 'function' ? normalizeTaskPriority(t.priority) : (t.priority || 'medium'));
     baseRow.push(
       t.taskTypeName || t.taskType || '',
       t.title || '',
+      prio.charAt(0).toUpperCase() + prio.slice(1),
       t.points || 10,
       t.status,
       t.submittedAt || '',

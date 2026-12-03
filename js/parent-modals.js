@@ -36,6 +36,11 @@ function openEditTaskModal(taskId) {
       required: true,
       onchange: "handleTaskTypeChange(this, 'edit-task-points-input')"
     }, categoryOpts)),
+    uiFormGroup('Task Priority', uiTaskPrioritySelect({
+      id: 'edit-task-priority-input',
+      name: 'priority',
+      value: task.priority || 'medium'
+    })),
     uiFormGroup('Task Instructions / Details', uiTag('textarea', {
       name: 'title',
       className: 'form-textarea',
@@ -88,6 +93,7 @@ function handleSaveEditedTask(e, taskId) {
     subjectIcon: subject.icon,
     taskType: cat.id,
     taskTypeName: cat.label,
+    priority: normalizeTaskPriority(form.priority ? form.priority.value : task.priority),
     title: form.title.value.trim(),
     points: parseInt(form.points.value, 10) || 10
   });

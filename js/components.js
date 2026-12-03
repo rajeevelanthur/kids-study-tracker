@@ -24,6 +24,7 @@ function renderTaskCard(task, isParent) {
         </span>
 
         <div class="task-card-header-badges">
+          ${typeof uiTaskPriorityBadge === 'function' ? uiTaskPriorityBadge(task.priority) : ''}
           ${isCompleted ? `
             <span class="badge-status completed">✓ Approved</span>
           ` : (
@@ -138,9 +139,12 @@ function renderTaskCard(task, isParent) {
       ` : ''}
 
       <div class="task-meta">
-        <span class="task-type-badge">
-          🏷️ ${task.taskTypeName || task.taskType}
-        </span>
+        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+          <span class="task-type-badge">
+            🏷️ ${task.taskTypeName || task.taskType}
+          </span>
+          ${typeof renderTaskSocialBar === 'function' ? renderTaskSocialBar(task, isParent) : ''}
+        </div>
 
         ${isParent ? (
           !isClassroomTask ? `
