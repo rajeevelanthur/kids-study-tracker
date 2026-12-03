@@ -114,24 +114,24 @@ function buildSaTeachersGrid(teacherWorkspaces, allClassrooms, allEnrollments) {
 function renderSaTeachersSection(teacherWorkspaces, allClassrooms, allEnrollments) {
   const { cardsHtml, count } = buildSaTeachersGrid(teacherWorkspaces, allClassrooms, allEnrollments);
 
-  const header = uiTag('div', { style: 'display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;' }, [
-    uiTag('div', { style: 'display:flex;align-items:center;gap:8px;' }, [
+  const header = uiTag('div', { style: 'display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:14px;' }, [
+    uiTag('div', { style: 'display:flex;align-items:center;gap:8px;flex-wrap:wrap;' }, [
       uiTag('h3', { id: 'sa-teachers-heading', style: 'margin:0;font-size:16px;font-weight:800;color:var(--text-main);' }, `👩‍🏫 Teachers (${count})`),
       uiBadge('Manage PIN & Workspaces', 'neutral')
     ]),
-    uiTag('div', { style: 'display:flex;align-items:center;gap:8px;flex-wrap:wrap;flex:1;justify-content:flex-end;' }, [
+    uiTag('div', { style: 'display:flex;align-items:center;gap:8px;flex-wrap:wrap;flex:1 1 280px;justify-content:flex-end;' }, [
       uiInput({
         type: 'text',
         value: saTeacherSearch,
         oninput: 'setSaTeacherSearch(this.value)',
         placeholder: '🔍 Search teacher, code, email...',
-        style: 'max-width:250px;height:36px;padding:0 12px;font-size:12.5px;'
+        style: 'flex:1 1 180px;min-width:160px;max-width:260px;height:36px;padding:0 12px;font-size:12.5px;'
       }),
       uiButton({
         label: '➕ Add Teacher',
         variant: 'primary',
         onclick: 'openSaAddTeacherModal()',
-        style: 'width:auto;height:36px;padding:0 14px;font-size:12.5px;font-weight:700;'
+        style: 'width:auto;height:36px;padding:0 14px;font-size:12.5px;font-weight:700;white-space:nowrap;flex-shrink:0;'
       })
     ])
   ]);
