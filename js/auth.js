@@ -105,6 +105,11 @@ function renderLandingAuthPage(container) {
             Platform Super Admin
           </button>
         </div>
+
+        <p class="auth-m-support-note" style="margin: 10px 0 0; text-align: center; font-size: 12px; color: var(--text-muted);">
+          For support &amp; enquiries, please contact
+          <a href="mailto:kidsstudytracker@gmail.com" style="color: var(--primary); font-weight: 600; text-decoration: none;">kidsstudytracker@gmail.com</a>
+        </p>
       </div>
     </div>
   `;
@@ -928,16 +933,20 @@ function handleCancelPendingRegistration() {
 const EMAILJS_CONFIG = {
   serviceId: 'service_f9rdh4v',
   templateId: 'template_pvi7u1k',
+  teacherTemplateId: 'template_hebt7bu',
   publicKey: 'WKCA6lwhBJqlnGCCD'
 };
 
-async function sendWelcomeFamilyEmail({ familyName, parentName, parentEmail, familyCode, pin }) {
+async function sendWelcomeFamilyEmail({ familyName, parentName, parentEmail, familyCode, pin, isTeacher = false }) {
   if (!parentEmail || !EMAILJS_CONFIG.serviceId) return false;
 
   const appUrl = window.location.origin || 'https://kids-study-tracker.web.app';
+  const templateId = isTeacher && EMAILJS_CONFIG.teacherTemplateId
+    ? EMAILJS_CONFIG.teacherTemplateId
+    : EMAILJS_CONFIG.templateId;
   const payload = {
     service_id: EMAILJS_CONFIG.serviceId,
-    template_id: EMAILJS_CONFIG.templateId,
+    template_id: templateId,
     user_id: EMAILJS_CONFIG.publicKey,
     template_params: {
       parent_name: parentName,
@@ -1016,13 +1025,14 @@ function completeFamilyRegistration(regData) {
     'success'
   );
 
-  // Asynchronously dispatch welcome email with Family Code & PIN via EmailJS
+  // Asynchronously dispatch welcome email with Family/Teacher Code & PIN via EmailJS
   sendWelcomeFamilyEmail({
     familyName,
     parentName,
     parentEmail,
     familyCode: result.family.code,
-    pin
+    pin,
+    isTeacher
   }).then(sent => {
     if (sent) {
       showToast(`📩 Welcome email sent to ${parentEmail}!`, 'success');
