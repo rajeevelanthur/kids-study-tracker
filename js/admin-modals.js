@@ -314,12 +314,19 @@ function handleSuperAdminCreateFamily(e) {
 function openSuperAdminAddChildModal(familyId) {
   const family = store.getFamilyById(familyId);
   if (!family) return;
+  const quota = typeof store.canAddStudentToFamily === 'function'
+    ? store.canAddStudentToFamily(familyId)
+    : { allowed: true, currentCount: 0, maxLimit: 5 };
+  if (!quota.allowed) {
+    showToast(`Family "${family.name}" has reached the limit of ${quota.maxLimit} student profiles (${quota.currentCount}/${quota.maxLimit}).`, 'warning');
+    return;
+  }
 
   const modalHtml = `
     <div class="modal-overlay" id="sa-add-child-modal" onclick="closeModalOnOutsideClick(event, 'sa-add-child-modal')">
       <div class="modal-card">
         <div class="modal-header">
-          <h3 class="modal-title">➕ Add Student to ${escapeHtml(family.name)}</h3>
+          <h3 class="modal-title">➕ Add Student to ${escapeHtml(family.name)} (${quota.currentCount}/${quota.maxLimit})</h3>
           <button class="modal-close" onclick="closeModal('sa-add-child-modal')">✕</button>
         </div>
 
@@ -404,7 +411,12 @@ function handleSuperAdminSaveChild(e, familyId) {
     totalPoints: 0
   };
 
-  store.addUser(newChild);
+  const created = store.addUser(newChild);
+  if (!created) {
+    const limit = typeof store.getFamilyStudentLimit === 'function' ? store.getFamilyStudentLimit() : 5;
+    showToast(`Maximum ${limit} student profiles allowed per family.`, 'warning');
+    return;
+  }
   store.saveRewardGoal(newChild.id, 'Weekend Treat & Prize 🎬🍿', 100);
 
   closeModal('sa-add-child-modal');

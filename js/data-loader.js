@@ -102,6 +102,9 @@ var MasterDataLoader = {
         requireTeacherApprovalToJoin: true,
         allowStudentSelfExit: false
       },
+      familyRules: {
+        maxStudentsPerFamily: 5
+      },
       attachments: {
         maxLinksPerTask: 3,
         zeroFirebaseStorageMode: true,

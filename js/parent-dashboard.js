@@ -217,9 +217,17 @@ function renderParentView(container) {
               <div class="child-switcher-none-msg">No student profiles yet</div>
             `}
 
-            <button type="button" class="btn-add-child-header" onclick="openAddChildModal()" title="Add a student profile">
-              <span>➕</span> <span>Add Child</span>
-            </button>
+            ${(() => {
+              const q = (typeof store.canAddStudentToFamily === 'function' && currentUser)
+                ? store.canAddStudentToFamily(currentUser.familyId)
+                : { allowed: true, currentCount: children.length, maxLimit: 5 };
+              const titleMsg = q.allowed
+                ? `Add a student profile (${q.currentCount}/${q.maxLimit} used)`
+                : `Student limit reached (${q.currentCount}/${q.maxLimit})`;
+              return `<button type="button" class="btn-add-child-header" onclick="openAddChildModal()" title="${titleMsg}" style="${q.allowed ? '' : 'opacity:0.75;'}">
+                <span>${q.allowed ? '➕' : '🔒'}</span> <span>Add Child (${q.currentCount}/${q.maxLimit})</span>
+              </button>`;
+            })()}
           </div>
         </header>
 

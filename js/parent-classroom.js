@@ -47,9 +47,13 @@ function renderClassroomNoticeItemCard(n, isLatest) {
   const dateLabel = n.createdAt ? new Date(n.createdAt).toLocaleString() : 'Recently';
   const msgHtml = typeof linkifyNoticeText === 'function' ? linkifyNoticeText(n.message) : escapeHtml(n.message);
 
+  const expiryLabel = n.expiresAt
+    ? new Date(n.expiresAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+    : '';
   const badges = uiTag('div', { style: 'display:flex;align-items:center;gap:6px;flex-wrap:wrap;' }, [
     uiBadge(`🏫 ${n.classroomName || 'Classroom'}`, 'solid-emerald'),
-    isLatest ? uiBadge('🆕 LATEST', 'solid-amber') : ''
+    isLatest ? uiBadge('🆕 LATEST', 'solid-amber') : '',
+    expiryLabel ? uiTag('span', { style: 'font-size:10.5px;font-weight:700;padding:2px 7px;border-radius:99px;background:#ecfdf5;color:#047857;border:1px solid #a7f3d0;' }, `⏳ Until ${escapeHtml(expiryLabel)}`) : ''
   ]);
 
   const headerRow = uiTag('div', { style: 'display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:6px;' }, [

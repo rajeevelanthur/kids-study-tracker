@@ -262,8 +262,9 @@ class DataStore {
       }
     }
 
+    const saTab = (typeof superAdminActiveTab !== 'undefined' && superAdminActiveTab) ? superAdminActiveTab : 'families';
     const signature = isSuperAdmin
-      ? 'superadmin'
+      ? `superadmin:${saTab}`
       : curUser
         ? `${curUser.role}:${curUser.id}:${curUser.familyId}:${enrolledClsIds.join(',')}:${teacherClsIds.join(',')}`
         : (authCode ? `auth_ws:${authCode}` : 'unauth');
@@ -283,20 +284,29 @@ class DataStore {
       this._cloudUnsubs.push(unsubQuota);
     } catch (e) {}
 
-    if (signature === 'superadmin') {
-      const fullCols = [
-        { col: 'families', key: STORAGE_KEYS.FAMILIES, sort: false },
-        { col: 'users', key: STORAGE_KEYS.USERS, sort: false },
-        { col: 'tasks', key: STORAGE_KEYS.TASKS, sort: false },
-        { col: 'rewards', key: STORAGE_KEYS.REWARDS, sort: false },
-        { col: 'support_tickets', key: STORAGE_KEYS.SUPPORT_TICKETS, sort: true },
-        { col: 'classrooms', key: STORAGE_KEYS.CLASSROOMS, sort: true },
-        { col: 'classroom_enrollments', key: STORAGE_KEYS.CLASSROOM_ENROLLMENTS, sort: true },
-        { col: 'classroom_notices', key: STORAGE_KEYS.CLASSROOM_NOTICES, sort: true },
-        { col: 'progress_reports', key: STORAGE_KEYS.PROGRESS_REPORTS, sort: true },
-        { col: 'institutions', key: STORAGE_KEYS.INSTITUTIONS, sort: true }
-      ];
-      fullCols.forEach(({ col, key, sort }) => {
+    if (signature.startsWith('superadmin:')) {
+      const tabColsMap = {
+        families: [
+          { col: 'families', key: STORAGE_KEYS.FAMILIES, sort: false },
+          { col: 'users', key: STORAGE_KEYS.USERS, sort: false },
+          { col: 'tasks', key: STORAGE_KEYS.TASKS, sort: false },
+          { col: 'rewards', key: STORAGE_KEYS.REWARDS, sort: false }
+        ],
+        classrooms: [
+          { col: 'families', key: STORAGE_KEYS.FAMILIES, sort: false },
+          { col: 'users', key: STORAGE_KEYS.USERS, sort: false },
+          { col: 'classrooms', key: STORAGE_KEYS.CLASSROOMS, sort: true },
+          { col: 'classroom_enrollments', key: STORAGE_KEYS.CLASSROOM_ENROLLMENTS, sort: true },
+          { col: 'institutions', key: STORAGE_KEYS.INSTITUTIONS, sort: true }
+        ],
+        support: [
+          { col: 'support_tickets', key: STORAGE_KEYS.SUPPORT_TICKETS, sort: true }
+        ],
+        settings: [],
+        admins: []
+      };
+      const colsToSync = tabColsMap[saTab] || tabColsMap.families;
+      colsToSync.forEach(({ col, key, sort }) => {
         this._attachScopedQuery(firestoreDb.collection(col), `sa_${col}`, () => {
           this._mergeScopedSlotsToStorage(`sa_${col}`, key, sort);
         });
@@ -914,6 +924,13 @@ class DataStore {
       } else {
         const families = this.getFamilies();
         user.familyId = families[0] ? families[0].id : 'fam_101';
+      }
+    }
+    if (user.role === 'child' && typeof this.canAddStudentToFamily === 'function') {
+      const quota = this.canAddStudentToFamily(user.familyId);
+      if (!quota.allowed) {
+        console.warn(`Family student quota reached (${quota.currentCount}/${quota.maxLimit}).`);
+        return null;
       }
     }
     users.push(user);

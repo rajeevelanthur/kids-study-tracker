@@ -3,9 +3,23 @@
  */
 
 var superAdminTicketFilter = 'all'; // 'all' | 'open' | 'resolved'
+var saSupportPage = 1;
+var saSupportPageSize = 10;
 
 function setSuperAdminTicketFilter(filter) {
   superAdminTicketFilter = filter;
+  saSupportPage = 1;
+  renderApp();
+}
+
+function setSaSupportPage(page) {
+  saSupportPage = Math.max(1, Number(page) || 1);
+  renderApp();
+}
+
+function setSaSupportPageSize(size) {
+  saSupportPageSize = Number(size) || 10;
+  saSupportPage = 1;
   renderApp();
 }
 
@@ -38,6 +52,9 @@ function renderSuperAdminSupportDeskTab(supportTickets, openTickets) {
     displayedTickets = resolvedTickets;
   }
 
+  const pagedTkt = paginateSaList(displayedTickets, saSupportPage, saSupportPageSize);
+  saSupportPage = pagedTkt.page;
+
   const listHtml = displayedTickets.length === 0
     ? uiTag('div', { class: 'card sa-empty-card' }, [
         uiTag('div', { class: 'sa-empty-icon' }, '📬'),
@@ -48,7 +65,7 @@ function renderSuperAdminSupportDeskTab(supportTickets, openTickets) {
             : 'No support tickets recorded in this category.'
         )
       ])
-    : uiTag('div', { class: 'sa-stack' }, displayedTickets.map(t => {
+    : uiTag('div', { class: 'sa-stack' }, pagedTkt.items.map(t => {
         const isResolved = t.status === 'resolved';
         const mailBody = '\n\n--- Original Inquiry ---\nFrom: ' + t.parentName + ' (' + t.familyName + ' - ' + t.familyCode + ')\nCategory: ' + t.category + '\n\n' + t.message;
         const mailtoHref = `mailto:${escapeHtml(t.replyEmail)}?subject=Re:%20[KST%20Support%20${escapeHtml(t.ticketNumber)}]%20${encodeURIComponent(t.subject)}&body=${encodeURIComponent(mailBody)}`;
@@ -94,7 +111,15 @@ function renderSuperAdminSupportDeskTab(supportTickets, openTickets) {
             uiTag('div', {}, `Received: <strong>${t.createdAt ? new Date(t.createdAt).toLocaleString() : 'N/A'}</strong>`)
           ])
         ]);
-      }));
+      })) + renderSaPaginationControls({
+        total: pagedTkt.total,
+        page: pagedTkt.page,
+        totalPages: pagedTkt.totalPages,
+        pageSize: saSupportPageSize,
+        onPageFn: 'setSaSupportPage',
+        onSizeFn: 'setSaSupportPageSize',
+        label: 'tickets'
+      });
 
   return [
     uiTag('div', { class: 'sa-stat-grid' }, [

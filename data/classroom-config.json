@@ -24,6 +24,9 @@
     "maxArchivedClassrooms": 5,
     "maxStudentsPerClassroom": 10
   },
+  "familyRules": {
+    "maxStudentsPerFamily": 5
+  },
   "attachments": {
     "maxLinksPerTask": 3,
     "zeroFirebaseStorageMode": true,

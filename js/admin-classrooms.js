@@ -9,26 +9,34 @@ var saTeacherSearch = '';
 var saClassroomSearch = '';
 var saClassroomStatusFilter = 'all'; // 'all' | 'active' | 'archived'
 var saClassroomsSubTab = 'directory'; // 'directory' | 'institutions'
-var saInstitutionSearch = '';
-var saLastRegisteredInstitution = null;
+var saTeachersPage = 1;
+var saTeachersPageSize = 10;
+var saClassroomsPage = 1;
+var saClassroomsPageSize = 10;
 
 function switchSaClassroomsSubTab(subTab) {
   saClassroomsSubTab = subTab || 'directory';
   renderApp();
 }
 
-function setSaInstitutionSearch(q) {
-  saInstitutionSearch = q || '';
-  const listWrap = document.getElementById('sa-institutions-list-wrap');
-  const titleEl = document.getElementById('sa-institutions-heading');
-  if (!listWrap) return;
-  const { listHtml, count } = buildSaInstitutionsList();
-  listWrap.innerHTML = listHtml;
-  if (titleEl) titleEl.textContent = `🏛️ Registered Institutions (${count})`;
-}
-
 function setSaTeacherSearch(q) {
   saTeacherSearch = q || '';
+  saTeachersPage = 1;
+  refreshSaTeachersDom();
+}
+
+function setSaTeachersPage(page) {
+  saTeachersPage = Math.max(1, Number(page) || 1);
+  refreshSaTeachersDom();
+}
+
+function setSaTeachersPageSize(size) {
+  saTeachersPageSize = Number(size) || 10;
+  saTeachersPage = 1;
+  refreshSaTeachersDom();
+}
+
+function refreshSaTeachersDom() {
   const teacherWorkspaces = getSaTeacherWorkspaces();
   const allClassrooms = typeof store.getClassrooms === 'function' ? store.getClassrooms().filter(c => c.status !== 'deleted') : [];
   const allEnrollments = typeof store.getAllEnrollments === 'function' ? store.getAllEnrollments() : [];
@@ -41,6 +49,22 @@ function setSaTeacherSearch(q) {
 
 function setSaClassroomSearch(q) {
   saClassroomSearch = q || '';
+  saClassroomsPage = 1;
+  refreshSaClassroomsDom();
+}
+
+function setSaClassroomsPage(page) {
+  saClassroomsPage = Math.max(1, Number(page) || 1);
+  refreshSaClassroomsDom();
+}
+
+function setSaClassroomsPageSize(size) {
+  saClassroomsPageSize = Number(size) || 10;
+  saClassroomsPage = 1;
+  refreshSaClassroomsDom();
+}
+
+function refreshSaClassroomsDom() {
   const allClassrooms = typeof store.getClassrooms === 'function' ? store.getClassrooms().filter(c => c.status !== 'deleted') : [];
   const allEnrollments = typeof store.getAllEnrollments === 'function' ? store.getAllEnrollments() : [];
   const { listHtml, count } = buildSaClassroomsGrid(allClassrooms, allEnrollments);
@@ -52,6 +76,7 @@ function setSaClassroomSearch(q) {
 
 function setSaClassroomStatusFilter(status) {
   saClassroomStatusFilter = status || 'all';
+  saClassroomsPage = 1;
   renderApp();
 }
 
@@ -80,9 +105,12 @@ function buildSaTeachersGrid(teacherWorkspaces, allClassrooms, allEnrollments) {
     return hay.includes(q);
   });
 
+  const paged = paginateSaList(filtered, saTeachersPage, saTeachersPageSize);
+  saTeachersPage = paged.page;
+
   const cardsHtml = filtered.length === 0
     ? uiEmptyState('No teacher workspaces match your search.', 'border:1px dashed var(--border-color);border-radius:12px;')
-    : uiTag('div', { className: 't-stu-grid' }, filtered.map(ws => {
+    : uiTag('div', { className: 't-stu-grid' }, paged.items.map(ws => {
         const tUser = users.find(u => u.familyId === ws.id && u.role === 'teacher') || {};
         const teacherName = tUser.name || ws.name || 'Teacher';
         const tchClasses = allClassrooms.filter(c => c.teacherId === tUser.id && c.status !== 'deleted');
@@ -97,7 +125,8 @@ function buildSaTeachersGrid(teacherWorkspaces, allClassrooms, allEnrollments) {
               uiTag('div', { style: 'min-width:0;flex:1;' }, [
                 uiTag('div', { style: 'display:flex;align-items:center;gap:6px;flex-wrap:wrap;' }, [
                   uiTag('span', { style: 'font-size:14.5px;font-weight:800;color:var(--text-main);' }, escapeHtml(teacherName)),
-                  uiBadge(ws.code || 'TCH', 'solid-indigo')
+                  uiBadge(ws.code || 'TCH', 'solid-indigo'),
+                  tUser.isInstitutionAdmin ? uiBadge('👑 Inst. Admin', 'solid-emerald') : ''
                 ]),
                 uiTag('div', { style: 'font-size:11.5px;color:var(--text-muted);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;' },
                   `${escapeHtml(ws.institution || ws.name || 'Independent')} • PIN: <strong>${escapeHtml(tUser.pin || '1234')}</strong>`)
@@ -124,7 +153,15 @@ function buildSaTeachersGrid(teacherWorkspaces, allClassrooms, allEnrollments) {
             })
           ])
         ]);
-      }));
+      })) + renderSaPaginationControls({
+        total: paged.total,
+        page: paged.page,
+        totalPages: paged.totalPages,
+        pageSize: saTeachersPageSize,
+        onPageFn: 'setSaTeachersPage',
+        onSizeFn: 'setSaTeachersPageSize',
+        label: 'teachers'
+      });
 
   return { cardsHtml, count: filtered.length };
 }
@@ -172,9 +209,12 @@ function buildSaClassroomsGrid(allClassrooms, allEnrollments) {
     return hay.includes(q);
   });
 
+  const pagedCls = paginateSaList(visible, saClassroomsPage, saClassroomsPageSize);
+  saClassroomsPage = pagedCls.page;
+
   const listHtml = visible.length === 0
     ? uiEmptyState('No classrooms found matching your filter.', 'border:1px dashed var(--border-color);border-radius:12px;')
-    : uiTag('div', { className: 't-stu-grid' }, visible.map(cls => {
+    : uiTag('div', { className: 't-stu-grid' }, pagedCls.items.map(cls => {
         const isArch = cls.status === 'archived';
         const enrs = allEnrollments.filter(e => e.classroomId === cls.id);
         const activeCount = enrs.filter(e => e.status === 'active').length;
@@ -224,7 +264,15 @@ function buildSaClassroomsGrid(allClassrooms, allEnrollments) {
             })
           ])
         ]);
-      }));
+      })) + renderSaPaginationControls({
+        total: pagedCls.total,
+        page: pagedCls.page,
+        totalPages: pagedCls.totalPages,
+        pageSize: saClassroomsPageSize,
+        onPageFn: 'setSaClassroomsPage',
+        onSizeFn: 'setSaClassroomsPageSize',
+        label: 'classrooms'
+      });
 
   return { listHtml, count: visible.length };
 }
@@ -265,310 +313,6 @@ function renderSaClassroomsSection(allClassrooms, allEnrollments) {
   ]);
 }
 
-function handleSaRegisterInstitutionSubmit(e) {
-  e.preventDefault();
-  const name = document.getElementById('sa-inst-name')?.value || '';
-  const place = document.getElementById('sa-inst-place')?.value || '';
-  const pincode = document.getElementById('sa-inst-pincode')?.value || '';
-
-  const res = store.registerInstitution({ name, place, pincode });
-  if (res.error) {
-    showToast(res.error, 'warning');
-    return;
-  }
-
-  saLastRegisteredInstitution = res.institution;
-  showToast(`Institution registered! Code: ${res.institution.code} 🎉`, 'success');
-  renderApp();
-}
-
-function copySaInstitutionCode(code, btnEl) {
-  if (!code) return;
-  const triggerFeedback = () => {
-    if (btnEl) {
-      if (!btnEl.dataset.origHtml) {
-        btnEl.dataset.origHtml = btnEl.innerHTML;
-      }
-      if (btnEl._copyTimer) clearTimeout(btnEl._copyTimer);
-      const isBannerBtn = btnEl.dataset.origHtml.includes('Copy Code');
-      btnEl.innerHTML = `<span class="sa-copy-tick">✓</span> ${isBannerBtn ? 'Copied!' : 'Copied'}`;
-      btnEl.classList.add('sa-copied-pop');
-      btnEl._copyTimer = setTimeout(() => {
-        btnEl.classList.remove('sa-copied-pop');
-        if (btnEl.dataset.origHtml) {
-          btnEl.innerHTML = btnEl.dataset.origHtml;
-        }
-      }, 1600);
-    }
-    showToast(`Copied code ${code} 📋`, 'success');
-  };
-
-  if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
-    navigator.clipboard.writeText(code)
-      .then(triggerFeedback)
-      .catch(triggerFeedback);
-  } else {
-    triggerFeedback();
-  }
-}
-
-function handleSaDeleteInstitution(instId, instName) {
-  showConfirmDialog({
-    title: 'Delete Institution?',
-    message: `Remove "${instName}" from the registered institutions list?`,
-    icon: '🗑️',
-    confirmText: 'Yes, Delete',
-    isDanger: true,
-    onConfirm: () => {
-      store.deleteInstitution(instId);
-      if (saLastRegisteredInstitution && saLastRegisteredInstitution.id === instId) {
-        saLastRegisteredInstitution = null;
-      }
-      showToast(`Institution "${instName}" deleted.`, 'info');
-      renderApp();
-    }
-  });
-}
-
-function buildSaInstitutionsList() {
-  const all = typeof store.getInstitutions === 'function' ? store.getInstitutions() : [];
-  const q = saInstitutionSearch.trim().toLowerCase();
-  const filtered = all.filter(inst => {
-    if (!q) return true;
-    const hay = `${inst.name || ''} ${inst.place || ''} ${inst.pincode || ''} ${inst.code || ''}`.toLowerCase();
-    return hay.includes(q);
-  });
-
-  const listHtml = filtered.length === 0
-    ? uiEmptyState('No institutions registered yet. Use the form above to register your first institution.', 'border:1px dashed var(--border-color);border-radius:12px;')
-    : uiTag('div', { className: 't-stu-grid' }, filtered.map(inst =>
-        uiTag('div', { className: 't-stu-card sa-inst-card' }, [
-          uiTag('div', { className: 't-stu-top' }, [
-            uiTag('div', { className: 'sa-minw-0 sa-flex-1' }, [
-              uiTag('div', { className: 'sa-row-xs' }, [
-                uiTag('span', { className: 'sa-inst-name' }, `🏛️ ${escapeHtml(inst.name)}`),
-                uiBadge(inst.code, 'solid-indigo')
-              ]),
-              uiTag('div', { className: 'sa-inst-meta' },
-                `📍 ${escapeHtml(inst.place)} • 📮 PIN: <strong>${escapeHtml(inst.pincode)}</strong>`
-              )
-            ]),
-            uiTag('div', { className: 'sa-row-xs' }, [
-              uiTag('button', {
-                type: 'button',
-                class: 'btn btn-outline-primary sa-btn-2xs',
-                onclick: `copySaInstitutionCode('${escapeHtml(inst.code)}', this)`,
-                title: 'Copy Institution Code'
-              }, '📋 Copy'),
-              uiTag('button', {
-                type: 'button',
-                class: 'btn btn-outline-danger sa-btn-2xs',
-                onclick: `handleSaDeleteInstitution('${escapeHtml(inst.id)}', '${escapeHtml(inst.name)}')`,
-                title: 'Delete Institution'
-              }, '🗑️')
-            ])
-          ])
-        ])
-      ));
-
-  return { listHtml, count: filtered.length };
-}
-
-function renderSaInstitutionRegistrationTab() {
-  const { listHtml, count } = buildSaInstitutionsList();
-
-  const successBanner = saLastRegisteredInstitution
-    ? uiTag('div', { className: 'sa-inst-success-banner' }, [
-        uiTag('div', {}, [
-          uiTag('div', { className: 'sa-inst-success-title' }, `✅ Institution Registered: ${escapeHtml(saLastRegisteredInstitution.name)}`),
-          uiTag('div', { className: 'sa-inst-success-sub' }, `📍 ${escapeHtml(saLastRegisteredInstitution.place)} • 📮 ${escapeHtml(saLastRegisteredInstitution.pincode)}`)
-        ]),
-        uiTag('div', { className: 'sa-row-tight' }, [
-          uiTag('span', { className: 'sa-inst-code-display' }, escapeHtml(saLastRegisteredInstitution.code)),
-          uiTag('button', {
-            type: 'button',
-            class: 'btn btn-primary sa-btn-xs-bold',
-            onclick: `copySaInstitutionCode('${escapeHtml(saLastRegisteredInstitution.code)}', this)`
-          }, '📋 Copy Code')
-        ])
-      ])
-    : '';
-
-  const formCard = uiTag('div', { className: 'card sa-inst-form-card' }, [
-    uiTag('div', { className: 'sa-mb-12' }, [
-      uiTag('h3', { className: 'sa-inst-heading' }, '🏛️ Institution Registration'),
-      uiTag('p', { className: 'sa-inst-subheading' }, 'Enter Institution Name, Place, and 6-digit Pincode to register and generate a unique Institution Code (INST-XXXXXX).')
-    ]),
-    successBanner,
-    uiTag('form', { onsubmit: 'handleSaRegisterInstitutionSubmit(event)', className: 'sa-inst-form-grid' }, [
-      uiTag('div', { className: 'form-group sa-mb-0' }, [
-        uiTag('label', { className: 'sa-form-label-sm' }, 'Institution Name *'),
-        uiTag('input', {
-          type: 'text',
-          id: 'sa-inst-name',
-          class: 'form-input',
-          placeholder: "e.g. St. Mary's Higher Secondary School",
-          required: true
-        })
-      ]),
-      uiTag('div', { className: 'form-group sa-mb-0' }, [
-        uiTag('label', { className: 'sa-form-label-sm' }, 'Place / Location *'),
-        uiTag('input', {
-          type: 'text',
-          id: 'sa-inst-place',
-          class: 'form-input',
-          placeholder: 'e.g. Pattom, Thiruvananthapuram',
-          required: true
-        })
-      ]),
-      uiTag('div', { className: 'form-group sa-mb-0' }, [
-        uiTag('label', { className: 'sa-form-label-sm' }, 'Pincode (6 digits) *'),
-        uiTag('input', {
-          type: 'text',
-          id: 'sa-inst-pincode',
-          class: 'form-input',
-          placeholder: 'e.g. 695004',
-          maxlength: 6,
-          pattern: '\\d{6}',
-          inputmode: 'numeric',
-          required: true
-        })
-      ]),
-      uiTag('div', { className: 'sa-inst-submit-wrap' }, [
-        uiTag('button', { type: 'submit', class: 'btn btn-primary sa-inst-submit-btn' }, '✨ Register & Generate Code')
-      ])
-    ])
-  ]);
-
-  const listCard = uiTag('div', { className: 'card sa-team-card' }, [
-    uiTag('div', { className: 'sa-team-head' }, [
-      uiTag('h3', { id: 'sa-institutions-heading', className: 'sa-inst-heading' }, `🏛️ Registered Institutions (${count})`),
-      uiTag('input', {
-        type: 'text',
-        value: escapeHtml(saInstitutionSearch),
-        oninput: 'setSaInstitutionSearch(this.value)',
-        placeholder: '🔍 Search name, place, pincode, code...',
-        class: 'form-input sa-inst-search'
-      })
-    ]),
-    uiTag('div', { id: 'sa-institutions-list-wrap' }, listHtml)
-  ]);
-
-  return formCard + listCard;
-}
-
-function handleSaSaveQuotaSubmit(e) {
-  e.preventDefault();
-  if (typeof store.saveClassroomQuotaConfig !== 'function') return;
-
-  const freeActive = Number(document.getElementById('sa-quota-free-active')?.value || 1);
-  const freeArchived = Number(document.getElementById('sa-quota-free-archived')?.value || 5);
-  const freeStudents = Number(document.getElementById('sa-quota-free-students')?.value || 10);
-
-  const instActive = Number(document.getElementById('sa-quota-inst-active')?.value || 10);
-  const instArchived = Number(document.getElementById('sa-quota-inst-archived')?.value || 25);
-  const instStudents = Number(document.getElementById('sa-quota-inst-students')?.value || 50);
-
-  store.saveClassroomQuotaConfig({
-    freelancerRules: {
-      maxActiveClassrooms: freeActive,
-      maxArchivedClassrooms: freeArchived,
-      maxStudentsPerClassroom: freeStudents
-    },
-    rules: {
-      maxActiveClassrooms: instActive,
-      maxArchivedClassrooms: instArchived,
-      maxStudentsPerClassroom: instStudents
-    }
-  });
-
-  showToast('⚙️ Classroom & Freelancer Quota Limits saved & synced!', 'success');
-  renderApp();
-}
-
-function renderSaQuotaSettingsTab() {
-  const quotaCfg = typeof store.getClassroomQuotaConfig === 'function'
-    ? store.getClassroomQuotaConfig()
-    : {
-        rules: { maxActiveClassrooms: 10, maxArchivedClassrooms: 25, maxStudentsPerClassroom: 50 },
-        freelancerRules: { maxActiveClassrooms: 1, maxArchivedClassrooms: 5, maxStudentsPerClassroom: 10 }
-      };
-
-  return uiTag('div', { class: 'card sa-inst-form-card' }, [
-    uiTag('div', { class: 'sa-mb-16' }, [
-      uiTag('h3', { class: 'sa-inst-heading' }, '⚙️ Classroom & Student Quota Limits'),
-      uiTag('p', { class: 'sa-inst-subheading' }, 'Configure limits for Freelancer Educators and Institution Teachers without code changes. Updates sync to Firebase Cloud immediately.')
-    ]),
-    uiTag('form', { onsubmit: 'handleSaSaveQuotaSubmit(event)' }, [
-      uiTag('div', { class: 'sa-quota-grid' }, [
-        uiTag('div', { class: 'sa-quota-box is-freelancer' }, [
-          uiTag('div', { class: 'sa-quota-box-head' }, [
-            uiTag('span', { class: 'sa-quota-box-title' }, '🆓 Freelancer Plan'),
-            uiBadge('Restricted Tier', 'solid-amber')
-          ]),
-          uiFormGroup('Max Active Classrooms *', uiInput({
-            id: 'sa-quota-free-active',
-            type: 'number',
-            min: 1,
-            max: 100,
-            required: true,
-            value: quotaCfg.freelancerRules.maxActiveClassrooms
-          })),
-          uiFormGroup('Max Archived Classrooms *', uiInput({
-            id: 'sa-quota-free-archived',
-            type: 'number',
-            min: 0,
-            max: 100,
-            required: true,
-            value: quotaCfg.freelancerRules.maxArchivedClassrooms
-          })),
-          uiFormGroup('Max Students per Classroom *', uiInput({
-            id: 'sa-quota-free-students',
-            type: 'number',
-            min: 1,
-            max: 500,
-            required: true,
-            value: quotaCfg.freelancerRules.maxStudentsPerClassroom
-          }))
-        ]),
-        uiTag('div', { class: 'sa-quota-box is-institution' }, [
-          uiTag('div', { class: 'sa-quota-box-head' }, [
-            uiTag('span', { class: 'sa-quota-box-title' }, '🏛️ Institution Teacher Plan'),
-            uiBadge('Full Capacity', 'solid-emerald')
-          ]),
-          uiFormGroup('Max Active Classrooms *', uiInput({
-            id: 'sa-quota-inst-active',
-            type: 'number',
-            min: 1,
-            max: 500,
-            required: true,
-            value: quotaCfg.rules.maxActiveClassrooms
-          })),
-          uiFormGroup('Max Archived Classrooms *', uiInput({
-            id: 'sa-quota-inst-archived',
-            type: 'number',
-            min: 0,
-            max: 500,
-            required: true,
-            value: quotaCfg.rules.maxArchivedClassrooms
-          })),
-          uiFormGroup('Max Students per Classroom *', uiInput({
-            id: 'sa-quota-inst-students',
-            type: 'number',
-            min: 1,
-            max: 1000,
-            required: true,
-            value: quotaCfg.rules.maxStudentsPerClassroom
-          }))
-        ])
-      ]),
-      uiTag('div', { class: 'sa-modal-actions-end sa-mt-16' }, [
-        uiTag('button', { type: 'submit', id: 'sa-save-quota-btn', class: 'btn btn-primary sa-btn-add-admin' }, '💾 Save Quota Limits')
-      ])
-    ])
-  ]);
-}
-
 function renderSuperAdminClassroomsTab() {
   const teacherWorkspaces = getSaTeacherWorkspaces();
   const allClassrooms = typeof store.getClassrooms === 'function' ? store.getClassrooms().filter(c => c.status !== 'deleted') : [];
@@ -588,19 +332,11 @@ function renderSuperAdminClassroomsTab() {
       type: 'button',
       class: `btn sa-subtab-btn ${saClassroomsSubTab === 'institutions' ? 'btn-primary' : 'btn-outline-secondary'}`,
       onclick: "switchSaClassroomsSubTab('institutions')"
-    }, `🏛️ Institution Registration (${instCount})`),
-    uiTag('button', {
-      type: 'button',
-      class: `btn sa-subtab-btn ${saClassroomsSubTab === 'quotas' ? 'btn-primary' : 'btn-outline-secondary'}`,
-      onclick: "switchSaClassroomsSubTab('quotas')"
-    }, '⚙️ Quota Limits')
+    }, `🏛️ Institution Registration (${instCount})`)
   ]);
 
   if (saClassroomsSubTab === 'institutions') {
     return subTabBar + renderSaInstitutionRegistrationTab();
-  }
-  if (saClassroomsSubTab === 'quotas') {
-    return subTabBar + renderSaQuotaSettingsTab();
   }
 
   const statsGrid = uiTag('div', { style: 'display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px;margin-bottom:20px;' }, [
@@ -918,6 +654,13 @@ function handleSaDeleteTeacher(workspaceId, teacherName) {
     onConfirm: () => {
       const users = store.getUsersForFamily(workspaceId);
       const userIds = new Set(users.map(u => u.id));
+      if (typeof store.setInstitutionAdmin === 'function') {
+        users.forEach(u => {
+          if (u.isInstitutionAdmin && u.adminInstitutionId) {
+            store.setInstitutionAdmin(u.adminInstitutionId, u.id, false);
+          }
+        });
+      }
       if (typeof store.getClassrooms === 'function' && typeof store.deleteClassroom === 'function') {
         store.getClassrooms().filter(c => userIds.has(c.teacherId)).forEach(c => store.deleteClassroom(c.id));
       }

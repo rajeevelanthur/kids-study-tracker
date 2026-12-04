@@ -311,8 +311,15 @@ function renderTeacherOverviewTab({ activeCls, activeStudents, clsTasks, weeklyT
     uiTag('div', { style: 'font-size:13px;font-weight:800;' }, '📢 Quick Notice / Material Link'),
     uiTag('form', { onsubmit: 'handlePostTeacherNotice(event)', style: 'display:flex;flex-direction:column;gap:6px;' }, [
       uiTag('input', { id: 'teacher-quick-notice-msg', required: true, placeholder: 'Type class announcement...', style: 'padding:8px 10px;border:1px solid var(--border-color);border-radius:8px;font-size:12.5px;' }),
-      uiTag('div', { style: 'display:flex;gap:6px;' }, [
-        uiTag('input', { id: 'teacher-quick-notice-link', type: 'url', placeholder: 'Optional Google Drive link...', style: 'flex:1;padding:8px 10px;border:1px solid var(--border-color);border-radius:8px;font-size:12px;' }),
+      uiTag('div', { style: 'display:flex;gap:6px;flex-wrap:wrap;' }, [
+        uiTag('input', { id: 'teacher-quick-notice-link', type: 'url', placeholder: 'Optional Google Drive link...', style: 'flex:1;min-width:140px;padding:8px 10px;border:1px solid var(--border-color);border-radius:8px;font-size:12px;' }),
+        uiTag('select', { id: 'teacher-quick-notice-expiry', name: 'noticeExpiryDays', title: 'Auto-Expire', style: 'width:auto;min-width:86px;height:34px;box-sizing:border-box;padding:0 8px;border:1px solid var(--border-color);border-radius:8px;font-size:11.5px;font-weight:700;background:var(--bg-surface);color:var(--text-main);text-align:left;text-align-last:left;' }, [
+          uiTag('option', { value: '1', selected: true }, '⏳ 1d'),
+          uiTag('option', { value: '3' }, '⏳ 3d'),
+          uiTag('option', { value: '7' }, '⏳ 7d'),
+          uiTag('option', { value: '30' }, '⏳ 30d'),
+          uiTag('option', { value: '0' }, '♾️ Never')
+        ]),
         uiButton({ label: 'Post', type: 'submit', variant: 'primary', style: 'font-size:12px;' })
       ])
     ]),

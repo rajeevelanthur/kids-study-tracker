@@ -67,9 +67,11 @@ class DataStoreClassroomMixin {
     const base = (typeof MasterDataLoader !== 'undefined') ? MasterDataLoader.getClassroomConfig() : {};
     const baseRules = base.rules || {};
     const baseFree = base.freelancerRules || {};
+    const baseFamily = base.familyRules || {};
     const override = (STORAGE_KEYS.CLASSROOM_QUOTA_SETTINGS ? this.get(STORAGE_KEYS.CLASSROOM_QUOTA_SETTINGS) : null) || {};
     const ovRules = override.rules || {};
     const ovFree = override.freelancerRules || {};
+    const ovFamily = override.familyRules || {};
 
     return {
       rules: {
@@ -81,6 +83,9 @@ class DataStoreClassroomMixin {
         maxActiveClassrooms: Number(ovFree.maxActiveClassrooms ?? baseFree.maxActiveClassrooms ?? 1),
         maxArchivedClassrooms: Number(ovFree.maxArchivedClassrooms ?? baseFree.maxArchivedClassrooms ?? 5),
         maxStudentsPerClassroom: Number(ovFree.maxStudentsPerClassroom ?? baseFree.maxStudentsPerClassroom ?? 10)
+      },
+      familyRules: {
+        maxStudentsPerFamily: Math.max(1, Number(ovFamily.maxStudentsPerFamily ?? baseFamily.maxStudentsPerFamily ?? 5))
       }
     };
   }
@@ -98,6 +103,9 @@ class DataStoreClassroomMixin {
         maxArchivedClassrooms: Math.max(0, Number(newConfig?.freelancerRules?.maxArchivedClassrooms ?? current.freelancerRules.maxArchivedClassrooms)),
         maxStudentsPerClassroom: Math.max(1, Number(newConfig?.freelancerRules?.maxStudentsPerClassroom ?? current.freelancerRules.maxStudentsPerClassroom))
       },
+      familyRules: {
+        maxStudentsPerFamily: Math.max(1, Number(newConfig?.familyRules?.maxStudentsPerFamily ?? current.familyRules.maxStudentsPerFamily))
+      },
       updatedAt: new Date().toISOString()
     };
     if (STORAGE_KEYS.CLASSROOM_QUOTA_SETTINGS) {
@@ -105,6 +113,26 @@ class DataStoreClassroomMixin {
     }
     CloudSync.setDoc('app_settings', 'classroom_quota', payload);
     return payload;
+  }
+
+  getFamilyStudentLimit() {
+    return this.getClassroomQuotaConfig().familyRules.maxStudentsPerFamily;
+  }
+
+  getFamilyStudentCount(familyId) {
+    if (!familyId || typeof this.getUsersForFamily !== 'function') return 0;
+    return this.getUsersForFamily(familyId).filter(u => u.role === 'child').length;
+  }
+
+  canAddStudentToFamily(familyId) {
+    const maxLimit = this.getFamilyStudentLimit();
+    const currentCount = this.getFamilyStudentCount(familyId);
+    return {
+      allowed: currentCount < maxLimit,
+      currentCount,
+      maxLimit,
+      remaining: Math.max(0, maxLimit - currentCount)
+    };
   }
 
   getTeacherQuotaStatus(teacherId) {
@@ -379,13 +407,20 @@ class DataStoreClassroomMixin {
   }
 
   // Classroom Notices & Study Materials
-  getClassroomNotices(classroomId) {
-    const notices = this.get(STORAGE_KEYS.CLASSROOM_NOTICES) || [];
-    if (!classroomId) return notices;
-    return notices.filter(n => n.classroomId === classroomId);
+  isNoticeExpired(notice) {
+    if (!notice || !notice.expiresAt) return false;
+    const expMs = new Date(notice.expiresAt).getTime();
+    return Number.isFinite(expMs) && expMs <= Date.now();
   }
 
-  addClassroomNotice({ classroomId, teacherId, teacherName, message, attachmentUrl = '' }) {
+  getClassroomNotices(classroomId, { includeExpired = false } = {}) {
+    const notices = this.get(STORAGE_KEYS.CLASSROOM_NOTICES) || [];
+    const byClass = classroomId ? notices.filter(n => n.classroomId === classroomId) : notices;
+    if (includeExpired) return byClass;
+    return byClass.filter(n => !this.isNoticeExpired(n));
+  }
+
+  addClassroomNotice({ classroomId, teacherId, teacherName, message, attachmentUrl = '', expiresAt = null }) {
     const notices = this.get(STORAGE_KEYS.CLASSROOM_NOTICES) || [];
     const notice = {
       id: 'not_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
@@ -394,12 +429,21 @@ class DataStoreClassroomMixin {
       teacherName: teacherName || 'Teacher',
       message,
       attachmentUrl,
+      expiresAt: expiresAt || null,
       createdAt: new Date().toISOString()
     };
     notices.unshift(notice);
     this.save(STORAGE_KEYS.CLASSROOM_NOTICES, notices);
     CloudSync.setDoc('classroom_notices', notice.id, notice);
     return notice;
+  }
+
+  deleteClassroomNotice(noticeId) {
+    if (!noticeId) return;
+    const notices = this.get(STORAGE_KEYS.CLASSROOM_NOTICES) || [];
+    const next = notices.filter(n => n.id !== noticeId);
+    this.save(STORAGE_KEYS.CLASSROOM_NOTICES, next);
+    CloudSync.deleteDoc('classroom_notices', noticeId);
   }
 
   // Progress Reports & Parent Acknowledgment
@@ -600,6 +644,7 @@ class DataStoreClassroomMixin {
       name: cleanName,
       place: cleanPlace,
       pincode: cleanPin,
+      adminTeacherIds: [],
       status: 'active',
       createdAt: new Date().toISOString()
     };
@@ -616,6 +661,49 @@ class DataStoreClassroomMixin {
     this.save(STORAGE_KEYS.INSTITUTIONS, next);
     CloudSync.deleteDoc('institutions', institutionId);
     return true;
+  }
+
+  getInstitutionTeachers(institutionId) {
+    if (!institutionId) return [];
+    const inst = this.getInstitutionById(institutionId);
+    const instCode = inst && inst.code ? String(inst.code).trim().toUpperCase() : '';
+    const teacherWsIds = new Set(
+      this.getFamilies()
+        .filter(f => f.type === 'teacher' && !f.isFreelancer && (
+          f.institutionId === institutionId ||
+          (instCode && String(f.institutionCode || '').trim().toUpperCase() === instCode)
+        ))
+        .map(f => f.id)
+    );
+    return this.getUsers().filter(u =>
+      u.role === 'teacher' &&
+      (u.institutionId === institutionId || teacherWsIds.has(u.familyId))
+    );
+  }
+
+  setInstitutionAdmin(institutionId, teacherUserId, isAdmin) {
+    if (!institutionId || !teacherUserId) return { error: 'Institution and teacher are required.' };
+    const institutions = this.get(STORAGE_KEYS.INSTITUTIONS) || [];
+    const instIdx = institutions.findIndex(i => i.id === institutionId);
+    if (instIdx === -1) return { error: 'Institution not found.' };
+
+    const inst = institutions[instIdx];
+    const currentAdmins = Array.isArray(inst.adminTeacherIds) ? inst.adminTeacherIds : [];
+    const nextAdmins = isAdmin
+      ? Array.from(new Set([...currentAdmins, teacherUserId]))
+      : currentAdmins.filter(id => id !== teacherUserId);
+
+    const updatedInst = { ...inst, adminTeacherIds: nextAdmins, updatedAt: new Date().toISOString() };
+    institutions[instIdx] = updatedInst;
+    this.save(STORAGE_KEYS.INSTITUTIONS, institutions);
+    CloudSync.setDoc('institutions', updatedInst.id, updatedInst);
+
+    this.updateUser(teacherUserId, {
+      isInstitutionAdmin: Boolean(isAdmin),
+      adminInstitutionId: isAdmin ? institutionId : null
+    });
+
+    return { success: true, institution: updatedInst };
   }
 }
 

@@ -7,7 +7,61 @@ var superAdminActiveTab = 'families'; // 'families' | 'classrooms' | 'support' |
 
 function switchSuperAdminTab(tab) {
   superAdminActiveTab = tab;
+  if (typeof store !== 'undefined' && typeof store.syncCloudForCurrentContext === 'function') {
+    store.syncCloudForCurrentContext();
+  }
   renderApp();
+}
+
+function paginateSaList(items, page = 1, pageSize = 10) {
+  const list = Array.isArray(items) ? items : [];
+  const size = Math.max(1, Number(pageSize) || 10);
+  const total = list.length;
+  const totalPages = Math.max(1, Math.ceil(total / size));
+  const safePage = Math.min(Math.max(1, Number(page) || 1), totalPages);
+  const start = (safePage - 1) * size;
+  return {
+    items: list.slice(start, start + size),
+    total,
+    page: safePage,
+    totalPages,
+    startIdx: total === 0 ? 0 : start + 1,
+    endIdx: Math.min(total, start + size)
+  };
+}
+
+function renderSaPaginationControls({ total, page, totalPages, pageSize, onPageFn, onSizeFn, label = 'items' }) {
+  if (total <= 10 && totalPages <= 1) return '';
+  const startIdx = total === 0 ? 0 : (page - 1) * pageSize + 1;
+  const endIdx = Math.min(total, page * pageSize);
+
+  return uiTag('div', { class: 'sa-pagination-bar', style: 'display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-top:12px;padding-top:10px;border-top:1px solid var(--border-color);' }, [
+    uiTag('span', { style: 'font-size:12px;color:var(--text-muted);font-weight:600;' },
+      `Showing ${startIdx}–${endIdx} of ${total} ${escapeHtml(label)}`
+    ),
+    uiTag('div', { style: 'display:flex;align-items:center;gap:8px;flex-wrap:wrap;' }, [
+      onSizeFn ? uiTag('select', {
+        class: 'sa-page-select',
+        onchange: `${onSizeFn}(this.value)`,
+        title: 'Items per page'
+      }, [10, 20, 50].map(sz =>
+        uiTag('option', { value: sz, selected: Number(pageSize) === sz }, `${sz} / page`)
+      )) : '',
+      uiTag('button', {
+        type: 'button',
+        class: `btn btn-outline-secondary sa-page-btn ${page <= 1 ? 'is-disabled' : ''}`,
+        disabled: page <= 1,
+        onclick: `${onPageFn}(${page - 1})`
+      }, '‹ Prev'),
+      uiTag('span', { class: 'sa-page-label' }, `Page ${page} / ${totalPages}`),
+      uiTag('button', {
+        type: 'button',
+        class: `btn btn-outline-secondary sa-page-btn ${page >= totalPages ? 'is-disabled' : ''}`,
+        disabled: page >= totalPages,
+        onclick: `${onPageFn}(${page + 1})`
+      }, 'Next ›')
+    ])
+  ]);
 }
 
 
@@ -19,8 +73,8 @@ function renderSuperAdminTabBtn(tabId, icon, label, countText, isAlert = false) 
 
   return uiTag('button', {
     type: 'button',
-    class: `btn sa-tab-pill ${isActive ? 'btn-primary' : 'btn-outline-secondary'}`,
-    onclick: `switchSuperAdminTab('${tabId}')`
+    class: `sa-sidebar-nav-btn ${isActive ? 'active' : ''}`,
+    onclick: `if(typeof toggleMobileSidebar==='function')toggleMobileSidebar(false); switchSuperAdminTab('${tabId}')`
   }, [
     uiTag('span', { class: 'sa-tab-label' }, [
       uiTag('span', { class: 'sa-tab-icon' }, icon),
@@ -73,38 +127,68 @@ function renderSuperAdminView(container) {
       ? renderSuperAdminClassroomsTab()
       : superAdminActiveTab === 'support'
         ? renderSuperAdminSupportDeskTab(supportTickets, openTickets)
-        : renderSuperAdminAdminsTab();
+        : superAdminActiveTab === 'settings'
+          ? renderSuperAdminSettingsTab()
+          : renderSuperAdminAdminsTab();
 
-  container.innerHTML = uiTag('div', { class: 'sa-page' },
-    uiTag('div', { class: 'sa-container' }, [
-      uiTag('header', { class: 'sa-header' }, [
-        uiTag('div', { class: 'sa-header-brand' }, [
-          uiTag('div', { class: 'sa-header-icon' }, '🛡️'),
-          uiTag('div', {}, [
-            uiTag('h1', { class: 'sa-header-title' }, 'Platform Super Admin Console'),
-            uiTag('div', { class: 'sa-header-meta' }, [
-              uiTag('span', { class: 'sa-header-sub' }, 'Master Multi-Family Control & Team Portal'),
-              uiTag('span', { class: 'sa-user-pill' }, `👤 ${escapeHtml(adminProfile.email)} (${escapeHtml(adminProfile.role)})`)
-            ])
-          ])
-        ]),
-        uiTag('div', { class: 'sa-header-actions' },
-          uiTag('button', {
-            type: 'button',
-            class: 'btn btn-outline-danger sa-btn-sm',
-            onclick: 'handleExitSuperAdmin()'
-          }, '🚪 Exit Admin')
-        )
+  const tabTitleMap = {
+    families: '🏡 Families & Workspaces',
+    classrooms: '🏫 Teachers & Classrooms',
+    support: '🎧 Support Desk & Inquiries',
+    settings: '⚙️ Platform Settings & Quotas',
+    admins: '👥 Admins & Team'
+  };
+  const pageTitle = tabTitleMap[superAdminActiveTab] || '🛡️ Super Admin Console';
+
+  container.innerHTML = uiTag('div', { class: 'dashboard-layout sa-dashboard-layout' }, [
+    uiTag('div', { class: 'sidebar-backdrop', id: 'sidebar-backdrop', onclick: 'toggleMobileSidebar(false)' }),
+    uiTag('aside', { class: 'sidebar sa-sidebar', id: 'sidebar' }, [
+      uiTag('div', { class: 'sidebar-header' }, [
+        uiTag('span', { class: 'sidebar-logo-icon' }, '🛡️'),
+        uiTag('div', {}, [
+          uiTag('div', { class: 'sidebar-brand-name' }, 'Super Admin'),
+          uiTag('div', { class: 'sidebar-brand-sub' }, 'Platform Control')
+        ])
       ]),
-      uiTag('div', { class: 'sa-tab-bar' }, [
+      uiTag('nav', { class: 'sidebar-nav sa-sidebar-nav' }, [
         renderSuperAdminTabBtn('families', '🏡', 'Families & Workspaces', families.length),
         renderSuperAdminTabBtn('classrooms', '🏫', 'Teachers & Classrooms', `${teacherWorkspaces.length} / ${allClassrooms.length}`),
         renderSuperAdminTabBtn('support', '🎧', 'Support Desk & Inquiries', openTickets.length > 0 ? `${openTickets.length} New` : supportTickets.length, openTickets.length > 0),
+        renderSuperAdminTabBtn('settings', '⚙️', 'Settings', 'Quotas'),
         renderSuperAdminTabBtn('admins', '👥', 'Admins & Team', cachedPlatformAdmins.length > 0 ? cachedPlatformAdmins.length : 'Manage')
       ]),
-      activeTabContent
+      uiTag('div', { class: 'sidebar-footer' }, [
+        uiTag('div', { class: 'sidebar-user-info' }, [
+          uiTag('span', { class: 'sidebar-avatar' }, '🛡️'),
+          uiTag('div', {}, [
+            uiTag('div', { class: 'sidebar-user-name', style: 'font-size:12px;word-break:break-all;' }, escapeHtml(adminProfile.email)),
+            uiTag('div', { class: 'sidebar-user-role' }, escapeHtml(adminProfile.role))
+          ])
+        ]),
+        uiTag('div', { class: 'sidebar-footer-actions' }, [
+          uiTag('button', { type: 'button', class: 'btn-theme-pill', onclick: 'openThemeModal()', title: 'Switch Color Theme' }, '🎨 Theme'),
+          uiTag('button', { type: 'button', class: 'btn-logout', onclick: 'handleExitSuperAdmin()' }, '🚪 Exit')
+        ])
+      ])
+    ]),
+    uiTag('div', { class: 'main-wrapper' }, [
+      uiTag('header', { class: 'top-header' }, [
+        uiTag('div', { class: 'header-left' }, [
+          uiTag('button', { type: 'button', class: 'mobile-menu-btn', onclick: 'toggleMobileSidebar(true)', 'aria-label': 'Open Menu' }, '☰'),
+          uiTag('div', {}, [
+            uiTag('h2', { style: 'margin:0;font-size:17px;font-weight:800;color:var(--text-main);' }, pageTitle),
+            uiTag('div', { style: 'font-size:11.5px;color:var(--text-muted);' }, 'Platform Super Admin Console')
+          ])
+        ]),
+        uiTag('div', { class: 'header-right' }, [
+          uiTag('button', { type: 'button', class: 'btn btn-outline-danger sa-btn-sm', onclick: 'handleExitSuperAdmin()' }, '🚪 Exit Admin')
+        ])
+      ]),
+      uiTag('main', { class: 'dashboard-content sa-main-content' }, [
+        uiTag('div', { class: 'sa-container' }, activeTabContent)
+      ])
     ])
-  );
+  ]);
 }
 
 function handleExitSuperAdmin() {

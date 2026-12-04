@@ -178,11 +178,23 @@ function openChildSwitcherSheet() {
     ]),
     uiTag('div', { className: 'bottom-sheet-students-list' }, studentItems),
     uiTag('div', { className: 'bottom-sheet-footer' },
-      uiTag('button', {
-        type: 'button',
-        className: 'btn-sheet-add-child',
-        onclick: "closeModal('child-switcher-sheet-modal'); openAddChildModal();"
-      }, [uiTag('span', {}, '➕'), ' ', uiTag('span', {}, 'Add New Child Profile')])
+      (() => {
+        const cur = store.getCurrentUser();
+        const q = (cur && typeof store.canAddStudentToFamily === 'function')
+          ? store.canAddStudentToFamily(cur.familyId)
+          : { allowed: true, currentCount: children.length, maxLimit: 5 };
+        return uiTag('button', {
+          type: 'button',
+          className: 'btn-sheet-add-child',
+          onclick: "closeModal('child-switcher-sheet-modal'); openAddChildModal();"
+        }, [
+          uiTag('span', {}, q.allowed ? '➕' : '🔒'),
+          ' ',
+          uiTag('span', {}, q.allowed
+            ? `Add New Child Profile (${q.currentCount}/${q.maxLimit})`
+            : `Student Limit Reached (${q.currentCount}/${q.maxLimit})`)
+        ]);
+      })()
     )
   ]));
 
@@ -262,6 +274,16 @@ function buildChildProfileFormFields(child = null) {
 }
 
 function openAddChildModal() {
+  const cur = store.getCurrentUser();
+  const familyId = cur ? cur.familyId : 'fam_101';
+  if (typeof store.canAddStudentToFamily === 'function') {
+    const quota = store.canAddStudentToFamily(familyId);
+    if (!quota.allowed) {
+      showToast(`Maximum ${quota.maxLimit} student profiles allowed per family (${quota.currentCount}/${quota.maxLimit}).`, 'warning');
+      return;
+    }
+  }
+
   const bodyHtml = buildChildProfileFormFields(null) + uiTag('div', { style: 'display: flex; gap: 10px; margin-top: 20px;' }, [
     uiButton({ label: '✨ Add Student', type: 'submit', variant: 'primary', style: 'flex: 1;' }),
     uiButton({ label: 'Cancel', variant: 'outline-secondary', onclick: "closeModal('add-child-modal')" })
@@ -304,7 +326,12 @@ function handleSaveNewChild(e) {
     totalPoints: 0
   };
 
-  store.addUser(newChild);
+  const created = store.addUser(newChild);
+  if (!created) {
+    const limit = typeof store.getFamilyStudentLimit === 'function' ? store.getFamilyStudentLimit() : 5;
+    showToast(`Maximum ${limit} student profiles allowed per family.`, 'warning');
+    return;
+  }
   store.saveRewardGoal(newChild.id, 'Weekend Treat & Prize 🎬🍿', 100);
   activeChildId = newChild.id;
 

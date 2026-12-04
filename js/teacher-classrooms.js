@@ -12,8 +12,13 @@ function handlePostTeacherNotice(e) {
   const form = e.target;
   const msgInput = (form && form.querySelector('[name="noticeMessage"]')) || document.getElementById('teacher-quick-notice-msg');
   const linkInput = (form && form.querySelector('[name="noticeLink"]')) || document.getElementById('teacher-quick-notice-link');
+  const expiryInput = (form && form.querySelector('[name="noticeExpiryDays"]')) || document.getElementById('teacher-quick-notice-expiry');
   const message = msgInput ? msgInput.value.trim() : '';
   const attachmentUrl = linkInput ? linkInput.value.trim() : '';
+  const expiryDays = expiryInput ? parseInt(expiryInput.value, 10) : 1;
+  const expiresAt = Number.isFinite(expiryDays) && expiryDays > 0
+    ? new Date(Date.now() + expiryDays * 86400000).toISOString()
+    : null;
 
   if (!message) return;
   if (attachmentUrl && !isAllowedAttachmentDomain(attachmentUrl)) {
@@ -26,28 +31,64 @@ function handlePostTeacherNotice(e) {
     teacherId: currentUser.id,
     teacherName: currentUser.name,
     message,
-    attachmentUrl
+    attachmentUrl,
+    expiresAt
   });
   if (typeof showToast === 'function') {
-    showToast('📢 Notice posted to classroom!', 'success');
+    showToast(expiresAt ? `📢 Notice posted (auto-expires in ${expiryDays}d)!` : '📢 Notice posted to classroom!', 'success');
   }
   renderApp();
 }
 
-function renderTeacherNoticeCard(n, isLatest) {
+function handleDeleteTeacherNotice(noticeId) {
+  if (!noticeId || typeof store.deleteClassroomNotice !== 'function') return;
+  store.deleteClassroomNotice(noticeId);
+  if (typeof showToast === 'function') {
+    showToast('🗑️ Notice removed.', 'info');
+  }
+  renderApp();
+}
+
+function formatNoticeExpiryPill(n, isExpired) {
+  if (!n || !n.expiresAt) {
+    return uiTag('span', {
+      style: 'font-size:11px;font-weight:700;background:var(--bg-surface);color:var(--text-muted);border:1px solid var(--border-color);padding:3px 8px;border-radius:8px;'
+    }, '♾️ No Expiry');
+  }
+  const expDate = new Date(n.expiresAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  if (isExpired) {
+    return uiTag('span', {
+      style: 'font-size:11px;font-weight:800;background:#ffe4e6;color:#be123c;border:1px solid #fecdd3;padding:3px 8px;border-radius:8px;'
+    }, `⌛ Expired (${escapeHtml(expDate)})`);
+  }
+  return uiTag('span', {
+    style: 'font-size:11px;font-weight:700;background:#ecfdf5;color:#047857;border:1px solid #a7f3d0;padding:3px 8px;border-radius:8px;'
+  }, `⏳ Expires ${escapeHtml(expDate)}`);
+}
+
+function renderTeacherNoticeCard(n, isLatest, isExpired = false) {
   const dateLabel = n.createdAt ? new Date(n.createdAt).toLocaleString() : 'Recently';
   const topRow = uiTag('div', { style: 'display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;' }, [
     uiTag('div', { style: 'display:flex;align-items:center;gap:6px;flex-wrap:wrap;' }, [
-      isLatest ? uiBadge('🆕 LATEST', 'solid-amber') : '',
+      !isExpired && isLatest ? uiBadge('🆕 LATEST', 'solid-amber') : '',
       uiTag('span', {
-        style: `font-size:11.5px;font-weight:800;background:${isLatest ? '#fef3c7' : 'var(--bg-surface)'};color:${isLatest ? '#92400e' : 'var(--text-main)'};border:1px solid ${isLatest ? '#fde68a' : 'var(--border-color)'};padding:3px 9px;border-radius:8px;`
-      }, `📅 ${escapeHtml(dateLabel)}`)
+        style: `font-size:11.5px;font-weight:800;background:${!isExpired && isLatest ? '#fef3c7' : 'var(--bg-surface)'};color:${!isExpired && isLatest ? '#92400e' : 'var(--text-main)'};border:1px solid ${!isExpired && isLatest ? '#fde68a' : 'var(--border-color)'};padding:3px 9px;border-radius:8px;`
+      }, `📅 ${escapeHtml(dateLabel)}`),
+      formatNoticeExpiryPill(n, isExpired)
     ]),
-    n.teacherName ? uiTag('span', { style: 'font-size:11px;font-weight:700;color:var(--text-muted);' }, `🧑‍🏫 ${escapeHtml(n.teacherName)}`) : ''
+    uiTag('div', { style: 'display:flex;align-items:center;gap:8px;' }, [
+      n.teacherName ? uiTag('span', { style: 'font-size:11px;font-weight:700;color:var(--text-muted);' }, `🧑‍🏫 ${escapeHtml(n.teacherName)}`) : '',
+      uiTag('button', {
+        type: 'button',
+        onclick: `handleDeleteTeacherNotice('${n.id}')`,
+        title: 'Delete Notice',
+        style: 'background:transparent;border:1px solid var(--border-color);border-radius:6px;padding:2px 6px;font-size:11px;cursor:pointer;color:var(--text-muted);'
+      }, '🗑️')
+    ])
   ]);
 
   const msgBox = uiTag('div', {
-    style: `background:#fff;border:1px solid ${isLatest ? '#fde68a' : 'var(--border-color)'};border-radius:10px;padding:11px 13px;font-size:13.5px;font-weight:600;color:var(--text-main);line-height:1.5;`
+    style: `background:#fff;border:1px solid ${!isExpired && isLatest ? '#fde68a' : 'var(--border-color)'};border-radius:10px;padding:11px 13px;font-size:13.5px;font-weight:600;color:var(--text-main);line-height:1.5;`
   }, linkifyNoticeText(n.message));
 
   const attachBox = n.attachmentUrl
@@ -60,12 +101,20 @@ function renderTeacherNoticeCard(n, isLatest) {
     : '';
 
   return uiTag('div', {
-    style: `border:${isLatest ? '2px solid #f59e0b' : '1px solid var(--border-color)'};background:${isLatest ? '#fffbeb' : 'var(--bg-surface-alt)'};border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:10px;`
+    style: `border:${!isExpired && isLatest ? '2px solid #f59e0b' : '1px solid var(--border-color)'};background:${!isExpired && isLatest ? '#fffbeb' : 'var(--bg-surface-alt)'};border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:10px;${isExpired ? 'opacity:0.78;' : ''}`
   }, [topRow, msgBox, attachBox]);
 }
 
 function renderTeacherNoticesTab(notices) {
-  const sortedNotices = [...(notices || [])].sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
+  const allClassNotices = (typeof activeTeacherClassroomId !== 'undefined' && activeTeacherClassroomId && typeof store.getClassroomNotices === 'function')
+    ? store.getClassroomNotices(activeTeacherClassroomId, { includeExpired: true })
+    : (notices || []);
+  const activeNotices = allClassNotices
+    .filter(n => typeof store.isNoticeExpired !== 'function' || !store.isNoticeExpired(n))
+    .sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
+  const expiredNotices = allClassNotices
+    .filter(n => typeof store.isNoticeExpired === 'function' && store.isNoticeExpired(n))
+    .sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
 
   const composeCard = uiTag('div', { style: 'border:1px solid #c7d2fe;background:#eef2ff;border-radius:14px;padding:14px 16px;' }, [
     uiTag('div', { style: 'font-size:14px;font-weight:800;color:#3730a3;margin-bottom:8px;' }, '✍️ Post New Notice / Study Material'),
@@ -84,6 +133,17 @@ function renderTeacherNoticesTab(notices) {
           placeholder: 'Optional Google Drive / YouTube / Study Material URL (https://...)',
           style: 'flex:1;min-width:220px;height:38px;box-sizing:border-box;padding:0 12px;border:1px solid #c7d2fe;border-radius:10px;font-size:12.5px;font-family:inherit;background:#fff;color:var(--text-main);'
         }),
+        uiTag('select', {
+          name: 'noticeExpiryDays',
+          title: 'Auto-Expire Duration',
+          style: 'width:auto;min-width:155px;height:38px;box-sizing:border-box;padding:0 12px;border:1px solid #c7d2fe;border-radius:10px;font-size:12.5px;font-weight:700;font-family:inherit;background:#fff;color:#3730a3;text-align:left;text-align-last:left;line-height:normal;'
+        }, [
+          uiTag('option', { value: '1', selected: true }, '⏳ 1 Day (Default)'),
+          uiTag('option', { value: '3' }, '⏳ 3 Days'),
+          uiTag('option', { value: '7' }, '⏳ 7 Days'),
+          uiTag('option', { value: '30' }, '⏳ 30 Days'),
+          uiTag('option', { value: '0' }, '♾️ Never Expire')
+        ]),
         uiButton({
           label: '📢 Post Notice',
           type: 'submit',
@@ -94,18 +154,25 @@ function renderTeacherNoticesTab(notices) {
     ])
   ]);
 
-  const listBody = sortedNotices.length === 0
+  const listBody = activeNotices.length === 0
     ? uiTag('div', { style: 'font-size:13px;color:var(--text-muted);padding:16px;text-align:center;border:1px dashed var(--border-color);border-radius:12px;' },
-        'No notices posted yet. Use the box above to post your first notice!'
+        'No active notices. Use the box above to post a new notice!'
       )
-    : sortedNotices.map((n, idx) => renderTeacherNoticeCard(n, idx === 0)).join('');
+    : activeNotices.map((n, idx) => renderTeacherNoticeCard(n, idx === 0, false)).join('');
 
   const listSection = uiTag('div', { style: 'display:flex;flex-direction:column;gap:10px;' }, [
-    uiTag('div', { style: 'font-size:13.5px;font-weight:800;color:var(--text-main);' }, `📢 Classroom Notices (${sortedNotices.length})`),
+    uiTag('div', { style: 'font-size:13.5px;font-weight:800;color:var(--text-main);' }, `📢 Active Notices (${activeNotices.length})`),
     listBody
   ]);
 
-  return uiTag('div', { style: 'display:flex;flex-direction:column;gap:14px;' }, [composeCard, listSection]);
+  const expiredSection = expiredNotices.length > 0
+    ? uiTag('div', { style: 'display:flex;flex-direction:column;gap:10px;margin-top:6px;padding-top:12px;border-top:1px dashed var(--border-color);' }, [
+        uiTag('div', { style: 'font-size:12.5px;font-weight:800;color:var(--text-muted);' }, `⌛ Expired Notices (${expiredNotices.length} — hidden from students & parents)`),
+        expiredNotices.map(n => renderTeacherNoticeCard(n, false, true)).join('')
+      ])
+    : '';
+
+  return uiTag('div', { style: 'display:flex;flex-direction:column;gap:14px;' }, [composeCard, listSection, expiredSection]);
 }
 
 function renderTeacherClassroomDirectoryCard(cls, { isArchivedView, isCurrent }) {
