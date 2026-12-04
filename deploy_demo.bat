@@ -13,6 +13,15 @@ echo.
 echo Deploying changes strictly to DEMO environment...
 echo.
 
+echo Building protected ./dist bundle...
+call node build.js
+if %errorlevel% neq 0 (
+    echo.
+    echo [ERROR] Build failed. Deployment aborted.
+    pause
+    exit /b %errorlevel%
+)
+
 call firebase use demo
 call firebase deploy --only hosting
 if %errorlevel% neq 0 (

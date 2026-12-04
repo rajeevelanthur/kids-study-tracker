@@ -1,0 +1,13 @@
+{
+  "name": "kids-study-tracker",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Kids Study Tracker - Kerala Syllabus Study & Classroom Portal",
+  "scripts": {
+    "build": "node build.js"
+  },
+  "devDependencies": {
+    "javascript-obfuscator": "^5.11.0",
+    "terser": "^5.51.4"
+  }
+}

@@ -4,8 +4,9 @@
 .firebaserc.backup
 .firebase.json.backup
 
-# Dependencies
+# Dependencies & Build Output
 node_modules/
+dist/
 
 # OS generated files
 Thumbs.db
