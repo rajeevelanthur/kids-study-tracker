@@ -136,7 +136,7 @@ function renderTeacherNoticesTab(notices) {
         uiTag('select', {
           name: 'noticeExpiryDays',
           title: 'Auto-Expire Duration',
-          style: 'width:auto;min-width:155px;height:38px;box-sizing:border-box;padding:0 12px;border:1px solid #c7d2fe;border-radius:10px;font-size:12.5px;font-weight:700;font-family:inherit;background:#fff;color:#3730a3;text-align:left;text-align-last:left;line-height:normal;'
+          style: 'width:auto;min-width:155px;min-height:38px;box-sizing:border-box;padding:7px 12px;border:1px solid #c7d2fe;border-radius:10px;font-size:12.5px;font-weight:700;font-family:inherit;background:#fff;color:#3730a3;line-height:1.35;'
         }, [
           uiTag('option', { value: '1', selected: true }, '⏳ 1 Day (Default)'),
           uiTag('option', { value: '3' }, '⏳ 3 Days'),

@@ -798,12 +798,7 @@ async function startWorkspaceEmailVerification(regData, submitBtnId) {
       await user.sendEmailVerification(actionCodeSettings);
 
       pendingRegistration = {
-        workspaceType,
-        familyName,
-        parentName,
-        parentEmail,
-        pin,
-        avatar,
+        ...regData,
         firebaseUser: user
       };
 

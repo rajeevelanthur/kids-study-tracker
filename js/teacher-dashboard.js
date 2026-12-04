@@ -87,6 +87,7 @@ function getTeacherPageHeading(tab) {
     case 'notices': return 'Notices & Materials';
     case 'reports': return 'Parent Progress Cards';
     case 'analytics': return 'Classroom Reports';
+    case 'institution': return '👑 Institution Hub';
     case 'help': return 'Help & User Guide';
     case 'support': return 'Contact Support';
     default: return 'Dashboard & Widgets';
@@ -95,6 +96,9 @@ function getTeacherPageHeading(tab) {
 
 function switchTeacherHubTab(tab) {
   activeTeacherTab = tab;
+  if (typeof store !== 'undefined' && typeof store.syncCloudForCurrentContext === 'function') {
+    store.syncCloudForCurrentContext();
+  }
   if (typeof toggleMobileSidebar === 'function') {
     toggleMobileSidebar(false);
   }
@@ -164,11 +168,19 @@ function renderTeacherSidebarNav({ currentUser, activeStudentsCount, groupedAssi
       items: [
         { tab: 'classrooms', icon: '🏫', label: `Classrooms (${classroomsCount})` },
         { icon: '➕', label: 'New Classroom', onclick: "if(typeof toggleMobileSidebar==='function')toggleMobileSidebar(false); openCreateClassroomModal();" },
+        { icon: '🔑', label: 'Change My PIN', onclick: "if(typeof toggleMobileSidebar==='function')toggleMobileSidebar(false); openTeacherChangePinModal();" },
         { tab: 'help', icon: '❓', label: 'Help &amp; Guide' },
         { tab: 'support', icon: '🎧', label: 'Contact Support' },
         ...(currentUser.role === 'parent' ? [{ icon: '🏡', label: 'Back to Parent View', onclick: "if(typeof toggleMobileSidebar==='function')toggleMobileSidebar(false); exitTeacherMode();" }] : [])
       ]
-    }
+    },
+    ...(currentUser && currentUser.isInstitutionAdmin && (currentUser.adminInstitutionId || currentUser.institutionId) ? [{
+      title: 'Institution Admin',
+      marginTop: true,
+      items: [
+        { tab: 'institution', icon: '👑', label: 'Institution Hub' }
+      ]
+    }] : [])
   ];
 
   return uiTag('nav', { className: 'sidebar-nav' },
@@ -313,7 +325,7 @@ function renderTeacherOverviewTab({ activeCls, activeStudents, clsTasks, weeklyT
       uiTag('input', { id: 'teacher-quick-notice-msg', required: true, placeholder: 'Type class announcement...', style: 'padding:8px 10px;border:1px solid var(--border-color);border-radius:8px;font-size:12.5px;' }),
       uiTag('div', { style: 'display:flex;gap:6px;flex-wrap:wrap;' }, [
         uiTag('input', { id: 'teacher-quick-notice-link', type: 'url', placeholder: 'Optional Google Drive link...', style: 'flex:1;min-width:140px;padding:8px 10px;border:1px solid var(--border-color);border-radius:8px;font-size:12px;' }),
-        uiTag('select', { id: 'teacher-quick-notice-expiry', name: 'noticeExpiryDays', title: 'Auto-Expire', style: 'width:auto;min-width:86px;height:34px;box-sizing:border-box;padding:0 8px;border:1px solid var(--border-color);border-radius:8px;font-size:11.5px;font-weight:700;background:var(--bg-surface);color:var(--text-main);text-align:left;text-align-last:left;' }, [
+        uiTag('select', { id: 'teacher-quick-notice-expiry', name: 'noticeExpiryDays', title: 'Auto-Expire', style: 'width:auto;min-width:86px;min-height:34px;box-sizing:border-box;padding:5px 10px;border:1px solid var(--border-color);border-radius:8px;font-size:11.5px;font-weight:700;background:var(--bg-surface);color:var(--text-main);line-height:1.35;' }, [
           uiTag('option', { value: '1', selected: true }, '⏳ 1d'),
           uiTag('option', { value: '3' }, '⏳ 3d'),
           uiTag('option', { value: '7' }, '⏳ 7d'),
@@ -566,6 +578,7 @@ function renderTeacherView(root) {
   if (activeTeacherTab === 'help') mainBody = renderTeacherHelpTab(currentUser, classrooms, activeCls);
   else if (activeTeacherTab === 'support') mainBody = renderTeacherSupportTab(currentUser, activeCls);
   else if (activeTeacherTab === 'classrooms') mainBody = renderTeacherClassroomsDirectory(classrooms, archivedClassrooms, activeCls);
+  else if (activeTeacherTab === 'institution' && currentUser.isInstitutionAdmin && typeof renderTeacherInstitutionHub === 'function') mainBody = renderTeacherInstitutionHub(currentUser);
   else if (!activeCls) {
     mainBody = uiTag('div', { className: 'card', style: 'padding:40px 20px;text-align:center;' }, [
       uiTag('div', { style: 'font-size:42px;margin-bottom:10px;' }, '🏫'),

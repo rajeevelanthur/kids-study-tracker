@@ -191,6 +191,9 @@ class DataStore {
     this._cloudUnsubs = [];
     this._scopedCache = {};
     this._activeSyncSignature = null;
+    this._attachedInstFamIds = new Set();
+    this._attachedInstTeacherIds = new Set();
+    this._attachedInstClsIds = new Set();
   }
 
   _chunkArray(arr, size = 10) {
@@ -231,6 +234,86 @@ class DataStore {
     this.debouncedRender();
   }
 
+  _syncMissingInstEntities(instId, currentTeacherId, isInstHubActive) {
+    if (!CloudSync.isReady() || !instId) return;
+    if (!this._attachedInstFamIds) this._attachedInstFamIds = new Set();
+    if (!this._attachedInstTeacherIds) this._attachedInstTeacherIds = new Set();
+    if (!this._attachedInstClsIds) this._attachedInstClsIds = new Set();
+
+    const inst = typeof this.getInstitutionById === 'function' ? this.getInstitutionById(instId) : null;
+    const instCode = inst && inst.code ? String(inst.code).trim().toUpperCase() : '';
+    const normName = str => (str || '').toString().toLowerCase().replace(/[^a-z0-9]/g, '');
+    const instNameNorm = inst && inst.name ? normName(inst.name) : '';
+
+    const matchedWsIds = this.getFamilies()
+      .filter(f => f.type === 'teacher' && !f.isFreelancer && (
+        f.institutionId === instId ||
+        (instCode && String(f.institutionCode || '').trim().toUpperCase() === instCode) ||
+        (instNameNorm && normName(f.institution || f.name) === instNameNorm)
+      ))
+      .map(f => f.id)
+      .filter(id => !this._attachedInstFamIds.has(id));
+
+    if (matchedWsIds.length > 0) {
+      matchedWsIds.forEach(id => this._attachedInstFamIds.add(id));
+      this._chunkArray(matchedWsIds, 10).forEach((chunk, idx) => {
+        this._attachScopedQuery(
+          firestoreDb.collection('users').where('familyId', 'in', chunk),
+          `users:inst_ws_${this._attachedInstFamIds.size}_${idx}`,
+          () => {
+            this._mergeScopedSlotsToStorage('users', STORAGE_KEYS.USERS);
+            this._syncMissingInstEntities(instId, currentTeacherId, isInstHubActive);
+          }
+        );
+      });
+    }
+
+    const teachers = typeof this.getInstitutionTeachers === 'function' ? this.getInstitutionTeachers(instId) : [];
+    const newTeacherIds = teachers
+      .map(t => t.id)
+      .filter(id => id && id !== currentTeacherId && !this._attachedInstTeacherIds.has(id));
+
+    if (newTeacherIds.length > 0) {
+      newTeacherIds.forEach(id => this._attachedInstTeacherIds.add(id));
+      this._chunkArray(newTeacherIds, 10).forEach((chunk, idx) => {
+        this._attachScopedQuery(
+          firestoreDb.collection('classrooms').where('teacherId', 'in', chunk),
+          `classrooms:inst_t_${this._attachedInstTeacherIds.size}_${idx}`,
+          () => {
+            this._mergeScopedSlotsToStorage('classrooms', STORAGE_KEYS.CLASSROOMS, true);
+            if (isInstHubActive) this._syncMissingInstEntities(instId, currentTeacherId, isInstHubActive);
+          }
+        );
+      });
+    }
+
+    if (isInstHubActive) {
+      const teacherIdSet = new Set(teachers.map(t => t.id));
+      const newClsIds = (typeof this.getClassrooms === 'function' ? this.getClassrooms() : [])
+        .filter(c => c.status !== 'deleted' && c.teacherId !== currentTeacherId && (
+          c.institutionId === instId || teacherIdSet.has(c.teacherId)
+        ))
+        .map(c => c.id)
+        .filter(id => !this._attachedInstClsIds.has(id));
+
+      if (newClsIds.length > 0) {
+        newClsIds.forEach(id => this._attachedInstClsIds.add(id));
+        this._chunkArray(newClsIds, 10).forEach((chunk, idx) => {
+          this._attachScopedQuery(
+            firestoreDb.collection('tasks').where('classroomId', 'in', chunk),
+            `tasks:inst_${this._attachedInstClsIds.size}_${idx}`,
+            () => this._mergeScopedSlotsToStorage('tasks', STORAGE_KEYS.TASKS)
+          );
+          this._attachScopedQuery(
+            firestoreDb.collection('classroom_enrollments').where('classroomId', 'in', chunk),
+            `enr:inst_${this._attachedInstClsIds.size}_${idx}`,
+            () => this._mergeScopedSlotsToStorage('enr', STORAGE_KEYS.CLASSROOM_ENROLLMENTS, true)
+          );
+        });
+      }
+    }
+  }
+
   syncCloudForCurrentContext() {
     if (!CloudSync.isReady()) return;
 
@@ -241,9 +324,23 @@ class DataStore {
 
     let enrolledClsIds = [];
     let teacherClsIds = [];
+    const isInstAdmin = Boolean(
+      curUser &&
+      curUser.role === 'teacher' &&
+      curUser.isInstitutionAdmin &&
+      (curUser.adminInstitutionId || curUser.institutionId)
+    );
+    const activeInstId = isInstAdmin ? (curUser.adminInstitutionId || curUser.institutionId) : '';
+    const isInstHubActive = Boolean(
+      isInstAdmin &&
+      typeof activeTeacherTab !== 'undefined' &&
+      activeTeacherTab === 'institution'
+    );
+
     if (curUser) {
       if (curUser.role === 'teacher') {
-        teacherClsIds = (typeof this.getClassrooms === 'function' ? this.getClassrooms() : [])
+        const allCls = typeof this.getClassrooms === 'function' ? this.getClassrooms() : [];
+        teacherClsIds = allCls
           .filter(c => c.teacherId === curUser.id && c.status !== 'deleted')
           .map(c => c.id)
           .sort();
@@ -263,10 +360,11 @@ class DataStore {
     }
 
     const saTab = (typeof superAdminActiveTab !== 'undefined' && superAdminActiveTab) ? superAdminActiveTab : 'families';
+    const instSig = isInstAdmin ? `:inst:${activeInstId}:${isInstHubActive ? 'hub' : 'bg'}` : '';
     const signature = isSuperAdmin
       ? `superadmin:${saTab}`
       : curUser
-        ? `${curUser.role}:${curUser.id}:${curUser.familyId}:${enrolledClsIds.join(',')}:${teacherClsIds.join(',')}`
+        ? `${curUser.role}:${curUser.id}:${curUser.familyId}:${enrolledClsIds.join(',')}:${teacherClsIds.join(',')}${instSig}`
         : (authCode ? `auth_ws:${authCode}` : 'unauth');
 
     if (signature === this._activeSyncSignature) return;
@@ -388,6 +486,77 @@ class DataStore {
           () => this._mergeScopedSlotsToStorage('enr', STORAGE_KEYS.CLASSROOM_ENROLLMENTS, true)
         );
       });
+      if (isInstAdmin && activeInstId) {
+        const instObj = typeof this.getInstitutionById === 'function' ? this.getInstitutionById(activeInstId) : null;
+        const instName = (instObj && instObj.name) || curUser.institution || '';
+        const instCode = (instObj && instObj.code) || curUser.institutionCode || '';
+
+        const onInstFamilyOrUserUpdate = () => {
+          this._syncMissingInstEntities(activeInstId, curUser.id, isInstHubActive);
+        };
+
+        this._attachScopedQuery(
+          firestoreDb.collection('institutions').where('id', '==', activeInstId),
+          'institutions:inst',
+          () => {
+            this._mergeScopedSlotsToStorage('institutions', STORAGE_KEYS.INSTITUTIONS, true);
+            onInstFamilyOrUserUpdate();
+          }
+        );
+        this._attachScopedQuery(
+          firestoreDb.collection('families').where('institutionId', '==', activeInstId),
+          'families:inst_id',
+          () => {
+            this._mergeScopedSlotsToStorage('families', STORAGE_KEYS.FAMILIES);
+            onInstFamilyOrUserUpdate();
+          }
+        );
+        if (instCode) {
+          this._attachScopedQuery(
+            firestoreDb.collection('families').where('institutionCode', '==', instCode),
+            'families:inst_code',
+            () => {
+              this._mergeScopedSlotsToStorage('families', STORAGE_KEYS.FAMILIES);
+              onInstFamilyOrUserUpdate();
+            }
+          );
+        }
+        if (instName) {
+          this._attachScopedQuery(
+            firestoreDb.collection('families').where('institution', '==', instName),
+            'families:inst_name',
+            () => {
+              this._mergeScopedSlotsToStorage('families', STORAGE_KEYS.FAMILIES);
+              onInstFamilyOrUserUpdate();
+            }
+          );
+          this._attachScopedQuery(
+            firestoreDb.collection('classrooms').where('institution', '==', instName),
+            'classrooms:inst_name',
+            () => {
+              this._mergeScopedSlotsToStorage('classrooms', STORAGE_KEYS.CLASSROOMS, true);
+              onInstFamilyOrUserUpdate();
+            }
+          );
+        }
+        this._attachScopedQuery(
+          firestoreDb.collection('users').where('institutionId', '==', activeInstId),
+          'users:inst_id',
+          () => {
+            this._mergeScopedSlotsToStorage('users', STORAGE_KEYS.USERS);
+            onInstFamilyOrUserUpdate();
+          }
+        );
+        this._attachScopedQuery(
+          firestoreDb.collection('classrooms').where('institutionId', '==', activeInstId),
+          'classrooms:inst_id',
+          () => {
+            this._mergeScopedSlotsToStorage('classrooms', STORAGE_KEYS.CLASSROOMS, true);
+            onInstFamilyOrUserUpdate();
+          }
+        );
+        onInstFamilyOrUserUpdate();
+      }
       return;
     }
 

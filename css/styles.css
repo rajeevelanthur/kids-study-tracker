@@ -3524,6 +3524,9 @@ body {
   }
   .sidebar,
   .topbar,
+  .top-header,
+  .sa-subtab-bar,
+  .no-print,
   .mobile-menu-btn,
   .report-filters-card,
   .btn-theme-pill,
@@ -3675,6 +3678,13 @@ body {
 /* Global Modern Typography Hierarchy */
 body, button, input, select, textarea {
   font-family: var(--font-family);
+}
+
+select {
+  line-height: 1.35;
+  vertical-align: middle;
+  text-align: left;
+  text-align-last: left;
 }
 
 h1, h2, h3, h4,

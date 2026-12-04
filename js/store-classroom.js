@@ -406,6 +406,44 @@ class DataStoreClassroomMixin {
     CloudSync.deleteDoc('classroom_enrollments', enrollmentId);
   }
 
+  transferStudentClassroom(enrollmentId, targetClassroomId) {
+    if (!enrollmentId || !targetClassroomId) {
+      return { error: 'Enrollment and target classroom are required.' };
+    }
+    const enrollments = this.getAllEnrollments();
+    const sourceEnr = enrollments.find(e => e.id === enrollmentId);
+    if (!sourceEnr) return { error: 'Student enrollment record not found.' };
+    if (sourceEnr.classroomId === targetClassroomId) {
+      return { error: 'Student is already in that classroom.' };
+    }
+    const targetCls = this.getClassroomById(targetClassroomId);
+    if (!targetCls || targetCls.status === 'deleted') {
+      return { error: 'Target classroom not found.' };
+    }
+    const duplicate = enrollments.find(e =>
+      e.classroomId === targetClassroomId && e.studentId === sourceEnr.studentId
+    );
+    if (duplicate) {
+      return { error: `${sourceEnr.studentName || 'Student'} is already enrolled in ${targetCls.name}.` };
+    }
+    const stuQuota = this.getClassroomStudentQuotaStatus(targetClassroomId);
+    if (stuQuota.isFull) {
+      return { error: `${targetCls.name} has reached its student limit (${stuQuota.activeStudents}/${stuQuota.maxStudents}).` };
+    }
+
+    const updated = {
+      ...sourceEnr,
+      classroomId: targetClassroomId,
+      status: 'active',
+      transferredFromClassroomId: sourceEnr.classroomId,
+      transferredAt: new Date().toISOString()
+    };
+    const next = enrollments.map(e => (e.id === enrollmentId ? updated : e));
+    this.save(STORAGE_KEYS.CLASSROOM_ENROLLMENTS, next);
+    CloudSync.setDoc('classroom_enrollments', enrollmentId, updated);
+    return { success: true, enrollment: updated, targetClassroom: targetCls };
+  }
+
   // Classroom Notices & Study Materials
   isNoticeExpired(notice) {
     if (!notice || !notice.expiresAt) return false;
@@ -667,17 +705,26 @@ class DataStoreClassroomMixin {
     if (!institutionId) return [];
     const inst = this.getInstitutionById(institutionId);
     const instCode = inst && inst.code ? String(inst.code).trim().toUpperCase() : '';
+    const normName = str => (str || '').toString().toLowerCase().replace(/[^a-z0-9]/g, '');
+    const instNameNorm = inst && inst.name ? normName(inst.name) : '';
+
     const teacherWsIds = new Set(
       this.getFamilies()
         .filter(f => f.type === 'teacher' && !f.isFreelancer && (
           f.institutionId === institutionId ||
-          (instCode && String(f.institutionCode || '').trim().toUpperCase() === instCode)
+          (instCode && String(f.institutionCode || '').trim().toUpperCase() === instCode) ||
+          (instNameNorm && normName(f.institution || f.name) === instNameNorm)
         ))
         .map(f => f.id)
     );
     return this.getUsers().filter(u =>
       u.role === 'teacher' &&
-      (u.institutionId === institutionId || teacherWsIds.has(u.familyId))
+      !u.isFreelancer &&
+      (
+        u.institutionId === institutionId ||
+        (instNameNorm && normName(u.institution) === instNameNorm) ||
+        teacherWsIds.has(u.familyId)
+      )
     );
   }
 

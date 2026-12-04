@@ -543,3 +543,72 @@ function openJoinRequestDetailsModal(enrollmentId) {
   });
 }
 
+function openTeacherChangePinModal() {
+  const currentUser = store.getCurrentUser();
+  if (!currentUser) return;
+  closeModal('teacher-change-pin-modal');
+
+  const bodyHtml = `
+    <div style="font-size:12.5px;color:var(--text-muted);margin-bottom:12px;">
+      Update your 4-digit Teacher Portal login PIN.
+    </div>
+    <div class="form-group">
+      <label class="form-label">Current PIN *</label>
+      <input type="password" name="currentPin" class="form-input" placeholder="Enter current PIN" maxlength="4" pattern="\\d{4}" inputmode="numeric" autocomplete="current-password" required />
+    </div>
+    <div class="form-group">
+      <label class="form-label">New 4-digit PIN *</label>
+      <input type="password" name="newPin" class="form-input" placeholder="Enter new 4-digit PIN" maxlength="4" pattern="\\d{4}" inputmode="numeric" autocomplete="new-password" required />
+    </div>
+    <div class="form-group">
+      <label class="form-label">Confirm New PIN *</label>
+      <input type="password" name="confirmPin" class="form-input" placeholder="Re-enter new 4-digit PIN" maxlength="4" pattern="\\d{4}" inputmode="numeric" autocomplete="new-password" required />
+    </div>
+    <div style="display:flex;gap:10px;margin-top:16px;">
+      ${uiButton({ label: '💾 Save New PIN', type: 'submit', variant: 'primary', style: 'flex:1;' })}
+      ${uiButton({ label: 'Cancel', variant: 'outline-secondary', onclick: "closeModal('teacher-change-pin-modal')" })}
+    </div>
+  `;
+
+  const modalHtml = uiFormModal({
+    id: 'teacher-change-pin-modal',
+    title: '🔑 Change My Login PIN',
+    onsubmit: 'handleTeacherChangePinSubmit(event)',
+    bodyHtml
+  });
+
+  const container = document.getElementById('modal-container') || document.body;
+  const temp = document.createElement('div');
+  temp.innerHTML = modalHtml;
+  container.appendChild(temp.firstElementChild);
+}
+
+function handleTeacherChangePinSubmit(e) {
+  e.preventDefault();
+  const currentUser = store.getCurrentUser();
+  if (!currentUser) return;
+  const form = e.target;
+  const currentPin = form.currentPin ? form.currentPin.value.trim() : '';
+  const newPin = form.newPin ? form.newPin.value.trim() : '';
+  const confirmPin = form.confirmPin ? form.confirmPin.value.trim() : '';
+
+  const expectedPin = (currentUser.pin !== undefined && currentUser.pin !== null) ? String(currentUser.pin).trim() : '';
+  if (expectedPin && currentPin !== expectedPin) {
+    showToast('Current PIN is incorrect.', 'error');
+    return;
+  }
+  if (!/^\d{4}$/.test(newPin)) {
+    showToast('New PIN must be a valid 4-digit number.', 'warning');
+    return;
+  }
+  if (newPin !== confirmPin) {
+    showToast('New PIN and Confirm PIN do not match.', 'warning');
+    return;
+  }
+
+  store.updateUser(currentUser.id, { pin: newPin });
+  closeModal('teacher-change-pin-modal');
+  showToast('🔑 Your login PIN has been updated!', 'success');
+  renderApp();
+}
+
