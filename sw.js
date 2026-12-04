@@ -3,7 +3,7 @@
  * Handles offline caching, fast launch, and full-screen installation
  */
 
-const CACHE_NAME = 'kst-pwa-v83';
+const CACHE_NAME = 'kst-pwa-v84';
 
 const STATIC_ASSETS = [
   './',

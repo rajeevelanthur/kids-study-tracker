@@ -754,10 +754,6 @@ class DataStore {
           const usersSnap = await firestoreDb.collection('users').where('familyId', '==', matched.id).get();
           usersSnap.forEach(doc => cloudUsers.push({ ...doc.data(), id: doc.id }));
         }
-        if (cloudUsers.length === 0) {
-          const allUsers = await CloudSync.restListCollection('users');
-          cloudUsers = allUsers.filter(u => u.familyId === matched.id);
-        }
         const existingUsers = this.getUsers().filter(u => u.familyId !== matched.id);
         this.save(STORAGE_KEYS.USERS, [...existingUsers, ...cloudUsers]);
       }
